@@ -99,6 +99,9 @@ class SaneamientoViewModel @Inject constructor(
     private val _gpsRecalculateTrigger = MutableStateFlow(0L)
     val gpsRecalculateTrigger: StateFlow<Long> = _gpsRecalculateTrigger.asStateFlow()
 
+    private val _gpsVisitaRecalculateTrigger = MutableStateFlow(0L)
+    val gpsVisitaRecalculateTrigger: StateFlow<Long> = _gpsVisitaRecalculateTrigger.asStateFlow()
+
     var activePhotoFile: File? = null
 
     companion object {
@@ -255,6 +258,7 @@ class SaneamientoViewModel @Inject constructor(
                         latitudeVisita = loc.latitude,
                         longitudeVisita = loc.longitude
                     )
+                    _gpsVisitaRecalculateTrigger.value = serverTimeManager.getSecureCurrentTimeMillis()
                 }
             }
         }

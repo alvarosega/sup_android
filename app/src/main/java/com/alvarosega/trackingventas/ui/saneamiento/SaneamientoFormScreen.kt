@@ -86,6 +86,8 @@ fun SaneamientoFormScreen(
     var isGpsEditingEnabled by remember(formState.esEdicion) { mutableStateOf(!formState.esEdicion) }
     val gpsTrigger by viewModel.gpsRecalculateTrigger.collectAsState()
     var lastHandledTrigger by remember { mutableStateOf(0L) }
+    val gpsVisitaTrigger by viewModel.gpsVisitaRecalculateTrigger.collectAsState()
+    var lastHandledVisitaTrigger by remember { mutableStateOf(0L) }
     val capturedLocState by viewModel.capturedLocation.collectAsState()
     val originalLoc = remember(formState.esEdicion) { if (formState.esEdicion) capturedLocState else null }
 
@@ -737,6 +739,11 @@ fun SaneamientoFormScreen(
                                                 val p = org.osmdroid.util.GeoPoint(locVisitaLat, locVisitaLon)
                                                 mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
                                                     .lastOrNull()?.position = p
+                                                if (lastHandledVisitaTrigger != gpsVisitaTrigger && gpsVisitaTrigger > 0L) {
+                                                    lastHandledVisitaTrigger = gpsVisitaTrigger
+                                                    mapView.controller.setCenter(p)
+                                                    mapView.controller.animateTo(p)
+                                                }
                                                 mapView.invalidate()
                                             },
                                             modifier = Modifier.fillMaxSize()
