@@ -83,6 +83,10 @@ fun SaneamientoFormScreen(
     var dropdownTipoDocExpanded by remember { mutableStateOf(false) }
     var dropdownTipoNitExpanded by remember { mutableStateOf(false) }
 
+    var isGpsEditingEnabled by remember(formState.esEdicion) { mutableStateOf(!formState.esEdicion) }
+    val capturedLocState by viewModel.capturedLocation.collectAsState()
+    val originalLoc = remember(formState.esEdicion) { if (formState.esEdicion) capturedLocState else null }
+
     LaunchedEffect(clientId) {
         viewModel.initForm(clientId)
     }
@@ -180,7 +184,7 @@ fun SaneamientoFormScreen(
                 }
 
                 Text(
-                    text = if (formState.esEdicion) "Editar Cliente" else "Alta Cliente",
+                    text = if (formState.esEdicion) "Edición de Cliente" else "Alta Cliente",
                     style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
                 )
 
@@ -494,7 +498,7 @@ fun SaneamientoFormScreen(
                 // SECCIÓN 3: COMUNICACIÓN Y UBICACIÓN
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "COMUNICACIÓN Y UBICACIÓN",
+                        text = "COMUNICACIÓN Y UBICACIÓN DE ENTREGA",
                         style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
                     )
 
@@ -729,240 +733,301 @@ fun SaneamientoFormScreen(
                         style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
                     )
 
-                        // Tarjeta de Mini Mapa Visual Embebido
-                        val loc by viewModel.capturedLocation.collectAsState()
+                    // Tarjeta de Mini Mapa Visual Embebido
+                    val loc by viewModel.capturedLocation.collectAsState()
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IosCardSurface)
-                                .border(1.dp, if (formState.gpsReady && loc != null) IosBorderSeparator else IosSystemAmber, RoundedCornerShape(12.dp))
-                                .padding(12.dp)
-                        ) {
-                            Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(IosCardSurface)
+                            .border(1.dp, if (formState.gpsReady && loc != null) IosBorderSeparator else IosSystemAmber, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("UBICACIÓN EN EL MAPA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(if (formState.gpsReady && loc != null) IosGreenBackground else IosAmberBackground)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (formState.gpsReady && loc != null) "UBICACIÓN FIJADA" else "BUSCANDO GPS",
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (formState.gpsReady && loc != null) IosSystemGreen else IosSystemAmber
+                                    )
+                                }
+                            }
+
+                            // Switch de Habilitar Corrección en Edición
+                            if (formState.esEdicion) {
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("UBICACIÓN EN EL MAPA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(if (formState.gpsReady && loc != null) IosGreenBackground else IosAmberBackground)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (formState.gpsReady && loc != null) "UBICACIÓN FIJADA" else "BUSCANDO GPS",
-                                            fontSize = 9.sp,
+                                            text = "¿Habilitar Edición de Ubicación?",
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (formState.gpsReady && loc != null) IosSystemGreen else IosSystemAmber
+                                            color = IosLabelPrimary
+                                        )
+                                        Text(
+                                            text = "Activar para reposicionar el pin del local",
+                                            fontSize = 10.sp,
+                                            color = IosLabelSecondary
                                         )
                                     }
+
+                                    Switch(
+                                        checked = isGpsEditingEnabled,
+                                        onCheckedChange = { isGpsEditingEnabled = it },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = IosSystemBlue)
+                                    )
                                 }
+                            }
 
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text("Toque o mueva el mapa para situar la entrada del comercio:", fontSize = 12.sp, color = IosLabelSecondary)
-                                Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text("Arrastre el mapa o toque un punto para colocar el pin:", fontSize = 12.sp, color = IosLabelSecondary)
+                            Spacer(modifier = Modifier.height(8.dp))
 
-                                // Mini Mapa OSM Embebido en el Formulario
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(180.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
-                                ) {
-                                    if (loc != null) {
-                                        androidx.compose.ui.viewinterop.AndroidView(
-                                            factory = { ctx ->
-                                                org.osmdroid.views.MapView(ctx).apply {
-                                                    setMultiTouchControls(true)
-                                                    controller.setZoom(18.5)
-                                                    val startPoint = org.osmdroid.util.GeoPoint(loc!!.latitude, loc!!.longitude)
-                                                    controller.setCenter(startPoint)
+                            // Mini Mapa OSM Embebido en el Formulario
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+                            ) {
+                                if (loc != null) {
+                                    androidx.compose.ui.viewinterop.AndroidView(
+                                        factory = { ctx ->
+                                            org.osmdroid.views.MapView(ctx).apply {
+                                                setMultiTouchControls(true)
+                                                controller.setZoom(18.5)
+                                                val startPoint = org.osmdroid.util.GeoPoint(loc!!.latitude, loc!!.longitude)
+                                                controller.setCenter(startPoint)
 
-                                                    val marker = org.osmdroid.views.overlay.Marker(this).apply {
-                                                        position = startPoint
-                                                        title = null
-                                                        snippet = null
-                                                        infoWindow = null
-                                                        icon = getBluePinMarkerDrawable(ctx)
+                                                // Marker 1: Ubicación Original de Referencia (Ámbar) en Modo Edición
+                                                if (originalLoc != null) {
+                                                    val origMarker = org.osmdroid.views.overlay.Marker(this).apply {
+                                                        position = org.osmdroid.util.GeoPoint(originalLoc.latitude, originalLoc.longitude)
+                                                        title = "Ubicación Original"
+                                                        snippet = "Referencia"
+                                                        icon = getAmberPinMarkerDrawable(ctx)
                                                         setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
                                                     }
-                                                    overlays.add(marker)
+                                                    overlays.add(origMarker)
+                                                }
 
-                                                    val mapEventsReceiver = object : org.osmdroid.events.MapEventsReceiver {
-                                                        override fun singleTapConfirmedHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
-                                                            if (p != null) {
-                                                                marker.position = p
-                                                                viewModel.setManualLocation(p.latitude, p.longitude)
-                                                                invalidate()
-                                                            }
-                                                            return true
-                                                        }
+                                                // Marker 2: Nueva Ubicación Seleccionada (Azul)
+                                                val marker = org.osmdroid.views.overlay.Marker(this).apply {
+                                                    position = startPoint
+                                                    title = "Nueva Ubicación"
+                                                    icon = getBluePinMarkerDrawable(ctx)
+                                                    setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
+                                                }
+                                                overlays.add(marker)
 
-                                                        override fun longPressHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
-                                                            if (p != null) {
-                                                                marker.position = p
-                                                                viewModel.setManualLocation(p.latitude, p.longitude)
-                                                                invalidate()
-                                                            }
-                                                            return true
+                                                val mapEventsReceiver = object : org.osmdroid.events.MapEventsReceiver {
+                                                    override fun singleTapConfirmedHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
+                                                        if (p != null && isGpsEditingEnabled) {
+                                                            marker.position = p
+                                                            viewModel.setManualLocation(p.latitude, p.longitude)
+                                                            invalidate()
                                                         }
+                                                        return true
                                                     }
-                                                    overlays.add(org.osmdroid.views.overlay.MapEventsOverlay(mapEventsReceiver))
+
+                                                    override fun longPressHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
+                                                        if (p != null && isGpsEditingEnabled) {
+                                                            marker.position = p
+                                                            viewModel.setManualLocation(p.latitude, p.longitude)
+                                                            invalidate()
+                                                        }
+                                                        return true
+                                                    }
                                                 }
-                                            },
-                                            update = { mapView ->
-                                                loc?.let { l ->
-                                                    val p = org.osmdroid.util.GeoPoint(l.latitude, l.longitude)
-                                                    mapView.controller.setCenter(p)
-                                                    mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>().firstOrNull()?.position = p
-                                                    mapView.invalidate()
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                CircularProgressIndicator(color = IosSystemAmber, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Cargando señal GPS...", fontSize = 12.sp, color = IosSystemAmber)
+                                                overlays.add(org.osmdroid.views.overlay.MapEventsOverlay(mapEventsReceiver))
+
+                                                addMapListener(object : org.osmdroid.events.MapListener {
+                                                    override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
+                                                        if (isGpsEditingEnabled) {
+                                                            val center = mapCenter as? org.osmdroid.util.GeoPoint
+                                                            if (center != null) {
+                                                                marker.position = center
+                                                                viewModel.setManualLocation(center.latitude, center.longitude)
+                                                            }
+                                                        }
+                                                        return true
+                                                    }
+
+                                                    override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean = false
+                                                })
                                             }
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    OutlinedButton(
-                                        onClick = { showFullscreenMapDialog = true },
-                                        modifier = Modifier.weight(1f).height(38.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        border = androidx.compose.foundation.BorderStroke(0.8.dp, IosSystemBlue)
-                                    ) {
+                                        },
+                                        update = { mapView ->
+                                            loc?.let { l ->
+                                                val p = org.osmdroid.util.GeoPoint(l.latitude, l.longitude)
+                                                mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                                                    .lastOrNull()?.position = p
+                                                mapView.invalidate()
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Ver Mapa Completo", fontSize = 12.sp, color = IosSystemBlue, fontWeight = FontWeight.Bold)
+                                            CircularProgressIndicator(color = IosSystemAmber, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Cargando señal GPS...", fontSize = 12.sp, color = IosSystemAmber)
                                         }
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = { viewModel.capturarGpsParaAlta() },
-                                        modifier = Modifier.weight(1f).height(38.dp),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text("Recalcular GPS", fontSize = 12.sp, color = IosLabelPrimary, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
-                        }
 
-                        val isPhotoValid = formState.photoCaptured && viewModel.activePhotoFile != null
+                            Spacer(modifier = Modifier.height(8.dp))
 
-                        val borderModifier = if (isPhotoValid) {
-                            Modifier.border(1.dp, IosBorderSeparator, RoundedCornerShape(8.dp))
-                        } else {
-                            Modifier.border(1.dp, IosSystemAmber, RoundedCornerShape(8.dp))
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isPhotoValid) IosCardSurface else IosAmberSurfaceTint)
-                                .then(borderModifier)
-                                .padding(12.dp)
-                        ) {
-                            if (isPhotoValid) {
-                                val activeFile = viewModel.activePhotoFile
-                                val bitmap = remember(activeFile, activeFile?.lastModified(), activeFile?.length()) {
-                                    if (activeFile != null && activeFile.exists() && activeFile.length() > 0) {
-                                        BitmapFactory.decodeFile(activeFile.absolutePath)?.asImageBitmap()
-                                    } else null
-                                }
-                                if (bitmap != null) {
-                                    Column {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("Fotografía de Fachada", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = IosLabelSecondary)
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(IosGreenBackground)
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            ) {
-                                                Text("VÁLIDO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = IosSystemGreen)
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Image(
-                                            bitmap = bitmap,
-                                            contentDescription = "Fachada",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(180.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        TextButton(
-                                            onClick = { dispatchCameraCapture() },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text("Repetir Fotografía", color = IosSystemBlue, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { dispatchCameraCapture() }
-                                        .padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { showFullscreenMapDialog = true },
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = androidx.compose.foundation.BorderStroke(0.8.dp, IosSystemBlue)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(CircleShape)
-                                                .background(IosAmberBackground),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = IosSystemAmber, modifier = Modifier.size(18.dp))
-                                        }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text("Tomar Foto de Fachada", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
-                                            Text("Fotografía de la fachada comercial", fontSize = 11.sp, color = IosLabelSecondary)
-                                        }
+                                        Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Ver Mapa Completo", fontSize = 12.sp, color = IosSystemBlue, fontWeight = FontWeight.Bold)
                                     }
+                                }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(IosAmberBackground)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text("REQUERIDO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = IosSystemAmber)
-                                    }
+                                OutlinedButton(
+                                    onClick = { viewModel.capturarGpsParaAlta() },
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("Recalcular GPS", fontSize = 12.sp, color = IosLabelPrimary, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
                     }
+
+                    val isPhotoValid = formState.photoCaptured && viewModel.activePhotoFile != null
+
+                    val borderModifier = if (isPhotoValid) {
+                        Modifier.border(1.dp, IosBorderSeparator, RoundedCornerShape(8.dp))
+                    } else {
+                        Modifier.border(1.dp, IosSystemAmber, RoundedCornerShape(8.dp))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isPhotoValid) IosCardSurface else IosAmberSurfaceTint)
+                            .then(borderModifier)
+                            .padding(12.dp)
+                    ) {
+                        if (isPhotoValid) {
+                            val activeFile = viewModel.activePhotoFile
+                            val bitmap = remember(activeFile, activeFile?.lastModified(), activeFile?.length()) {
+                                if (activeFile != null && activeFile.exists() && activeFile.length() > 0) {
+                                    BitmapFactory.decodeFile(activeFile.absolutePath)?.asImageBitmap()
+                                } else null
+                            }
+                            if (bitmap != null) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Fotografía de Fachada", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = IosLabelSecondary)
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(IosGreenBackground)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("VÁLIDO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = IosSystemGreen)
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Image(
+                                        bitmap = bitmap,
+                                        contentDescription = "Fachada",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(180.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    TextButton(
+                                        onClick = { dispatchCameraCapture() },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Repetir Fotografía", color = IosSystemBlue, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { dispatchCameraCapture() }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(IosAmberBackground),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = IosSystemAmber, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text("Tomar Foto de Fachada", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                                        Text("Fotografía de la fachada comercial", fontSize = 11.sp, color = IosLabelSecondary)
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(if (!formState.esEdicion) IosAmberBackground else IosFillQuaternary)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (!formState.esEdicion) "REQUERIDO" else "OPCIONAL",
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (!formState.esEdicion) IosSystemAmber else IosLabelSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
             }
@@ -998,7 +1063,7 @@ fun SaneamientoFormScreen(
                         CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     } else {
                         Text(
-                            text = if (formState.esEdicion) "Guardar Sugerencia de Edición" else "Registrar Alta Cliente",
+                            text = if (formState.esEdicion) "Guardar Edición de Cliente" else "Registrar Alta Cliente",
                             style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (isFormValid) Color.White else IosLabelSecondary)
                         )
                     }
@@ -1087,7 +1152,7 @@ fun SaneamientoFormScreen(
                         }
                     }
 
-                    // Área del Mapa Ajustada dinámicamente al Viewport sin superposiciones molestamente grandes
+                    // Área del Mapa Ajustada dinámicamente al Viewport
                     Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                         androidx.compose.ui.viewinterop.AndroidView(
                             factory = { ctx ->
@@ -1098,11 +1163,21 @@ fun SaneamientoFormScreen(
                                     val startPoint = org.osmdroid.util.GeoPoint(initialLoc.latitude, initialLoc.longitude)
                                     controller.setCenter(startPoint)
 
+                                    // Marker 1: Ubicación Original (Ámbar) si estamos en Edición
+                                    if (originalLoc != null) {
+                                        val origMarker = org.osmdroid.views.overlay.Marker(this).apply {
+                                            position = org.osmdroid.util.GeoPoint(originalLoc.latitude, originalLoc.longitude)
+                                            title = "Ubicación Original"
+                                            icon = getAmberPinMarkerDrawable(ctx)
+                                            setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
+                                        }
+                                        overlays.add(origMarker)
+                                    }
+
+                                    // Marker 2: Nueva Ubicación Seleccionada (Azul)
                                     val marker = org.osmdroid.views.overlay.Marker(this).apply {
                                         position = startPoint
-                                        title = null
-                                        snippet = null
-                                        infoWindow = null
+                                        title = "Nueva Ubicación"
                                         icon = getBluePinMarkerDrawable(ctx)
                                         setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
                                     }
@@ -1110,7 +1185,7 @@ fun SaneamientoFormScreen(
 
                                     val mapEventsReceiver = object : org.osmdroid.events.MapEventsReceiver {
                                         override fun singleTapConfirmedHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
-                                            if (p != null) {
+                                            if (p != null && isGpsEditingEnabled) {
                                                 marker.position = p
                                                 tempLat = p.latitude
                                                 tempLon = p.longitude
@@ -1120,7 +1195,7 @@ fun SaneamientoFormScreen(
                                         }
 
                                         override fun longPressHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
-                                            if (p != null) {
+                                            if (p != null && isGpsEditingEnabled) {
                                                 marker.position = p
                                                 tempLat = p.latitude
                                                 tempLon = p.longitude
@@ -1133,11 +1208,13 @@ fun SaneamientoFormScreen(
 
                                     addMapListener(object : org.osmdroid.events.MapListener {
                                         override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
-                                            val center = mapCenter as? org.osmdroid.util.GeoPoint
-                                            if (center != null) {
-                                                marker.position = center
-                                                tempLat = center.latitude
-                                                tempLon = center.longitude
+                                            if (isGpsEditingEnabled) {
+                                                val center = mapCenter as? org.osmdroid.util.GeoPoint
+                                                if (center != null) {
+                                                    marker.position = center
+                                                    tempLat = center.latitude
+                                                    tempLon = center.longitude
+                                                }
                                             }
                                             return true
                                         }
@@ -1262,6 +1339,37 @@ private fun getBluePinMarkerDrawable(context: android.content.Context): android.
     val canvas = android.graphics.Canvas(bitmap)
 
     val pinColor = 0xFF007AFF.toInt()
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = pinColor
+        style = android.graphics.Paint.Style.FILL
+    }
+
+    val path = android.graphics.Path().apply {
+        moveTo(width / 2f - 18f, 24f)
+        lineTo(width / 2f + 18f, 24f)
+        lineTo(width / 2f, height.toFloat())
+        close()
+    }
+
+    canvas.drawCircle(width / 2f, 22f, 20f, paint)
+    canvas.drawPath(path, paint)
+
+    val centerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = android.graphics.Paint.Style.FILL
+    }
+    canvas.drawCircle(width / 2f, 22f, 8f, centerPaint)
+
+    return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
+}
+
+private fun getAmberPinMarkerDrawable(context: android.content.Context): android.graphics.drawable.Drawable {
+    val width = 48
+    val height = 60
+    val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+
+    val pinColor = 0xFFB25E00.toInt()
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = pinColor
         style = android.graphics.Paint.Style.FILL
