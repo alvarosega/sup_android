@@ -221,76 +221,58 @@ fun SaneamientoFormScreen(
                         style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
                     )
 
-                    if (!formState.esEdicion) {
-                        // Nombres (OBLIGATORIO)
-                        AppleProFieldContainer(
-                            label = "Nombres",
-                            isMandatory = true,
-                            isValid = isNombresValid
-                        ) {
-                            BasicTextField(
-                                value = formState.nombres,
-                                onValueChange = { newNombres ->
-                                    viewModel.updateNombresYApellidos(newNombres, formState.apellidoPaterno, formState.apellidoMaterno)
-                                },
-                                singleLine = true,
-                                cursorBrush = SolidColor(IosSystemBlue),
-                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    // Nombres (OBLIGATORIO)
+                    AppleProFieldContainer(
+                        label = "Nombres",
+                        isMandatory = true,
+                        isValid = isNombresValid
+                    ) {
+                        BasicTextField(
+                            value = formState.nombres,
+                            onValueChange = { newNombres ->
+                                viewModel.updateNombresYApellidos(newNombres, formState.apellidoPaterno, formState.apellidoMaterno)
+                            },
+                            singleLine = true,
+                            cursorBrush = SolidColor(IosSystemBlue),
+                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
-                        // Apellido Paterno (OBLIGATORIO)
-                        AppleProFieldContainer(
-                            label = "Primer Apellido (Paterno)",
-                            isMandatory = true,
-                            isValid = isPaternoValid
-                        ) {
-                            BasicTextField(
-                                value = formState.apellidoPaterno,
-                                onValueChange = { newPaterno ->
-                                    viewModel.updateNombresYApellidos(formState.nombres, newPaterno, formState.apellidoMaterno)
-                                },
-                                singleLine = true,
-                                cursorBrush = SolidColor(IosSystemBlue),
-                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    // Apellido Paterno (OBLIGATORIO)
+                    AppleProFieldContainer(
+                        label = "Primer Apellido (Paterno)",
+                        isMandatory = true,
+                        isValid = isPaternoValid
+                    ) {
+                        BasicTextField(
+                            value = formState.apellidoPaterno,
+                            onValueChange = { newPaterno ->
+                                viewModel.updateNombresYApellidos(formState.nombres, newPaterno, formState.apellidoMaterno)
+                            },
+                            singleLine = true,
+                            cursorBrush = SolidColor(IosSystemBlue),
+                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
-                        // Apellido Materno (OBLIGATORIO)
-                        AppleProFieldContainer(
-                            label = "Segundo Apellido (Materno)",
-                            isMandatory = true,
-                            isValid = isMaternoValid
-                        ) {
-                            BasicTextField(
-                                value = formState.apellidoMaterno,
-                                onValueChange = { newMaterno ->
-                                    viewModel.updateNombresYApellidos(formState.nombres, formState.apellidoPaterno, newMaterno)
-                                },
-                                singleLine = true,
-                                cursorBrush = SolidColor(IosSystemBlue),
-                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    } else {
-                        // Nombre Completo o Razón Social (OBLIGATORIO EN EDICIÓN)
-                        AppleProFieldContainer(
-                            label = "Nombre Completo o Razón Social",
-                            isMandatory = true,
-                            isValid = isClienteValid
-                        ) {
-                            BasicTextField(
-                                value = formState.cliente,
-                                onValueChange = { viewModel.updateField { copy(cliente = it) } },
-                                singleLine = true,
-                                cursorBrush = SolidColor(IosSystemBlue),
-                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    // Apellido Materno (OBLIGATORIO)
+                    AppleProFieldContainer(
+                        label = "Segundo Apellido (Materno)",
+                        isMandatory = true,
+                        isValid = isMaternoValid
+                    ) {
+                        BasicTextField(
+                            value = formState.apellidoMaterno,
+                            onValueChange = { newMaterno ->
+                                viewModel.updateNombresYApellidos(formState.nombres, formState.apellidoPaterno, newMaterno)
+                            },
+                            singleLine = true,
+                            cursorBrush = SolidColor(IosSystemBlue),
+                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     // Documento de Identidad y Expedido
@@ -440,58 +422,60 @@ fun SaneamientoFormScreen(
                         }
                     }
 
-                    // Zona Comercial (OBLIGATORIO - DROPDOWN)
-                    AppleProFieldContainer(
-                        label = "Zona Comercial / Territorio",
-                        isMandatory = true,
-                        isValid = isZonaValid,
-                        modifier = Modifier.clickable { dropdownZonaExpanded = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    if (!formState.esEdicion) {
+                        // Zona Comercial (OBLIGATORIO SOLO EN ALTA)
+                        AppleProFieldContainer(
+                            label = "Zona Comercial / Territorio",
+                            isMandatory = true,
+                            isValid = isZonaValid,
+                            modifier = Modifier.clickable { dropdownZonaExpanded = true }
                         ) {
-                            Text(
-                                text = formState.zona.ifEmpty { "Seleccionar zona comercial..." },
-                                fontSize = 15.sp,
-                                color = if (formState.zona.isEmpty()) IosLabelSecondary else IosLabelPrimary,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelSecondary)
-                        }
-
-                        DropdownMenu(
-                            expanded = dropdownZonaExpanded,
-                            onDismissRequest = { dropdownZonaExpanded = false },
-                            modifier = Modifier.fillMaxWidth(0.85f)
-                        ) {
-                            formState.zonasList.forEach { z ->
-                                DropdownMenuItem(
-                                    text = { Text(z, fontSize = 14.sp) },
-                                    onClick = {
-                                        viewModel.updateField { copy(zona = z) }
-                                        dropdownZonaExpanded = false
-                                    }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = formState.zona.ifEmpty { "Seleccionar zona comercial..." },
+                                    fontSize = 15.sp,
+                                    color = if (formState.zona.isEmpty()) IosLabelSecondary else IosLabelPrimary,
+                                    fontWeight = FontWeight.Medium
                                 )
+                                Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelSecondary)
+                            }
+
+                            DropdownMenu(
+                                expanded = dropdownZonaExpanded,
+                                onDismissRequest = { dropdownZonaExpanded = false },
+                                modifier = Modifier.fillMaxWidth(0.85f)
+                            ) {
+                                formState.zonasList.forEach { z ->
+                                    DropdownMenuItem(
+                                        text = { Text(z, fontSize = 14.sp) },
+                                        onClick = {
+                                            viewModel.updateField { copy(zona = z) }
+                                            dropdownZonaExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    // Persona de Contacto (OPCIONAL)
-                    AppleProFieldContainer(
-                        label = "Persona de Contacto",
-                        isMandatory = false,
-                        isValid = true
-                    ) {
-                        BasicTextField(
-                            value = formState.contacto,
-                            onValueChange = { viewModel.updateField { copy(contacto = it) } },
-                            singleLine = true,
-                            cursorBrush = SolidColor(IosSystemBlue),
-                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        // Persona de Contacto (OPCIONAL EN ALTA)
+                        AppleProFieldContainer(
+                            label = "Persona de Contacto",
+                            isMandatory = false,
+                            isValid = true
+                        ) {
+                            BasicTextField(
+                                value = formState.contacto,
+                                onValueChange = { viewModel.updateField { copy(contacto = it) } },
+                                singleLine = true,
+                                cursorBrush = SolidColor(IosSystemBlue),
+                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 
