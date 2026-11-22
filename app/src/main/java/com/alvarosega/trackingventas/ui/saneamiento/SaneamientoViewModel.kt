@@ -111,6 +111,10 @@ class SaneamientoViewModel @Inject constructor(
                 val clienteOriginal = planRuteoDao.getClientById(clientId)
                 withContext(Dispatchers.Main) {
                     if (clienteOriginal != null) {
+                        if (clienteOriginal.latitude != 0.0 && clienteOriginal.longitude != 0.0) {
+                            setManualLocation(clienteOriginal.latitude, clienteOriginal.longitude, 5.0f)
+                        }
+
                         _uiState.value = _uiState.value.copy(
                             clienteId = clienteOriginal.clientId,
                             esEdicion = true,
@@ -125,7 +129,7 @@ class SaneamientoViewModel @Inject constructor(
                             referencia = clienteOriginal.referencia ?: "",
                             nombreFactura = clienteOriginal.nombreFactura ?: "",
                             nit = clienteOriginal.nit ?: "",
-                            gpsReady = true
+                            gpsReady = clienteOriginal.latitude != 0.0
                         )
                     }
                 }
@@ -136,6 +140,12 @@ class SaneamientoViewModel @Inject constructor(
                     if (resp.isSuccessful && resp.body()?.data != null) {
                         val d = resp.body()!!.data!!
                         withContext(Dispatchers.Main) {
+                            val latApi = d.entrega?.latitud
+                            val lonApi = d.entrega?.longitud
+                            if (latApi != null && lonApi != null) {
+                                setManualLocation(latApi, lonApi, 5.0f)
+                            }
+
                             _uiState.value = _uiState.value.copy(
                                 clienteId = d.clienteId,
                                 esEdicion = true,
@@ -162,7 +172,8 @@ class SaneamientoViewModel @Inject constructor(
                                 direccionVisita = d.visita?.direccionVisita ?: "",
                                 referenciaVisita = d.visita?.referenciaVisita ?: "",
                                 latitudeVisita = d.visita?.latitudVisita,
-                                longitudeVisita = d.visita?.longitudVisita
+                                longitudeVisita = d.visita?.longitudVisita,
+                                gpsReady = true
                             )
                         }
                         Log.d(TAG, "Datos de cliente #${clientId} cargados desde API de edición")
@@ -227,14 +238,14 @@ class SaneamientoViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val loc = locationClient.getCurrentLocation()
             if (loc == null) {
-                _errorMessage.value = "No se pudo obtener la señal GPS para el alta."
+                _errorMessage.value = "No se pudo obtener la señal GPS para el registro."
                 return@launch
             }
             if (com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.isMockLocation(loc, context)) {
                 deviceEventDao.insertEvent(
                     DeviceEventEntity(
                         eventType = "MOCK_LOCATION_SANEAMIENTO_BLOCKED",
-                        details = "Intento de alta comercial con GPS simulado o aplicación Fake GPS",
+                        details = "Intento de alta/edición comercial con GPS simulado o aplicación Fake GPS",
                         recordedAt = serverTimeManager.getBoliviaTimestamp()
                     )
                 )
@@ -396,9 +407,9 @@ class SaneamientoViewModel @Inject constructor(
                         referencia = state.referencia.trim().ifEmpty { null },
                         nombreFactura = state.nombreFactura.trim().ifEmpty { null },
                         nit = state.nit.trim().ifEmpty { null },
-                        latitude = if (state.esEdicion) null else loc?.latitude,
-                        longitude = if (state.esEdicion) null else loc?.longitude,
-                        accuracy = if (state.esEdicion) null else loc?.accuracy,
+                        latitude = loc?.latitude,
+                        longitude = loc?.longitude,
+                        accuracy = loc?.accuracy,
                         tieneUbicacionVisitaDiferente = state.tieneUbicacionVisitaDiferente,
                         direccionVisita = state.direccionVisita.trim().ifEmpty { null },
                         referenciaVisita = state.referenciaVisita.trim().ifEmpty { null },
@@ -426,6 +437,8 @@ class SaneamientoViewModel @Inject constructor(
                                 referencia = state.referencia.trim().ifEmpty { null },
                                 nombreFactura = state.nombreFactura.trim().ifEmpty { null },
                                 nit = state.nit.trim().ifEmpty { null },
+                                latitude = loc?.latitude ?: original.latitude,
+                                longitude = loc?.longitude ?: original.longitude,
                                 hasPendingReview = true
                             )
                             planRuteoDao.insertIfNotExists(listOf(updated))

@@ -722,13 +722,12 @@ fun SaneamientoFormScreen(
                     }
                 }
 
-                // SECCIÓN 5: EVIDENCIA Y GPS (SOLO ALTA)
-                if (!formState.esEdicion) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "EVIDENCIA FOTOGRÁFICA Y GPS",
-                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                        )
+                // SECCIÓN 5: GEOLOCALIZACIÓN Y EVIDENCIA
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "GEOLOCALIZACIÓN Y EVIDENCIA",
+                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
+                    )
 
                         // Tarjeta de Mini Mapa Visual Embebido
                         val loc by viewModel.capturedLocation.collectAsState()
@@ -964,7 +963,6 @@ fun SaneamientoFormScreen(
                             }
                         }
                     }
-                }
 
                 Spacer(modifier = Modifier.height(20.dp))
             }
