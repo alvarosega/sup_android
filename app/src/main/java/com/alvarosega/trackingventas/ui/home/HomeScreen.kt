@@ -228,6 +228,7 @@ fun HomeScreen(
     onNavigateToPizarra: () -> Unit = {},
     onNavigateToRechazos: () -> Unit = {},
     onNavigateToAltaCliente: () -> Unit = {},
+    onNavigateToHistorialAltas: () -> Unit = {},
     viewModel: MainMapViewModel = hiltViewModel(),
     rechazosViewModel: com.alvarosega.trackingventas.ui.rechazos.PedidosRechazadosViewModel = hiltViewModel(),
     pizarraViewModel: com.alvarosega.trackingventas.ui.pizarra.PizarraViewModel = hiltViewModel()
@@ -773,6 +774,75 @@ fun HomeScreen(
                     contentDescription = null,
                     tint = IosLabelSecondary,
                     modifier = Modifier.size(if (isSaneamientoModuleActive && isOperationActive) 20.dp else 18.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Tarjeta de Módulo: Histórico de Altas
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 2.dp,
+                        shape = RoundedCornerShape(16.dp),
+                        ambientColor = Color(0x08000000),
+                        spotColor = Color(0x08000000)
+                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(IosCardSurface)
+                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
+                    .clickable { onNavigateToHistorialAltas() }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFEBF9EF)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Place,
+                            contentDescription = "Histórico de Altas",
+                            tint = IosSystemGreen,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column {
+                        Text(
+                            text = "Histórico de Altas",
+                            style = TextStyle(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosLabelPrimary
+                            )
+                        )
+                        Text(
+                            text = "Consultar registros y estado de revisión",
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = IosLabelSecondary
+                            )
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = IosLabelSecondary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 

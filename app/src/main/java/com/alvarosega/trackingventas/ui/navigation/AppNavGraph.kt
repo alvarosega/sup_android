@@ -67,6 +67,9 @@ fun AppNavGraph(
                 onNavigateToAltaCliente = {
                     navController.navigate("saneamiento_form")
                 },
+                onNavigateToHistorialAltas = {
+                    navController.navigate("historial_altas")
+                },
                 onNavigateToRechazos = {
                     navController.navigate(Screen.PEDIDOS_RECHAZADOS)
                 },
@@ -75,6 +78,16 @@ fun AppNavGraph(
                     navController.navigate(Screen.LOGIN) {
                         popUpTo(Screen.HOME) { inclusive = true }
                     }
+                }
+            )
+        }
+
+        composable("historial_altas") {
+            val historialAltasViewModel: com.alvarosega.trackingventas.ui.saneamiento.HistorialAltasViewModel = hiltViewModel()
+            com.alvarosega.trackingventas.ui.saneamiento.HistorialAltasScreen(
+                viewModel = historialAltasViewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }

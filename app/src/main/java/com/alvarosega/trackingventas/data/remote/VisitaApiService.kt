@@ -160,4 +160,15 @@ interface VisitaApiService {
 
     @GET("api/altas/catalogos")
     suspend fun getAltasCatalogos(): Response<com.alvarosega.trackingventas.data.remote.dto.AltasCatalogosResponseDto>
+
+    @GET("api/altas/historial")
+    suspend fun getHistorialAltas(
+        @Query("dias") dias: Int? = 30,
+        @Query("fecha_desde") fechaDesde: String? = null,
+        @Query("fecha_hasta") fechaHasta: String? = null,
+        @Query("hora_desde") horaDesde: String? = null,
+        @Query("hora_hasta") horaHasta: String? = null,
+        @Query("estado_revision") estadoRevision: String? = null,
+        @Query("search") search: String? = null
+    ): Response<com.alvarosega.trackingventas.data.remote.dto.HistorialAltasResponseDto>
 }
