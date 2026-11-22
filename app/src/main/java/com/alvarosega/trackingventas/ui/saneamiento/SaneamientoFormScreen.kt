@@ -1046,6 +1046,20 @@ fun SaneamientoFormScreen(
                                         }
                                     }
                                     overlays.add(org.osmdroid.views.overlay.MapEventsOverlay(mapEventsReceiver))
+
+                                    addMapListener(object : org.osmdroid.events.MapListener {
+                                        override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
+                                            val center = mapCenter as? org.osmdroid.util.GeoPoint
+                                            if (center != null) {
+                                                marker.position = center
+                                                tempLat = center.latitude
+                                                tempLon = center.longitude
+                                            }
+                                            return true
+                                        }
+
+                                        override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean = false
+                                    })
                                 }
                             },
                             update = { /* Intencionalmente libre de re-centrados para fluidez total */ },
@@ -1063,7 +1077,7 @@ fun SaneamientoFormScreen(
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                text = "Toca cualquier punto del mapa para posicionar el pin\nLat: ${String.format(java.util.Locale.US, "%.6f", tempLat)}, Lon: ${String.format(java.util.Locale.US, "%.6f", tempLon)}",
+                                text = "Arrastra el mapa o toca un punto para posicionar el pin\nLat: ${String.format(java.util.Locale.US, "%.8f", tempLat)}, Lon: ${String.format(java.util.Locale.US, "%.8f", tempLon)}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = IosSystemBlue,
