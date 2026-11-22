@@ -1215,6 +1215,8 @@ fun SaneamientoFormScreen(
     }
 }
 
+// From Uiverse.io by glisovic01 - https://uiverse.io/glisovic01/stale-chipmunk-33
+// MIT License, Copyright (c) glisovic01 (Filip Glišović)
 @Composable
 private fun AppleProFieldContainer(
     label: String,
@@ -1228,10 +1230,10 @@ private fun AppleProFieldContainer(
     val borderModifier = if (needsAttention) {
         Modifier.border(1.2.dp, IosSystemRed, RoundedCornerShape(10.dp))
     } else {
-        Modifier.border(0.8.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+        Modifier.border(1.dp, Color(0xFFD1D1D6), RoundedCornerShape(10.dp))
     }
 
-    val backgroundColor = if (needsAttention) Color(0xFFFFF5F5) else IosCardSurface
+    val backgroundColor = if (needsAttention) Color(0xFFFFF5F5) else Color.White
 
     Column(
         modifier = modifier
@@ -1247,10 +1249,11 @@ private fun AppleProFieldContainer(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isMandatory) label else "$label (Opcional)",
-                fontSize = 11.sp,
-                color = if (needsAttention) IosSystemRed else IosLabelSecondary,
-                fontWeight = FontWeight.SemiBold
+                text = if (isMandatory) label.uppercase() else "${label.uppercase()} (OPCIONAL)",
+                fontSize = 10.sp,
+                letterSpacing = 0.5.sp,
+                color = if (needsAttention) IosSystemRed else Color(0xFF007AFF),
+                fontWeight = FontWeight.Bold
             )
 
             if (isMandatory) {
@@ -1286,7 +1289,7 @@ private fun AppleProFieldContainer(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         content()
     }
 }
