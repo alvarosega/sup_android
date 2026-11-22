@@ -15,6 +15,7 @@ data class ClienteEdicionDataDto(
     @SerializedName("apellido_materno") val apellidoMaterno: String? = null,
     @SerializedName("tipo_negocio") val tipoNegocio: String? = null,
     @SerializedName("zona") val zona: String? = null,
+    @SerializedName(value = "route", alternate = ["ruta"]) val route: String? = null,
     @SerializedName("lista_precios") val listaPrecios: String? = null,
     @SerializedName("telefono") val telefono: String? = null,
     @SerializedName("celular") val celular: String? = null,
@@ -27,8 +28,16 @@ data class ClienteEdicionDataDto(
     @SerializedName("nombre_factura") val nombreFactura: String? = null,
     @SerializedName("razon_social") val razonSocial: String? = null,
     @SerializedName("nit") val nit: String? = null,
+    @SerializedName(value = "direccion", alternate = ["address"]) val direccion: String? = null,
+    @SerializedName("referencia") val referencia: String? = null,
+    @SerializedName(value = "latitude", alternate = ["latitud"]) val latitude: Double? = null,
+    @SerializedName(value = "longitude", alternate = ["longitud"]) val longitude: Double? = null,
     @SerializedName("entrega") val entrega: UbicacionEntregaDto? = null,
     @SerializedName("tiene_ubicacion_visita_diferente") val tieneUbicacionVisitaDiferente: Boolean = false,
+    @SerializedName("direccion_visita") val direccionVisita: String? = null,
+    @SerializedName("referencia_visita") val referenciaVisita: String? = null,
+    @SerializedName(value = "latitud_visita", alternate = ["latitude_visita"]) val latitudVisita: Double? = null,
+    @SerializedName(value = "longitud_visita", alternate = ["longitude_visita"]) val longitudVisita: Double? = null,
     @SerializedName("visita") val visita: UbicacionVisitaDto? = null
 )
 

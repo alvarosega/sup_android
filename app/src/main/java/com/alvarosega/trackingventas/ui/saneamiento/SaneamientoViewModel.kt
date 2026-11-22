@@ -140,8 +140,8 @@ class SaneamientoViewModel @Inject constructor(
                     if (resp.isSuccessful && resp.body()?.data != null) {
                         val d = resp.body()!!.data!!
                         withContext(Dispatchers.Main) {
-                            val latApi = d.entrega?.latitud
-                            val lonApi = d.entrega?.longitud
+                            val latApi = d.latitude ?: d.entrega?.latitud
+                            val lonApi = d.longitude ?: d.entrega?.longitud
                             if (latApi != null && lonApi != null) {
                                 setManualLocation(latApi, lonApi, 5.0f)
                             }
@@ -166,13 +166,13 @@ class SaneamientoViewModel @Inject constructor(
                                 nombreFactura = d.nombreFactura ?: _uiState.value.nombreFactura,
                                 razonSocial = d.razonSocial ?: "",
                                 nit = d.nit ?: _uiState.value.nit,
-                                direccion = d.entrega?.direccion ?: _uiState.value.direccion,
-                                referencia = d.entrega?.referencia ?: _uiState.value.referencia,
+                                direccion = d.direccion ?: d.entrega?.direccion ?: _uiState.value.direccion,
+                                referencia = d.referencia ?: d.entrega?.referencia ?: _uiState.value.referencia,
                                 tieneUbicacionVisitaDiferente = d.tieneUbicacionVisitaDiferente,
-                                direccionVisita = d.visita?.direccionVisita ?: "",
-                                referenciaVisita = d.visita?.referenciaVisita ?: "",
-                                latitudeVisita = d.visita?.latitudVisita,
-                                longitudeVisita = d.visita?.longitudVisita,
+                                direccionVisita = d.direccionVisita ?: d.visita?.direccionVisita ?: "",
+                                referenciaVisita = d.referenciaVisita ?: d.visita?.referenciaVisita ?: "",
+                                latitudeVisita = d.latitudVisita ?: d.visita?.latitudVisita,
+                                longitudeVisita = d.longitudVisita ?: d.visita?.longitudVisita,
                                 gpsReady = true
                             )
                         }
