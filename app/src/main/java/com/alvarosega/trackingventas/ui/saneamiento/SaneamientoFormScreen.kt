@@ -978,32 +978,48 @@ fun SaneamientoFormScreen(
                         .statusBarsPadding()
                         .navigationBarsPadding()
                 ) {
-                    // Header Fijo de la Pantalla Completa
+                    // Header Fijo de la Pantalla Completa con Botón Atrás
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)
                             .background(IosCardSurface)
                             .border(0.5.dp, IosBorderSeparator)
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showFullscreenMapDialog = false }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Atrás",
+                                tint = IosSystemBlue,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Ubicación Exacta del Local",
-                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                                text = "Atrás",
+                                style = TextStyle(fontSize = 15.sp, color = IosSystemBlue, fontWeight = FontWeight.Normal)
                             )
                         }
+
+                        Text(
+                            text = "Ubicación del Local",
+                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                        )
 
                         IconButton(onClick = { showFullscreenMapDialog = false }) {
                             Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = IosLabelSecondary)
                         }
                     }
 
-                    // Área del Mapa Ajustada dinámicamente al Viewport
+                    // Área del Mapa Ajustada dinámicamente al Viewport sin superposiciones molestamente grandes
                     Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                         androidx.compose.ui.viewinterop.AndroidView(
                             factory = { ctx ->
@@ -1065,25 +1081,6 @@ fun SaneamientoFormScreen(
                             update = { /* Intencionalmente libre de re-centrados para fluidez total */ },
                             modifier = Modifier.fillMaxSize()
                         )
-
-                        // Indicador Flotante Superior
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(12.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IosCardSurface.copy(alpha = 0.95f))
-                                .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = "Arrastra el mapa o toca un punto para posicionar el pin\nLat: ${String.format(java.util.Locale.US, "%.8f", tempLat)}, Lon: ${String.format(java.util.Locale.US, "%.8f", tempLon)}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = IosSystemBlue,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                        }
                     }
 
                     // Botón de Confirmación Fijo
