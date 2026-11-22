@@ -171,4 +171,9 @@ interface VisitaApiService {
         @Query("estado_revision") estadoRevision: String? = null,
         @Query("search") search: String? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.HistorialAltasResponseDto>
+
+    @GET("api/clientes/{cliente_id}")
+    suspend fun getClienteEdicion(
+        @retrofit2.http.Path("cliente_id") clienteId: Long
+    ): Response<com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionResponseDto>
 }

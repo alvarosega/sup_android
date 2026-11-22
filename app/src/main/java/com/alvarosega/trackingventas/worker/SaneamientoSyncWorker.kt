@@ -88,6 +88,15 @@ class SaneamientoSyncWorker @AssistedInject constructor(
                 item.celular?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("celular", it) }
                 item.direccion?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("direccion", it) }
                 item.referencia?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("referencia", it) }
+
+                // Campos de ubicación de visita separada si están activos
+                if (item.tieneUbicacionVisitaDiferente) {
+                    builder.addFormDataPart("tiene_ubicacion_visita_diferente", "1")
+                    item.direccionVisita?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("direccion_visita", it) }
+                    item.referenciaVisita?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("referencia_visita", it) }
+                    item.latitudeVisita?.let { builder.addFormDataPart("latitud_visita", String.format(java.util.Locale.US, "%.8f", it)) }
+                    item.longitudeVisita?.let { builder.addFormDataPart("longitud_visita", String.format(java.util.Locale.US, "%.8f", it)) }
+                }
                 item.nombreFactura?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("nombre_factura", it) }
                 item.nit?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("nit", it) }
                 item.latitude?.let { builder.addFormDataPart("latitude", String.format(java.util.Locale.US, "%.8f", it)) }

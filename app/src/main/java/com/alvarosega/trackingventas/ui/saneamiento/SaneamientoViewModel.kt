@@ -60,6 +60,11 @@ data class SaneamientoFormState(
     val referencia: String = "",
     val nombreFactura: String = "",
     val nit: String = "",
+    val tieneUbicacionVisitaDiferente: Boolean = false,
+    val direccionVisita: String = "",
+    val referenciaVisita: String = "",
+    val latitudeVisita: Double? = null,
+    val longitudeVisita: Double? = null,
     val photoCaptured: Boolean = false,
     val isSaving: Boolean = false,
     val gpsReady: Boolean = false,
@@ -106,32 +111,64 @@ class SaneamientoViewModel @Inject constructor(
                 val clienteOriginal = planRuteoDao.getClientById(clientId)
                 withContext(Dispatchers.Main) {
                     if (clienteOriginal != null) {
-                        val rawCliente = clienteOriginal.clientName
-                        val rawFactura = clienteOriginal.nombreFactura ?: ""
-                        val rawNit = clienteOriginal.nit ?: ""
-                        val rawDireccion = clienteOriginal.address ?: ""
-                        val rawTipoNegocio = clienteOriginal.tipoNegocio ?: ""
-                        val rawZona = clienteOriginal.zona ?: ""
-
                         _uiState.value = _uiState.value.copy(
                             clienteId = clienteOriginal.clientId,
                             esEdicion = true,
                             route = clienteOriginal.route.ifBlank { currentRoute },
-                            cliente = rawCliente,
-                            tipoNegocio = rawTipoNegocio,
-                            zona = rawZona,
+                            cliente = clienteOriginal.clientName,
+                            tipoNegocio = clienteOriginal.tipoNegocio ?: "",
+                            zona = clienteOriginal.zona ?: "",
                             contacto = clienteOriginal.contacto ?: "",
                             telefono = clienteOriginal.telefono ?: "",
                             celular = clienteOriginal.celular ?: "",
-                            direccion = rawDireccion,
+                            direccion = clienteOriginal.address ?: "",
                             referencia = clienteOriginal.referencia ?: "",
-                            nombreFactura = rawFactura,
-                            nit = rawNit,
+                            nombreFactura = clienteOriginal.nombreFactura ?: "",
+                            nit = clienteOriginal.nit ?: "",
                             gpsReady = true
                         )
-                    } else {
-                        _errorMessage.value = "Cliente #$clientId no encontrado en el plan local."
                     }
+                }
+
+                // Consultar API Laravel GET /api/clientes/{id} para traer datos extendidos de edición
+                try {
+                    val resp = apiService.getClienteEdicion(clientId)
+                    if (resp.isSuccessful && resp.body()?.data != null) {
+                        val d = resp.body()!!.data!!
+                        withContext(Dispatchers.Main) {
+                            _uiState.value = _uiState.value.copy(
+                                clienteId = d.clienteId,
+                                esEdicion = true,
+                                cliente = d.cliente ?: _uiState.value.cliente,
+                                nombres = d.nombres ?: "",
+                                apellidoPaterno = d.apellidoPaterno ?: "",
+                                apellidoMaterno = d.apellidoMaterno ?: "",
+                                tipoNegocio = d.tipoNegocio ?: _uiState.value.tipoNegocio,
+                                zona = d.zona ?: _uiState.value.zona,
+                                contacto = d.contacto ?: _uiState.value.contacto,
+                                telefono = d.telefono ?: _uiState.value.telefono,
+                                celular = d.celular ?: _uiState.value.celular,
+                                documentoIdentidad = d.documentoIdentidad ?: "",
+                                expedido = d.expedido ?: "",
+                                complemento = d.complemento ?: "",
+                                tipoDocumento = d.tipoDocumento ?: "",
+                                tipoNit = d.tipoNit ?: "",
+                                nombreFactura = d.nombreFactura ?: _uiState.value.nombreFactura,
+                                razonSocial = d.razonSocial ?: "",
+                                nit = d.nit ?: _uiState.value.nit,
+                                direccion = d.entrega?.direccion ?: _uiState.value.direccion,
+                                referencia = d.entrega?.referencia ?: _uiState.value.referencia,
+                                tieneUbicacionVisitaDiferente = d.tieneUbicacionVisitaDiferente,
+                                direccionVisita = d.visita?.direccionVisita ?: "",
+                                referenciaVisita = d.visita?.referenciaVisita ?: "",
+                                latitudeVisita = d.visita?.latitudVisita,
+                                longitudeVisita = d.visita?.longitudVisita
+                            )
+                        }
+                        Log.d(TAG, "Datos de cliente #${clientId} cargados desde API de edición")
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "No se pudo consultar API de edición de cliente (usando datos locales)", e)
                 }
             }
         } else {
@@ -176,6 +213,13 @@ class SaneamientoViewModel @Inject constructor(
             apellidoPaterno = paterno,
             apellidoMaterno = materno,
             cliente = fullName
+        )
+    }
+
+    fun setUbicacionVisitaLocation(lat: Double, lon: Double) {
+        _uiState.value = _uiState.value.copy(
+            latitudeVisita = lat,
+            longitudeVisita = lon
         )
     }
 
@@ -273,7 +317,6 @@ class SaneamientoViewModel @Inject constructor(
                 return
             }
         } else {
-            // ALTA DE NUEVO CLIENTE: Validaciones según especificación de Laravel
             if (state.nombres.trim().length < 2) {
                 _errorMessage.value = "Los nombres del cliente son obligatorios (mínimo 2 caracteres)."
                 return
@@ -356,13 +399,18 @@ class SaneamientoViewModel @Inject constructor(
                         latitude = if (state.esEdicion) null else loc?.latitude,
                         longitude = if (state.esEdicion) null else loc?.longitude,
                         accuracy = if (state.esEdicion) null else loc?.accuracy,
+                        tieneUbicacionVisitaDiferente = state.tieneUbicacionVisitaDiferente,
+                        direccionVisita = state.direccionVisita.trim().ifEmpty { null },
+                        referenciaVisita = state.referenciaVisita.trim().ifEmpty { null },
+                        latitudeVisita = state.latitudeVisita,
+                        longitudeVisita = state.longitudeVisita,
                         localPhotoPath = if (state.esEdicion) null else activePhotoFile?.absolutePath,
                         createdAt = timestamp,
                         isSynced = false
                     )
 
                     val insertedId = saneamientoDao.insertSaneamiento(entity)
-                    Log.d(TAG, "Saneamiento local persistido. ID: $insertedId, Tipo: ${entity.tipoRegistro}")
+                    Log.d(TAG, "Saneamiento/Edición local persistido. ID: $insertedId, Tipo: ${entity.tipoRegistro}")
 
                     if (state.esEdicion && state.clienteId != null) {
                         val original = planRuteoDao.getClientById(state.clienteId)

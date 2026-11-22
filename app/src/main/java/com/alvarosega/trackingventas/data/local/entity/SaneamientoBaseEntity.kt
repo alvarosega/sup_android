@@ -33,6 +33,11 @@ data class SaneamientoBaseEntity(
     val latitude: Double?,
     val longitude: Double?,
     val accuracy: Float?,
+    val tieneUbicacionVisitaDiferente: Boolean = false,
+    val direccionVisita: String? = null,
+    val referenciaVisita: String? = null,
+    val latitudeVisita: Double? = null,
+    val longitudeVisita: Double? = null,
     val localPhotoPath: String?,
     val createdAt: String,
     val isSynced: Boolean = false

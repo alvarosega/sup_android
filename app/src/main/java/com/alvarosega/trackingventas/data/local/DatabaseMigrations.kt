@@ -120,3 +120,13 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `listaPrecios` TEXT DEFAULT NULL")
     }
 }
+
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `tieneUbicacionVisitaDiferente` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `direccionVisita` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `referenciaVisita` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `latitudeVisita` REAL DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `longitudeVisita` REAL DEFAULT NULL")
+    }
+}

@@ -571,6 +571,76 @@ fun SaneamientoFormScreen(
                     }
                 }
 
+                // SECCIÓN 3.5: UBICACIÓN DE VISITA SEPARADA (OPCIONAL)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(IosCardSurface)
+                            .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "¿Ubicación de Visita Separada?",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IosLabelPrimary
+                            )
+                            Text(
+                                text = "Activar si la dirección de visita difiere de la de entrega",
+                                fontSize = 11.sp,
+                                color = IosLabelSecondary
+                            )
+                        }
+
+                        Switch(
+                            checked = formState.tieneUbicacionVisitaDiferente,
+                            onCheckedChange = { isChecked ->
+                                viewModel.updateField { copy(tieneUbicacionVisitaDiferente = isChecked) }
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = IosSystemBlue)
+                        )
+                    }
+
+                    if (formState.tieneUbicacionVisitaDiferente) {
+                        // Dirección de Visita
+                        AppleProFieldContainer(
+                            label = "Dirección Específica de Visita",
+                            isMandatory = false,
+                            isValid = true
+                        ) {
+                            BasicTextField(
+                                value = formState.direccionVisita,
+                                onValueChange = { viewModel.updateField { copy(direccionVisita = it) } },
+                                singleLine = true,
+                                cursorBrush = SolidColor(IosSystemBlue),
+                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        // Referencia de Visita
+                        AppleProFieldContainer(
+                            label = "Referencia de Visita",
+                            isMandatory = false,
+                            isValid = true
+                        ) {
+                            BasicTextField(
+                                value = formState.referenciaVisita,
+                                onValueChange = { viewModel.updateField { copy(referenciaVisita = it) } },
+                                singleLine = true,
+                                cursorBrush = SolidColor(IosSystemBlue),
+                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
                 // SECCIÓN 4: DATOS DE FACTURACIÓN (OPCIONALES / RECOMENDADOS)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
