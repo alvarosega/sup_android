@@ -84,6 +84,8 @@ fun SaneamientoFormScreen(
     var dropdownTipoNitExpanded by remember { mutableStateOf(false) }
 
     var isGpsEditingEnabled by remember(formState.esEdicion) { mutableStateOf(!formState.esEdicion) }
+    var mapRecenterCount by remember { mutableIntStateOf(0) }
+    var lastCenterCount by remember { mutableIntStateOf(0) }
     val capturedLocState by viewModel.capturedLocation.collectAsState()
     val originalLoc = remember(formState.esEdicion) { if (formState.esEdicion) capturedLocState else null }
 
@@ -876,9 +878,12 @@ fun SaneamientoFormScreen(
                                         update = { mapView ->
                                             loc?.let { l ->
                                                 val p = org.osmdroid.util.GeoPoint(l.latitude, l.longitude)
-                                                mapView.controller.animateTo(p)
                                                 mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
                                                     .lastOrNull()?.position = p
+                                                if (lastCenterCount != mapRecenterCount) {
+                                                    lastCenterCount = mapRecenterCount
+                                                    mapView.controller.animateTo(p)
+                                                }
                                                 mapView.invalidate()
                                             }
                                         },
@@ -915,7 +920,10 @@ fun SaneamientoFormScreen(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { viewModel.capturarGpsParaAlta() },
+                                    onClick = {
+                                        viewModel.capturarGpsParaAlta()
+                                        mapRecenterCount++
+                                    },
                                     modifier = Modifier.weight(1f).height(38.dp),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
