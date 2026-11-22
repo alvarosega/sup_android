@@ -105,3 +105,18 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
         db.execSQL("ALTER TABLE `pedidos_rechazados_local` ADD COLUMN `distribuidor` TEXT DEFAULT NULL")
     }
 }
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `nombres` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `apellidoPaterno` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `apellidoMaterno` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `documentoIdentidad` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `expedido` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `complemento` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `tipoDocumento` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `tipoNit` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `razonSocial` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `saneamiento_base_local` ADD COLUMN `listaPrecios` TEXT DEFAULT NULL")
+    }
+}

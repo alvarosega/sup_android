@@ -157,4 +157,7 @@ interface VisitaApiService {
     suspend fun storeInventarioClienteMultipart(
         @Body body: MultipartBody
     ): Response<ResponseBody>
+
+    @GET("api/altas/catalogos")
+    suspend fun getAltasCatalogos(): Response<com.alvarosega.trackingventas.data.remote.dto.AltasCatalogosResponseDto>
 }

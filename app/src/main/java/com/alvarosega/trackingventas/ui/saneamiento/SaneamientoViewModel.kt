@@ -20,6 +20,7 @@ import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
 import com.alvarosega.trackingventas.data.local.entity.SaneamientoBaseEntity
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.location.LocationClient
+import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
 import com.alvarosega.trackingventas.util.CatalogoTiposNegocio
 import com.alvarosega.trackingventas.util.ExifMetadataHelper
@@ -40,6 +41,16 @@ data class SaneamientoFormState(
     val esEdicion: Boolean = false,
     val route: String = "",
     val cliente: String = "",
+    val nombres: String = "",
+    val apellidoPaterno: String = "",
+    val apellidoMaterno: String = "",
+    val documentoIdentidad: String = "",
+    val expedido: String = "",
+    val complemento: String = "",
+    val tipoDocumento: String = "",
+    val tipoNit: String = "",
+    val razonSocial: String = "",
+    val listaPrecios: String = "",
     val tipoNegocio: String = "",
     val zona: String = "",
     val contacto: String = "",
@@ -51,7 +62,12 @@ data class SaneamientoFormState(
     val nit: String = "",
     val photoCaptured: Boolean = false,
     val isSaving: Boolean = false,
-    val gpsReady: Boolean = false
+    val gpsReady: Boolean = false,
+    val expedidosList: List<String> = listOf("BEN", "CBBA", "LP", "OR", "PAN", "PT", "SC", "SUC", "TJA"),
+    val tiposDocumentoList: List<String> = listOf("CI - CÉDULA DE IDENTIDAD", "CEX - CÉDULA DE IDENTIDAD DE EXTRANJERO", "PAS - PASAPORTE", "OD - OTRO DOCUMENTO DE IDENTIDAD", "NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA"),
+    val tiposNitList: List<String> = listOf("CI", "RG", "RTS"),
+    val tiposNegocioList: List<String> = CatalogoTiposNegocio.TIPOS,
+    val zonasList: List<String> = CatalogoTiposNegocio.ZONAS
 )
 
 @HiltViewModel
@@ -62,7 +78,8 @@ class SaneamientoViewModel @Inject constructor(
     private val planRuteoDao: PlanRuteoDao,
     private val saneamientoDao: SaneamientoDao,
     private val deviceEventDao: DeviceEventDao,
-    private val serverTimeManager: ServerTimeManager
+    private val serverTimeManager: ServerTimeManager,
+    private val apiService: VisitaApiService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SaneamientoFormState())
@@ -82,6 +99,7 @@ class SaneamientoViewModel @Inject constructor(
 
     fun initForm(clientId: Long?) {
         val currentRoute = sessionPreferences.activeRoute.value.ifBlank { "SIN_RUTA" }
+        fetchAltasCatalogos()
 
         if (clientId != null && clientId > 0L) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -95,7 +113,7 @@ class SaneamientoViewModel @Inject constructor(
                         val rawTipoNegocio = clienteOriginal.tipoNegocio ?: ""
                         val rawZona = clienteOriginal.zona ?: ""
 
-                        _uiState.value = SaneamientoFormState(
+                        _uiState.value = _uiState.value.copy(
                             clienteId = clienteOriginal.clientId,
                             esEdicion = true,
                             route = clienteOriginal.route.ifBlank { currentRoute },
@@ -117,7 +135,7 @@ class SaneamientoViewModel @Inject constructor(
                 }
             }
         } else {
-            _uiState.value = SaneamientoFormState(
+            _uiState.value = _uiState.value.copy(
                 clienteId = null,
                 esEdicion = false,
                 route = currentRoute,
@@ -125,6 +143,40 @@ class SaneamientoViewModel @Inject constructor(
             )
             capturarGpsParaAlta()
         }
+    }
+
+    fun fetchAltasCatalogos() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val response = apiService.getAltasCatalogos()
+                if (response.isSuccessful && response.body()?.data != null) {
+                    val cat = response.body()!!.data!!
+                    withContext(Dispatchers.Main) {
+                        _uiState.value = _uiState.value.copy(
+                            expedidosList = cat.expedidos.ifEmpty { _uiState.value.expedidosList },
+                            tiposDocumentoList = cat.tiposDocumento.ifEmpty { _uiState.value.tiposDocumentoList },
+                            tiposNitList = cat.tiposNit.ifEmpty { _uiState.value.tiposNitList },
+                            tiposNegocioList = cat.tiposNegocio.ifEmpty { _uiState.value.tiposNegocioList }
+                        )
+                    }
+                    Log.d(TAG, "Catálogos de Altas cargados dinámicamente desde API con éxito")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "No se pudo cargar catálogos dinámicos de altas (usando locales por defecto)", e)
+            }
+        }
+    }
+
+    fun updateNombresYApellidos(nombres: String, paterno: String, materno: String) {
+        val fullName = listOf(nombres.trim(), paterno.trim(), materno.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        _uiState.value = _uiState.value.copy(
+            nombres = nombres,
+            apellidoPaterno = paterno,
+            apellidoMaterno = materno,
+            cliente = fullName
+        )
     }
 
     fun capturarGpsParaAlta() {
@@ -162,7 +214,7 @@ class SaneamientoViewModel @Inject constructor(
         }
         _capturedLocation.value = loc
         _uiState.value = _uiState.value.copy(gpsReady = true)
-        Log.d(TAG, "Ubicación ajustada manualmente: Lat $lat, Lon $lon (8 decimales)")
+        Log.d(TAG, "Ubicación ajustada manualmente: Lat $lat, Lon $lon")
     }
 
     fun updateField(fieldUpdater: SaneamientoFormState.() -> SaneamientoFormState) {
@@ -203,15 +255,11 @@ class SaneamientoViewModel @Inject constructor(
         }
     }
 
-
-
     fun guardarRegistro(onSuccess: () -> Unit) {
         val state = _uiState.value
         if (state.isSaving) return
 
-        // 1. Validaciones básicas obligatorias
         if (state.esEdicion) {
-            // EDICIÓN DE CLIENTE EXISTENTE: Permite corregir cualquier campo manteniendo datos precargados
             if (state.cliente.isBlank()) {
                 _errorMessage.value = "El nombre o razón social es obligatorio."
                 return
@@ -220,34 +268,34 @@ class SaneamientoViewModel @Inject constructor(
                 _errorMessage.value = "La dirección es obligatoria."
                 return
             }
-            val digitsCelular = state.celular.filter { it.isDigit() }
-            if (digitsCelular.length !in 7..8) {
-                _errorMessage.value = "El celular es obligatorio y debe tener entre 7 y 8 dígitos numéricos."
+            if (state.celular.isBlank() && state.telefono.isBlank()) {
+                _errorMessage.value = "Debe ingresar al menos un número de celular o teléfono de contacto."
                 return
             }
         } else {
-            // ALTA DE NUEVO CLIENTE: Validaciones estrictas de saneamiento
-            val clienteTrimmed = state.cliente.trim()
-            val clienteWords = clienteTrimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
-            if (clienteWords.size < 2) {
-                _errorMessage.value = "El nombre debe incluir al menos nombre y apellido paterno (2 palabras)."
+            // ALTA DE NUEVO CLIENTE: Validaciones según especificación de Laravel
+            if (state.nombres.trim().length < 2) {
+                _errorMessage.value = "Los nombres del cliente son obligatorios (mínimo 2 caracteres)."
                 return
             }
-
-            if (!Regex("^[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$").matches(clienteTrimmed)) {
-                _errorMessage.value = "El nombre debe contener exclusivamente letras y acentos."
+            if (state.apellidoPaterno.trim().length < 2) {
+                _errorMessage.value = "El apellido paterno es obligatorio (mínimo 2 caracteres)."
                 return
             }
-
-            val direccionWords = state.direccion.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-            if (direccionWords.size < 3) {
-                _errorMessage.value = "La dirección del comercio debe tener al menos 3 palabras descriptivas."
+            if (state.apellidoMaterno.trim().length < 2) {
+                _errorMessage.value = "El apellido materno es obligatorio (mínimo 2 caracteres)."
                 return
             }
-
-            val digitsCelular = state.celular.filter { it.isDigit() }
-            if (digitsCelular.length !in 7..8) {
-                _errorMessage.value = "El celular es obligatorio y debe tener entre 7 y 8 dígitos numéricos."
+            if (state.direccion.trim().length < 2) {
+                _errorMessage.value = "La dirección del comercio es obligatoria (mínimo 2 caracteres)."
+                return
+            }
+            if (state.referencia.trim().length < 2) {
+                _errorMessage.value = "La referencia visual es obligatoria (mínimo 2 caracteres)."
+                return
+            }
+            if (state.celular.isBlank() && state.telefono.isBlank()) {
+                _errorMessage.value = "Debe ingresar al menos un número de celular o teléfono de contacto."
                 return
             }
         }
@@ -262,36 +310,6 @@ class SaneamientoViewModel @Inject constructor(
             return
         }
 
-        // 4. Teléfono opcional pero limpio
-        val digitsTelefono = state.telefono.filter { it.isDigit() }
-        if (state.telefono.isNotBlank() && digitsTelefono.length < 7) {
-            _errorMessage.value = "El teléfono fijo debe ser numérico y tener al menos 7 dígitos."
-            return
-        }
-
-        // 5. Facturación obligatoria tanto en Alta como en Edición
-        if (state.nombreFactura.trim().isBlank()) {
-            _errorMessage.value = "La Razón Social Factura es obligatoria."
-            return
-        }
-
-        if (Regex("[#$+%_=<>{}\\[\\]\\^~|\\\\*;!]").containsMatchIn(state.nombreFactura)) {
-            _errorMessage.value = "La Razón Social Factura contiene símbolos inválidos."
-            return
-        }
-
-        val digitsNit = state.nit.filter { it.isDigit() }
-        if (state.nit.isBlank() || digitsNit.isEmpty() || !state.nit.all { it.isDigit() }) {
-            _errorMessage.value = "El NIT es obligatorio y debe ser numérico (ingrese 0 si no cuenta con NIT)."
-            return
-        }
-
-        if (digitsNit != "0" && digitsNit.length < 5) {
-            _errorMessage.value = "El NIT debe tener al menos 5 dígitos (o ingrese 0 si no cuenta con NIT)."
-            return
-        }
-
-        // 5. Exclusivo de Alta: Foto y GPS
         if (!state.esEdicion) {
             if (_capturedLocation.value == null) {
                 _errorMessage.value = "El GPS es obligatorio para un Alta."
@@ -316,6 +334,16 @@ class SaneamientoViewModel @Inject constructor(
                         tipoRegistro = if (state.esEdicion) "EDICION" else "ALTA",
                         route = state.route.ifBlank { "SIN_RUTA" },
                         cliente = state.cliente.trim(),
+                        nombres = state.nombres.trim().ifEmpty { null },
+                        apellidoPaterno = state.apellidoPaterno.trim().ifEmpty { null },
+                        apellidoMaterno = state.apellidoMaterno.trim().ifEmpty { null },
+                        documentoIdentidad = state.documentoIdentidad.trim().ifEmpty { null },
+                        expedido = state.expedido.trim().ifEmpty { null },
+                        complemento = state.complemento.trim().ifEmpty { null },
+                        tipoDocumento = state.tipoDocumento.trim().ifEmpty { null },
+                        tipoNit = state.tipoNit.trim().ifEmpty { null },
+                        razonSocial = state.razonSocial.trim().ifEmpty { null },
+                        listaPrecios = state.listaPrecios.trim().ifEmpty { null },
                         tipoNegocio = state.tipoNegocio.trim(),
                         zona = state.zona.trim(),
                         contacto = state.contacto.trim().ifEmpty { null },

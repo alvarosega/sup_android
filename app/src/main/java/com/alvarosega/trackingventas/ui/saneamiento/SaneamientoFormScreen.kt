@@ -48,10 +48,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import com.alvarosega.trackingventas.util.CatalogoTiposNegocio
-
 import com.alvarosega.trackingventas.ui.theme.glassCard
 
-// Tokens Oficiales Apple Pro
 private val IosBackgroundGrouped = Color(0xFFF5F5F7)
 private val IosCardSurface = Color(0xFFFFFFFF)
 private val IosBorderSeparator = Color(0xFFE5E5EA)
@@ -81,6 +79,9 @@ fun SaneamientoFormScreen(
 
     var dropdownTipoNegocioExpanded by remember { mutableStateOf(false) }
     var dropdownZonaExpanded by remember { mutableStateOf(false) }
+    var dropdownExpedidoExpanded by remember { mutableStateOf(false) }
+    var dropdownTipoDocExpanded by remember { mutableStateOf(false) }
+    var dropdownTipoNitExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(clientId) {
         viewModel.initForm(clientId)
@@ -106,8 +107,6 @@ fun SaneamientoFormScreen(
         }
     }
 
-
-
     fun dispatchCameraCapture() {
         val hasPermission = ContextCompat.checkSelfPermission(
             context,
@@ -121,34 +120,25 @@ fun SaneamientoFormScreen(
         }
     }
 
-    // Estados de validación individual de campos obligatorios
-    val clienteWords = formState.cliente.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-    val isClienteOnlyLetters = Regex("^[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$").matches(formState.cliente.trim())
-    val isClienteValid = clienteWords.size >= 2 && isClienteOnlyLetters
+    // Validaciones para Alta y Edición
+    val isNombresValid = if (formState.esEdicion) true else formState.nombres.trim().length >= 2
+    val isPaternoValid = if (formState.esEdicion) true else formState.apellidoPaterno.trim().length >= 2
+    val isMaternoValid = if (formState.esEdicion) true else formState.apellidoMaterno.trim().length >= 2
+    val isClienteValid = if (formState.esEdicion) formState.cliente.trim().length >= 4 else (isNombresValid && isPaternoValid && isMaternoValid)
 
     val isTipoNegocioValid = formState.tipoNegocio.isNotBlank()
     val isZonaValid = formState.zona.isNotBlank()
 
-    val digitsCel = formState.celular.filter { it.isDigit() }
-    val isCelularValid = digitsCel.length in 7..8
+    val hasContactoValido = formState.celular.isNotBlank() || formState.telefono.isNotBlank()
 
-    val direccionWords = formState.direccion.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-    val isDireccionValid = if (formState.esEdicion) {
-        formState.direccion.isNotBlank()
-    } else {
-        direccionWords.size >= 2
-    }
-
-    val isNombreFacturaValid = formState.nombreFactura.isNotBlank() || formState.cliente.isNotBlank()
-
-    val digitsNit = formState.nit.filter { it.isDigit() }
-    val isNitValid = formState.nit.isNotBlank() && digitsNit.isNotEmpty() && formState.nit.all { it.isDigit() } &&
-            (digitsNit == "0" || digitsNit.length >= 5)
+    val isDireccionValid = formState.direccion.trim().length >= 2
+    val isReferenciaValid = if (formState.esEdicion) true else formState.referencia.trim().length >= 2
 
     val isFormValid = if (formState.esEdicion) {
-        isClienteValid && isTipoNegocioValid && isZonaValid && isCelularValid && isDireccionValid && isNombreFacturaValid && isNitValid
+        isClienteValid && isTipoNegocioValid && isZonaValid && hasContactoValido && isDireccionValid
     } else {
-        isClienteValid && isTipoNegocioValid && isZonaValid && isCelularValid && isDireccionValid && isNombreFacturaValid && isNitValid &&
+        isClienteValid && isNombresValid && isPaternoValid && isMaternoValid &&
+                isTipoNegocioValid && isZonaValid && hasContactoValido && isDireccionValid && isReferenciaValid &&
                 formState.photoCaptured && formState.gpsReady
     }
 
@@ -220,30 +210,195 @@ fun SaneamientoFormScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
 
-                // SECCIÓN 1: DATOS COMERCIALES
+                // SECCIÓN 1: DATOS PERSONALES Y CLIENTE
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "DATOS COMERCIALES",
+                        text = "DATOS DEL CLIENTE / TITULAR",
                         style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
                     )
 
-                    // Nombre o Razón Social (OBLIGATORIO)
-                    AppleProFieldContainer(
-                        label = "Nombre y Apellido Paterno (ej. Juan Perez)",
-                        isMandatory = true,
-                        isValid = isClienteValid
-                    ) {
-                        BasicTextField(
-                            value = formState.cliente,
-                            onValueChange = { viewModel.updateField { copy(cliente = it) } },
-                            singleLine = true,
-                            cursorBrush = SolidColor(IosSystemBlue),
-                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    if (!formState.esEdicion) {
+                        // Nombres (OBLIGATORIO)
+                        AppleProFieldContainer(
+                            label = "Nombres",
+                            isMandatory = true,
+                            isValid = isNombresValid
+                        ) {
+                            BasicTextField(
+                                value = formState.nombres,
+                                onValueChange = { newNombres ->
+                                    viewModel.updateNombresYApellidos(newNombres, formState.apellidoPaterno, formState.apellidoMaterno)
+                                },
+                                singleLine = true,
+                                cursorBrush = SolidColor(IosSystemBlue),
+                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        // Apellido Paterno (OBLIGATORIO)
+                        AppleProFieldContainer(
+                            label = "Primer Apellido (Paterno)",
+                            isMandatory = true,
+                            isValid = isPaternoValid
+                        ) {
+                            BasicTextField(
+                                value = formState.apellidoPaterno,
+                                onValueChange = { newPaterno ->
+                                    viewModel.updateNombresYApellidos(formState.nombres, newPaterno, formState.apellidoMaterno)
+                                },
+                                singleLine = true,
+                                cursorBrush = SolidColor(IosSystemBlue),
+                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        // Apellido Materno (OBLIGATORIO)
+                        AppleProFieldContainer(
+                            label = "Segundo Apellido (Materno)",
+                            isMandatory = true,
+                            isValid = isMaternoValid
+                        ) {
+                            BasicTextField(
+                                value = formState.apellidoMaterno,
+                                onValueChange = { newMaterno ->
+                                    viewModel.updateNombresYApellidos(formState.nombres, formState.apellidoPaterno, newMaterno)
+                                },
+                                singleLine = true,
+                                cursorBrush = SolidColor(IosSystemBlue),
+                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        // Nombre Completo o Razón Social (OBLIGATORIO EN EDICIÓN)
+                        AppleProFieldContainer(
+                            label = "Nombre Completo o Razón Social",
+                            isMandatory = true,
+                            isValid = isClienteValid
+                        ) {
+                            BasicTextField(
+                                value = formState.cliente,
+                                onValueChange = { viewModel.updateField { copy(cliente = it) } },
+                                singleLine = true,
+                                cursorBrush = SolidColor(IosSystemBlue),
+                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
 
-                    // Tipo de Negocio (OBLIGATORIO)
+                    // Documento de Identidad y Expedido
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Documento / CI (OPCIONAL)
+                        Box(modifier = Modifier.weight(1.5f)) {
+                            AppleProFieldContainer(
+                                label = "Documento / CI",
+                                isMandatory = false,
+                                isValid = true
+                            ) {
+                                BasicTextField(
+                                    value = formState.documentoIdentidad,
+                                    onValueChange = { viewModel.updateField { copy(documentoIdentidad = it) } },
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(IosSystemBlue),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        // Expedido (OPCIONAL - DROPDOWN)
+                        Box(modifier = Modifier.weight(1f)) {
+                            AppleProFieldContainer(
+                                label = "Expedido",
+                                isMandatory = false,
+                                isValid = true,
+                                modifier = Modifier.clickable { dropdownExpedidoExpanded = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = formState.expedido.ifEmpty { "Dep." },
+                                        fontSize = 14.sp,
+                                        color = if (formState.expedido.isEmpty()) IosLabelSecondary else IosLabelPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelSecondary)
+                                }
+
+                                DropdownMenu(
+                                    expanded = dropdownExpedidoExpanded,
+                                    onDismissRequest = { dropdownExpedidoExpanded = false }
+                                ) {
+                                    formState.expedidosList.forEach { dep ->
+                                        DropdownMenuItem(
+                                            text = { Text(dep, fontSize = 14.sp) },
+                                            onClick = {
+                                                viewModel.updateField { copy(expedido = dep) }
+                                                dropdownExpedidoExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tipo de Documento (OPCIONAL - DROPDOWN)
+                    AppleProFieldContainer(
+                        label = "Tipo de Documento",
+                        isMandatory = false,
+                        isValid = true,
+                        modifier = Modifier.clickable { dropdownTipoDocExpanded = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = formState.tipoDocumento.ifEmpty { "Seleccionar tipo..." },
+                                fontSize = 14.sp,
+                                color = if (formState.tipoDocumento.isEmpty()) IosLabelSecondary else IosLabelPrimary,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelSecondary)
+                        }
+
+                        DropdownMenu(
+                            expanded = dropdownTipoDocExpanded,
+                            onDismissRequest = { dropdownTipoDocExpanded = false }
+                        ) {
+                            formState.tiposDocumentoList.forEach { td ->
+                                DropdownMenuItem(
+                                    text = { Text(td, fontSize = 14.sp) },
+                                    onClick = {
+                                        viewModel.updateField { copy(tipoDocumento = td) }
+                                        dropdownTipoDocExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // SECCIÓN 2: DATOS COMERCIALES Y TERRITORIO
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "DATOS COMERCIALES Y NEGOCIO",
+                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
+                    )
+
+                    // Tipo de Negocio (OBLIGATORIO - DROPDOWN DINÁMICO)
                     AppleProFieldContainer(
                         label = "Tipo de Negocio",
                         isMandatory = true,
@@ -256,7 +411,7 @@ fun SaneamientoFormScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = formState.tipoNegocio.ifEmpty { "Seleccionar catálogo..." },
+                                text = formState.tipoNegocio.ifEmpty { "Seleccionar tipo de negocio..." },
                                 fontSize = 15.sp,
                                 color = if (formState.tipoNegocio.isEmpty()) IosLabelSecondary else IosLabelPrimary,
                                 fontWeight = FontWeight.Medium
@@ -269,7 +424,7 @@ fun SaneamientoFormScreen(
                             onDismissRequest = { dropdownTipoNegocioExpanded = false },
                             modifier = Modifier.fillMaxWidth(0.85f)
                         ) {
-                            CatalogoTiposNegocio.TIPOS.forEach { tipo ->
+                            formState.tiposNegocioList.forEach { tipo ->
                                 DropdownMenuItem(
                                     text = { Text(tipo, fontSize = 14.sp) },
                                     onClick = {
@@ -281,9 +436,9 @@ fun SaneamientoFormScreen(
                         }
                     }
 
-                    // Zona Comercial (OBLIGATORIO)
+                    // Zona Comercial (OBLIGATORIO - DROPDOWN)
                     AppleProFieldContainer(
-                        label = "Zona Comercial",
+                        label = "Zona Comercial / Territorio",
                         isMandatory = true,
                         isValid = isZonaValid,
                         modifier = Modifier.clickable { dropdownZonaExpanded = true }
@@ -307,7 +462,7 @@ fun SaneamientoFormScreen(
                             onDismissRequest = { dropdownZonaExpanded = false },
                             modifier = Modifier.fillMaxWidth(0.85f)
                         ) {
-                            CatalogoTiposNegocio.ZONAS.forEach { z ->
+                            formState.zonasList.forEach { z ->
                                 DropdownMenuItem(
                                     text = { Text(z, fontSize = 14.sp) },
                                     onClick = {
@@ -319,9 +474,9 @@ fun SaneamientoFormScreen(
                         }
                     }
 
-                    // Contacto (OPCIONAL)
+                    // Persona de Contacto (OPCIONAL)
                     AppleProFieldContainer(
-                        label = "Nombre de Contacto",
+                        label = "Persona de Contacto Secundaria",
                         isMandatory = false,
                         isValid = true
                     ) {
@@ -336,18 +491,18 @@ fun SaneamientoFormScreen(
                     }
                 }
 
-                // SECCIÓN 2: COMUNICACIÓN Y UBICACIÓN
+                // SECCIÓN 3: COMUNICACIÓN Y UBICACIÓN
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "COMUNICACIÓN Y UBICACIÓN",
                         style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
                     )
 
-                    // Celular (OBLIGATORIO)
+                    // Celular (OBLIGATORIO SI NO TIENE TELÉFONO)
                     AppleProFieldContainer(
-                        label = "Celular (7-8 dígitos)",
+                        label = "Celular de Contacto",
                         isMandatory = true,
-                        isValid = isCelularValid
+                        isValid = hasContactoValido
                     ) {
                         BasicTextField(
                             value = formState.celular,
@@ -385,7 +540,7 @@ fun SaneamientoFormScreen(
 
                     // Dirección (OBLIGATORIA)
                     AppleProFieldContainer(
-                        label = "Dirección (Mínimo 3 palabras)",
+                        label = "Dirección Comercial (Calle, avenida, número)",
                         isMandatory = true,
                         isValid = isDireccionValid
                     ) {
@@ -399,11 +554,11 @@ fun SaneamientoFormScreen(
                         )
                     }
 
-                    // Referencia (OPCIONAL)
+                    // Referencia (OBLIGATORIA EN ALTA)
                     AppleProFieldContainer(
-                        label = "Referencia visual del local",
-                        isMandatory = false,
-                        isValid = true
+                        label = "Referencia Visual (ej. frente a la plaza)",
+                        isMandatory = !formState.esEdicion,
+                        isValid = isReferenciaValid
                     ) {
                         BasicTextField(
                             value = formState.referencia,
@@ -416,18 +571,55 @@ fun SaneamientoFormScreen(
                     }
                 }
 
-                // SECCIÓN 3: DATOS DE FACTURACIÓN (OBLIGATORIOS)
+                // SECCIÓN 4: DATOS DE FACTURACIÓN (OPCIONALES / RECOMENDADOS)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "DATOS DE FACTURACIÓN",
                         style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
                     )
 
-                    // Nombre Factura (OBLIGATORIO)
+                    // Tipo NIT (DROPDOWN)
+                    AppleProFieldContainer(
+                        label = "Tipo NIT / Registro",
+                        isMandatory = false,
+                        isValid = true,
+                        modifier = Modifier.clickable { dropdownTipoNitExpanded = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = formState.tipoNit.ifEmpty { "Seleccionar tipo NIT..." },
+                                fontSize = 14.sp,
+                                color = if (formState.tipoNit.isEmpty()) IosLabelSecondary else IosLabelPrimary,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelSecondary)
+                        }
+
+                        DropdownMenu(
+                            expanded = dropdownTipoNitExpanded,
+                            onDismissRequest = { dropdownTipoNitExpanded = false }
+                        ) {
+                            formState.tiposNitList.forEach { tn ->
+                                DropdownMenuItem(
+                                    text = { Text(tn, fontSize = 14.sp) },
+                                    onClick = {
+                                        viewModel.updateField { copy(tipoNit = tn) }
+                                        dropdownTipoNitExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Razón Social / Nombre Factura
                     AppleProFieldContainer(
                         label = "Razón Social / Nombre Factura",
-                        isMandatory = true,
-                        isValid = isNombreFacturaValid
+                        isMandatory = false,
+                        isValid = true
                     ) {
                         BasicTextField(
                             value = formState.nombreFactura,
@@ -439,11 +631,11 @@ fun SaneamientoFormScreen(
                         )
                     }
 
-                    // NIT / CI (OBLIGATORIO)
+                    // NIT / CI Facturación
                     AppleProFieldContainer(
-                        label = "NIT / CI (Mínimo 5 dígitos, 0 si no tiene)",
-                        isMandatory = true,
-                        isValid = isNitValid
+                        label = "Número de NIT / CI para Factura",
+                        isMandatory = false,
+                        isValid = true
                     ) {
                         BasicTextField(
                             value = formState.nit,
@@ -460,7 +652,7 @@ fun SaneamientoFormScreen(
                     }
                 }
 
-                // SECCIÓN 4: EVIDENCIA Y GPS (SOLO ALTA)
+                // SECCIÓN 5: EVIDENCIA Y GPS (SOLO ALTA)
                 if (!formState.esEdicion) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -770,130 +962,136 @@ fun SaneamientoFormScreen(
             var tempLat by remember { mutableDoubleStateOf(locState?.latitude ?: initialLoc.latitude) }
             var tempLon by remember { mutableDoubleStateOf(locState?.longitude ?: initialLoc.longitude) }
 
-            Dialog(
-                onDismissRequest = { showFullscreenMapDialog = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
+            BackHandler {
+                showFullscreenMapDialog = false
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(IosBackgroundGrouped)
+                    .zIndex(100f)
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = IosBackgroundGrouped
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
                 ) {
-                    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                        // Header de Diálogo Completo
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .background(IosCardSurface)
-                                .border(0.5.dp, IosBorderSeparator)
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Ubicación Exacta del Local",
-                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
-                                )
-                            }
-
-                            IconButton(onClick = { showFullscreenMapDialog = false }) {
-                                Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = IosLabelSecondary)
-                            }
-                        }
-
-                        // MapView de Pantalla Completa
-                        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                            androidx.compose.ui.viewinterop.AndroidView(
-                                factory = { ctx ->
-                                    org.osmdroid.views.MapView(ctx).apply {
-                                        setMultiTouchControls(true)
-                                        setBuiltInZoomControls(false)
-                                        controller.setZoom(18.5)
-                                        val startPoint = org.osmdroid.util.GeoPoint(initialLoc.latitude, initialLoc.longitude)
-                                        controller.setCenter(startPoint)
-
-                                        val marker = org.osmdroid.views.overlay.Marker(this).apply {
-                                            position = startPoint
-                                            title = null
-                                            snippet = null
-                                            infoWindow = null
-                                            icon = getBluePinMarkerDrawable(ctx)
-                                            setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
-                                        }
-                                        overlays.add(marker)
-
-                                        val mapEventsReceiver = object : org.osmdroid.events.MapEventsReceiver {
-                                            override fun singleTapConfirmedHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
-                                                if (p != null) {
-                                                    marker.position = p
-                                                    tempLat = p.latitude
-                                                    tempLon = p.longitude
-                                                    invalidate()
-                                                }
-                                                return true
-                                            }
-
-                                            override fun longPressHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
-                                                if (p != null) {
-                                                    marker.position = p
-                                                    tempLat = p.latitude
-                                                    tempLon = p.longitude
-                                                    invalidate()
-                                                }
-                                                return true
-                                            }
-                                        }
-                                        overlays.add(org.osmdroid.views.overlay.MapEventsOverlay(mapEventsReceiver))
-                                    }
-                                },
-                                update = { /* Intencionalmente vacío para evitar saltos/flicker durante el arrastre manual */ },
-                                modifier = Modifier.fillMaxSize()
+                    // Header Fijo de la Pantalla Completa
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .background(IosCardSurface)
+                            .border(0.5.dp, IosBorderSeparator)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Ubicación Exacta del Local",
+                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
                             )
-
-                            // Indicador Flotante Superior
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(12.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(IosCardSurface.copy(alpha = 0.95f))
-                                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = "Toca cualquier punto del mapa para posicionar el pin\nLat: ${String.format(java.util.Locale.US, "%.6f", tempLat)}, Lon: ${String.format(java.util.Locale.US, "%.6f", tempLon)}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IosSystemBlue,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
-                            }
                         }
 
-                        // Botón de Confirmación Fijo
+                        IconButton(onClick = { showFullscreenMapDialog = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = IosLabelSecondary)
+                        }
+                    }
+
+                    // Área del Mapa Ajustada dinámicamente al Viewport
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        androidx.compose.ui.viewinterop.AndroidView(
+                            factory = { ctx ->
+                                org.osmdroid.views.MapView(ctx).apply {
+                                    setMultiTouchControls(true)
+                                    setBuiltInZoomControls(false)
+                                    controller.setZoom(18.5)
+                                    val startPoint = org.osmdroid.util.GeoPoint(initialLoc.latitude, initialLoc.longitude)
+                                    controller.setCenter(startPoint)
+
+                                    val marker = org.osmdroid.views.overlay.Marker(this).apply {
+                                        position = startPoint
+                                        title = null
+                                        snippet = null
+                                        infoWindow = null
+                                        icon = getBluePinMarkerDrawable(ctx)
+                                        setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
+                                    }
+                                    overlays.add(marker)
+
+                                    val mapEventsReceiver = object : org.osmdroid.events.MapEventsReceiver {
+                                        override fun singleTapConfirmedHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
+                                            if (p != null) {
+                                                marker.position = p
+                                                tempLat = p.latitude
+                                                tempLon = p.longitude
+                                                invalidate()
+                                            }
+                                            return true
+                                        }
+
+                                        override fun longPressHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
+                                            if (p != null) {
+                                                marker.position = p
+                                                tempLat = p.latitude
+                                                tempLon = p.longitude
+                                                invalidate()
+                                            }
+                                            return true
+                                        }
+                                    }
+                                    overlays.add(org.osmdroid.views.overlay.MapEventsOverlay(mapEventsReceiver))
+                                }
+                            },
+                            update = { /* Intencionalmente libre de re-centrados para fluidez total */ },
+                            modifier = Modifier.fillMaxSize()
+                        )
+
+                        // Indicador Flotante Superior
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .background(IosCardSurface)
-                                .border(0.5.dp, IosBorderSeparator)
-                                .padding(16.dp)
+                                .align(Alignment.TopCenter)
+                                .padding(12.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(IosCardSurface.copy(alpha = 0.95f))
+                                .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Button(
-                                onClick = {
-                                    viewModel.setManualLocation(tempLat, tempLon)
-                                    showFullscreenMapDialog = false
-                                },
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen)
-                            ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Confirmar Ubicación Seleccionada", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
+                            Text(
+                                text = "Toca cualquier punto del mapa para posicionar el pin\nLat: ${String.format(java.util.Locale.US, "%.6f", tempLat)}, Lon: ${String.format(java.util.Locale.US, "%.6f", tempLon)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IosSystemBlue,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                    }
+
+                    // Botón de Confirmación Fijo
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(IosCardSurface)
+                            .border(0.5.dp, IosBorderSeparator)
+                            .padding(16.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                viewModel.setManualLocation(tempLat, tempLon)
+                                showFullscreenMapDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen)
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Confirmar Ubicación Seleccionada", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
                 }
@@ -902,11 +1100,6 @@ fun SaneamientoFormScreen(
     }
 }
 
-/**
- * Contenedor estilizado estilo Apple Pro.
- * Enmarca en Ámbar (#B25E00) con fondo de advertencia sutil (#FFFDF9) si el campo es obligatorio y está incompleto.
- * Si es válido o es opcional, mantiene un borde neutro (#E5E5EA) con fondo blanco puro.
- */
 @Composable
 private fun AppleProFieldContainer(
     label: String,

@@ -64,6 +64,24 @@ class SaneamientoSyncWorker @AssistedInject constructor(
                     builder.addFormDataPart("codigo_cliente", it.toString())
                 }
 
+                // Campos de nombres y apellidos para Altas
+                item.nombres?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("nombres", it) }
+                item.apellidoPaterno?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("apellido_paterno", it) }
+                item.apellidoMaterno?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("apellido_materno", it) }
+
+                // Campos de documento e identificación tributaria
+                item.documentoIdentidad?.takeIf { it.isNotBlank() }?.let {
+                    builder.addFormDataPart("documento_identidad", it)
+                    builder.addFormDataPart("ci", it)
+                    builder.addFormDataPart("documento", it)
+                }
+                item.expedido?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("expedido", it) }
+                item.complemento?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("complemento", it) }
+                item.tipoDocumento?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("tipo_documento", it) }
+                item.tipoNit?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("tipo_nit", it) }
+                item.razonSocial?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("razon_social", it) }
+                item.listaPrecios?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("lista_precios", it) }
+
                 // Campos opcionales limpios
                 item.contacto?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("contacto", it) }
                 item.telefono?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("telefono", it) }
