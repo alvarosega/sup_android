@@ -230,11 +230,34 @@ class SaneamientoViewModel @Inject constructor(
         )
     }
 
+    fun toggleTieneUbicacionVisitaDiferente(enabled: Boolean) {
+        val currentLoc = _capturedLocation.value
+        _uiState.value = _uiState.value.copy(
+            tieneUbicacionVisitaDiferente = enabled,
+            latitudeVisita = if (enabled) (_uiState.value.latitudeVisita ?: currentLoc?.latitude) else null,
+            longitudeVisita = if (enabled) (_uiState.value.longitudeVisita ?: currentLoc?.longitude) else null
+        )
+    }
+
     fun setUbicacionVisitaLocation(lat: Double, lon: Double) {
         _uiState.value = _uiState.value.copy(
             latitudeVisita = lat,
             longitudeVisita = lon
         )
+    }
+
+    fun capturarGpsParaVisita() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val loc = locationClient.getCurrentLocation()
+            if (loc != null) {
+                withContext(Dispatchers.Main) {
+                    _uiState.value = _uiState.value.copy(
+                        latitudeVisita = loc.latitude,
+                        longitudeVisita = loc.longitude
+                    )
+                }
+            }
+        }
     }
 
     fun capturarGpsParaAlta() {

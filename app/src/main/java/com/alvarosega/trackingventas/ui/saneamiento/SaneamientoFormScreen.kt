@@ -589,7 +589,7 @@ fun SaneamientoFormScreen(
                         Switch(
                             checked = formState.tieneUbicacionVisitaDiferente,
                             onCheckedChange = { isChecked ->
-                                viewModel.updateField { copy(tieneUbicacionVisitaDiferente = isChecked) }
+                                viewModel.toggleTieneUbicacionVisitaDiferente(isChecked)
                             },
                             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = IosSystemBlue)
                         )
@@ -626,6 +626,148 @@ fun SaneamientoFormScreen(
                                 textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
+
+                        // Mapa de Ubicación de Visita / Preventa
+                        val locVisitaLat = formState.latitudeVisita ?: viewModel.capturedLocation.collectAsState().value?.latitude
+                        val locVisitaLon = formState.longitudeVisita ?: viewModel.capturedLocation.collectAsState().value?.longitude
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(IosCardSurface)
+                                .border(1.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .padding(12.dp)
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("UBICACIÓN GPS DE VISITA / PREVENTA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosSystemPurple, letterSpacing = 0.5.sp)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(IosGreenBackground)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("VISITA SEPARADA", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = IosSystemPurple)
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("Arrastre el mapa para fijar el punto de preventa / visita:", fontSize = 12.sp, color = IosLabelSecondary)
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(280.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+                                ) {
+                                    if (locVisitaLat != null && locVisitaLon != null) {
+                                        androidx.compose.ui.viewinterop.AndroidView(
+                                            factory = { ctx ->
+                                                org.osmdroid.views.MapView(ctx).apply {
+                                                    setMultiTouchControls(true)
+                                                    setBuiltInZoomControls(false)
+                                                    controller.setZoom(18.5)
+                                                    val startPoint = org.osmdroid.util.GeoPoint(locVisitaLat, locVisitaLon)
+                                                    controller.setCenter(startPoint)
+
+                                                    val marker = org.osmdroid.views.overlay.Marker(this).apply {
+                                                        position = startPoint
+                                                        title = "Punto de Visita"
+                                                        icon = getAmberPinMarkerDrawable(ctx)
+                                                        setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
+                                                    }
+                                                    overlays.add(marker)
+
+                                                    val mapEventsReceiver = object : org.osmdroid.events.MapEventsReceiver {
+                                                        override fun singleTapConfirmedHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
+                                                            if (p != null) {
+                                                                marker.position = p
+                                                                viewModel.setUbicacionVisitaLocation(p.latitude, p.longitude)
+                                                                invalidate()
+                                                            }
+                                                            return true
+                                                        }
+
+                                                        override fun longPressHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
+                                                            if (p != null) {
+                                                                marker.position = p
+                                                                viewModel.setUbicacionVisitaLocation(p.latitude, p.longitude)
+                                                                invalidate()
+                                                            }
+                                                            return true
+                                                        }
+                                                    }
+                                                    overlays.add(org.osmdroid.views.overlay.MapEventsOverlay(mapEventsReceiver))
+
+                                                    addMapListener(object : org.osmdroid.events.MapListener {
+                                                        override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
+                                                            val center = mapCenter as? org.osmdroid.util.GeoPoint
+                                                            if (center != null) {
+                                                                marker.position = center
+                                                                viewModel.setUbicacionVisitaLocation(center.latitude, center.longitude)
+                                                            }
+                                                            return true
+                                                        }
+
+                                                        override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean = false
+                                                    })
+
+                                                    setOnTouchListener { view, event ->
+                                                        when (event.action) {
+                                                            android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE -> {
+                                                                view.parent?.requestDisallowInterceptTouchEvent(true)
+                                                            }
+                                                            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                                                                view.parent?.requestDisallowInterceptTouchEvent(false)
+                                                            }
+                                                        }
+                                                        false
+                                                    }
+                                                }
+                                            },
+                                            update = { mapView ->
+                                                val p = org.osmdroid.util.GeoPoint(locVisitaLat, locVisitaLon)
+                                                mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                                                    .lastOrNull()?.position = p
+                                                mapView.invalidate()
+                                            },
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                CircularProgressIndicator(color = IosSystemPurple, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Cargando mapa de visita...", fontSize = 12.sp, color = IosSystemPurple)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                OutlinedButton(
+                                    onClick = { viewModel.capturarGpsParaVisita() },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(42.dp),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemPurple, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Recalcular GPS de Visita", fontSize = 13.sp, color = IosSystemPurple, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
