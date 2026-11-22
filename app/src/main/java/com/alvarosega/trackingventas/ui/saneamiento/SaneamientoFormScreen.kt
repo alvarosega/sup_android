@@ -480,7 +480,7 @@ fun SaneamientoFormScreen(
 
                     // Persona de Contacto (OPCIONAL)
                     AppleProFieldContainer(
-                        label = "Persona de Contacto Secundaria",
+                        label = "Persona de Contacto",
                         isMandatory = false,
                         isValid = true
                     ) {
@@ -873,6 +873,20 @@ fun SaneamientoFormScreen(
 
                                                     override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean = false
                                                 })
+
+                                                setOnTouchListener { view, event ->
+                                                    when (event.action) {
+                                                        android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE -> {
+                                                            if (isGpsEditingEnabled) {
+                                                                view.parent?.requestDisallowInterceptTouchEvent(true)
+                                                            }
+                                                        }
+                                                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                                                            view.parent?.requestDisallowInterceptTouchEvent(false)
+                                                        }
+                                                    }
+                                                    false
+                                                }
                                             }
                                         },
                                         update = { mapView ->
