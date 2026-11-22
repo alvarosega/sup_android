@@ -102,7 +102,7 @@ fun HistorialAltasScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Saneamiento", style = TextStyle(fontSize = 15.sp, color = IosSystemBlue))
+                    Text("Atrás", style = TextStyle(fontSize = 15.sp, color = IosSystemBlue))
                 }
 
                 Text(

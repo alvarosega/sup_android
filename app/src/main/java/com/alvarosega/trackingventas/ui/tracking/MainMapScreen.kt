@@ -531,7 +531,7 @@ fun MainMapScreen(
                     }
                 }
 
-                // Switch de Modo: Visitas vs Saneamiento vs Toma de Stock
+                // Switch de Modo Visual: Visitas vs Edición Cliente
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -544,7 +544,6 @@ fun MainMapScreen(
                 ) {
                     val isVisitasMode = mapMode == MapMode.VISITAS
                     val isCensoMode = mapMode == MapMode.CENSO
-                    val isInventarioMode = mapMode == MapMode.INVENTARIO
 
                     Box(
                         modifier = Modifier
@@ -577,31 +576,11 @@ fun MainMapScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Saneamiento",
+                            text = "Edición Cliente",
                             style = TextStyle(
                                 fontSize = 11.sp,
                                 fontWeight = if (isCensoMode) FontWeight.Bold else FontWeight.Normal,
                                 color = if (isCensoMode) IosSystemPurple else IosLabelSecondary
-                            )
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .shadow(if (isInventarioMode) 1.dp else 0.dp, RoundedCornerShape(6.dp))
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isInventarioMode) IosCardSurface else Color.Transparent)
-                            .clickable { viewModel.setMapMode(MapMode.INVENTARIO) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Toma de Stock",
-                            style = TextStyle(
-                                fontSize = 11.sp,
-                                fontWeight = if (isInventarioMode) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isInventarioMode) IosSystemGreen else IosLabelSecondary
                             )
                         )
                     }
