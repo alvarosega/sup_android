@@ -383,7 +383,7 @@ fun VisitaRegistrationScreen(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // MODO REGISTRO DE VISITA: 2. OBJETIVO VENTA DEL CLIENTE (LISTADO SIMPLIFICADO: NOMBRE + CANTIDAD SUGERIDA + ESTADO)
+                    // MODO REGISTRO DE VISITA: 2. OBJETIVO VENTA DEL CLIENTE
                     if (isLoadingSugerido) {
                         Box(
                             modifier = Modifier
@@ -399,7 +399,40 @@ fun VisitaRegistrationScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(16.dp))
-                    } else if (sugeridoState != null && sugeridoState!!.sugeridos.isNotEmpty()) {
+                    } else if (sugeridoState == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassCard(shape = RoundedCornerShape(14.dp), elevation = 2.dp)
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(IosSystemAmber)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Pedido sugerido no disponible por falta de red (no requerido para registrar la visita)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = IosLabelSecondary
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    } else if (sugeridoState!!.sugeridos.isNotEmpty()) {
                         val sug = sugeridoState!!
 
                         Column(
