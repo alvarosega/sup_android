@@ -96,6 +96,9 @@ class SaneamientoViewModel @Inject constructor(
     private val _capturedLocation = MutableStateFlow<Location?>(null)
     val capturedLocation: StateFlow<Location?> = _capturedLocation.asStateFlow()
 
+    private val _gpsRecalculateTrigger = MutableStateFlow(0L)
+    val gpsRecalculateTrigger: StateFlow<Long> = _gpsRecalculateTrigger.asStateFlow()
+
     var activePhotoFile: File? = null
 
     companion object {
@@ -254,6 +257,7 @@ class SaneamientoViewModel @Inject constructor(
             }
 
             _capturedLocation.value = loc
+            _gpsRecalculateTrigger.value = serverTimeManager.getSecureCurrentTimeMillis()
             withContext(Dispatchers.Main) {
                 _uiState.value = _uiState.value.copy(gpsReady = true)
             }

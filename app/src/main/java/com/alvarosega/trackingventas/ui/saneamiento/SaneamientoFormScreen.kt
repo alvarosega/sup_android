@@ -84,8 +84,8 @@ fun SaneamientoFormScreen(
     var dropdownTipoNitExpanded by remember { mutableStateOf(false) }
 
     var isGpsEditingEnabled by remember(formState.esEdicion) { mutableStateOf(!formState.esEdicion) }
-    var mapRecenterCount by remember { mutableIntStateOf(0) }
-    var lastCenterCount by remember { mutableIntStateOf(0) }
+    val gpsTrigger by viewModel.gpsRecalculateTrigger.collectAsState()
+    var lastHandledTrigger by remember { mutableStateOf(0L) }
     val capturedLocState by viewModel.capturedLocation.collectAsState()
     val originalLoc = remember(formState.esEdicion) { if (formState.esEdicion) capturedLocState else null }
 
@@ -880,8 +880,9 @@ fun SaneamientoFormScreen(
                                                 val p = org.osmdroid.util.GeoPoint(l.latitude, l.longitude)
                                                 mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
                                                     .lastOrNull()?.position = p
-                                                if (lastCenterCount != mapRecenterCount) {
-                                                    lastCenterCount = mapRecenterCount
+                                                if (lastHandledTrigger != gpsTrigger && gpsTrigger > 0L) {
+                                                    lastHandledTrigger = gpsTrigger
+                                                    mapView.controller.setCenter(p)
                                                     mapView.controller.animateTo(p)
                                                 }
                                                 mapView.invalidate()
@@ -920,10 +921,7 @@ fun SaneamientoFormScreen(
                                 }
 
                                 OutlinedButton(
-                                    onClick = {
-                                        viewModel.capturarGpsParaAlta()
-                                        mapRecenterCount++
-                                    },
+                                    onClick = { viewModel.capturarGpsParaAlta() },
                                     modifier = Modifier.weight(1f).height(38.dp),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
