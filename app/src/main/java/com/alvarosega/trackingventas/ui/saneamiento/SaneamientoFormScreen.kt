@@ -1099,160 +1099,180 @@ fun SaneamientoFormScreen(
         if (initialLoc != null) {
             var tempLat by remember { mutableDoubleStateOf(locState?.latitude ?: initialLoc.latitude) }
             var tempLon by remember { mutableDoubleStateOf(locState?.longitude ?: initialLoc.longitude) }
+            var lastFullscreenTrigger by remember { mutableStateOf(0L) }
 
-            BackHandler {
-                showFullscreenMapDialog = false
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(IosBackgroundGrouped)
-                    .zIndex(100f)
+            Dialog(
+                onDismissRequest = { showFullscreenMapDialog = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = IosCardSurface
                 ) {
-                    // Header Fijo de la Pantalla Completa con Botón Atrás
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .background(IosCardSurface)
-                            .border(0.5.dp, IosBorderSeparator)
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // Header Fijo de la Pantalla Completa con Botón Atrás
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { showFullscreenMapDialog = false }
-                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .height(56.dp)
+                                .background(IosCardSurface)
+                                .border(0.5.dp, IosBorderSeparator)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Atrás",
-                                tint = IosSystemBlue,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showFullscreenMapDialog = false }
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Atrás",
+                                    tint = IosSystemBlue,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Atrás",
+                                    style = TextStyle(fontSize = 15.sp, color = IosSystemBlue, fontWeight = FontWeight.Normal)
+                                )
+                            }
+
                             Text(
-                                text = "Atrás",
-                                style = TextStyle(fontSize = 15.sp, color = IosSystemBlue, fontWeight = FontWeight.Normal)
+                                text = "Ubicación del Local",
+                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
                             )
+
+                            IconButton(onClick = { showFullscreenMapDialog = false }) {
+                                Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = IosLabelSecondary)
+                            }
                         }
 
-                        Text(
-                            text = "Ubicación del Local",
-                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
-                        )
+                        // Área del Mapa Ajustada dinámicamente al Viewport
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            androidx.compose.ui.viewinterop.AndroidView(
+                                factory = { ctx ->
+                                    org.osmdroid.views.MapView(ctx).apply {
+                                        setMultiTouchControls(true)
+                                        setBuiltInZoomControls(false)
+                                        controller.setZoom(18.5)
+                                        val startPoint = org.osmdroid.util.GeoPoint(initialLoc.latitude, initialLoc.longitude)
+                                        controller.setCenter(startPoint)
 
-                        IconButton(onClick = { showFullscreenMapDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = IosLabelSecondary)
-                        }
-                    }
+                                        // Marker 1: Ubicación Original (Ámbar) si estamos en Edición
+                                        if (originalLoc != null) {
+                                            val origMarker = org.osmdroid.views.overlay.Marker(this).apply {
+                                                position = org.osmdroid.util.GeoPoint(originalLoc.latitude, originalLoc.longitude)
+                                                title = "Ubicación Original"
+                                                icon = getAmberPinMarkerDrawable(ctx)
+                                                setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
+                                            }
+                                            overlays.add(origMarker)
+                                        }
 
-                    // Área del Mapa Ajustada dinámicamente al Viewport
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        androidx.compose.ui.viewinterop.AndroidView(
-                            factory = { ctx ->
-                                org.osmdroid.views.MapView(ctx).apply {
-                                    setMultiTouchControls(true)
-                                    setBuiltInZoomControls(false)
-                                    controller.setZoom(18.5)
-                                    val startPoint = org.osmdroid.util.GeoPoint(initialLoc.latitude, initialLoc.longitude)
-                                    controller.setCenter(startPoint)
-
-                                    // Marker 1: Ubicación Original (Ámbar) si estamos en Edición
-                                    if (originalLoc != null) {
-                                        val origMarker = org.osmdroid.views.overlay.Marker(this).apply {
-                                            position = org.osmdroid.util.GeoPoint(originalLoc.latitude, originalLoc.longitude)
-                                            title = "Ubicación Original"
-                                            icon = getAmberPinMarkerDrawable(ctx)
+                                        // Marker 2: Nueva Ubicación Seleccionada (Azul)
+                                        val marker = org.osmdroid.views.overlay.Marker(this).apply {
+                                            position = startPoint
+                                            title = "Nueva Ubicación"
+                                            icon = getBluePinMarkerDrawable(ctx)
                                             setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
                                         }
-                                        overlays.add(origMarker)
-                                    }
+                                        overlays.add(marker)
 
-                                    // Marker 2: Nueva Ubicación Seleccionada (Azul)
-                                    val marker = org.osmdroid.views.overlay.Marker(this).apply {
-                                        position = startPoint
-                                        title = "Nueva Ubicación"
-                                        icon = getBluePinMarkerDrawable(ctx)
-                                        setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
-                                    }
-                                    overlays.add(marker)
-
-                                    val mapEventsReceiver = object : org.osmdroid.events.MapEventsReceiver {
-                                        override fun singleTapConfirmedHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
-                                            if (p != null && isGpsEditingEnabled) {
-                                                marker.position = p
-                                                tempLat = p.latitude
-                                                tempLon = p.longitude
-                                                invalidate()
-                                            }
-                                            return true
-                                        }
-
-                                        override fun longPressHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
-                                            if (p != null && isGpsEditingEnabled) {
-                                                marker.position = p
-                                                tempLat = p.latitude
-                                                tempLon = p.longitude
-                                                invalidate()
-                                            }
-                                            return true
-                                        }
-                                    }
-                                    overlays.add(org.osmdroid.views.overlay.MapEventsOverlay(mapEventsReceiver))
-
-                                    addMapListener(object : org.osmdroid.events.MapListener {
-                                        override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
-                                            if (isGpsEditingEnabled) {
-                                                val center = mapCenter as? org.osmdroid.util.GeoPoint
-                                                if (center != null) {
-                                                    marker.position = center
-                                                    tempLat = center.latitude
-                                                    tempLon = center.longitude
+                                        val mapEventsReceiver = object : org.osmdroid.events.MapEventsReceiver {
+                                            override fun singleTapConfirmedHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
+                                                if (p != null && isGpsEditingEnabled) {
+                                                    marker.position = p
+                                                    tempLat = p.latitude
+                                                    tempLon = p.longitude
+                                                    invalidate()
                                                 }
+                                                return true
                                             }
-                                            return true
+
+                                            override fun longPressHelper(p: org.osmdroid.util.GeoPoint?): Boolean {
+                                                if (p != null && isGpsEditingEnabled) {
+                                                    marker.position = p
+                                                    tempLat = p.latitude
+                                                    tempLon = p.longitude
+                                                    invalidate()
+                                                }
+                                                return true
+                                            }
                                         }
+                                        overlays.add(org.osmdroid.views.overlay.MapEventsOverlay(mapEventsReceiver))
 
-                                        override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean = false
-                                    })
-                                }
-                            },
-                            update = { /* Intencionalmente libre de re-centrados para fluidez total */ },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                                        addMapListener(object : org.osmdroid.events.MapListener {
+                                            override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
+                                                if (isGpsEditingEnabled) {
+                                                    val center = mapCenter as? org.osmdroid.util.GeoPoint
+                                                    if (center != null) {
+                                                        marker.position = center
+                                                        tempLat = center.latitude
+                                                        tempLon = center.longitude
+                                                    }
+                                                }
+                                                return true
+                                            }
 
-                    // Botón de Confirmación Fijo
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(IosCardSurface)
-                            .border(0.5.dp, IosBorderSeparator)
-                            .padding(16.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                viewModel.setManualLocation(tempLat, tempLon)
-                                showFullscreenMapDialog = false
-                            },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen)
+                                            override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean = false
+                                        })
+                                    }
+                                },
+                                update = { mapView ->
+                                    locState?.let { l ->
+                                        val p = org.osmdroid.util.GeoPoint(l.latitude, l.longitude)
+                                        mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                                            .lastOrNull()?.position = p
+                                        if (lastFullscreenTrigger != gpsTrigger && gpsTrigger > 0L) {
+                                            lastFullscreenTrigger = gpsTrigger
+                                            tempLat = l.latitude
+                                            tempLon = l.longitude
+                                            mapView.controller.setCenter(p)
+                                            mapView.controller.animateTo(p)
+                                        }
+                                        mapView.invalidate()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        // Botones de Acción Fijo Inferior
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(IosCardSurface)
+                                .border(0.5.dp, IosBorderSeparator)
+                                .navigationBarsPadding()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Confirmar Ubicación Seleccionada", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            OutlinedButton(
+                                onClick = { viewModel.capturarGpsParaAlta() },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Recalcular GPS", fontSize = 13.sp, color = IosLabelPrimary, fontWeight = FontWeight.SemiBold)
+                            }
+
+                            Button(
+                                onClick = {
+                                    viewModel.setManualLocation(tempLat, tempLon)
+                                    showFullscreenMapDialog = false
+                                },
+                                modifier = Modifier.weight(1.5f).height(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Confirmar Ubicación", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            }
                         }
                     }
                 }
