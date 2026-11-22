@@ -876,6 +876,7 @@ fun SaneamientoFormScreen(
                                         update = { mapView ->
                                             loc?.let { l ->
                                                 val p = org.osmdroid.util.GeoPoint(l.latitude, l.longitude)
+                                                mapView.controller.animateTo(p)
                                                 mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
                                                     .lastOrNull()?.position = p
                                                 mapView.invalidate()
