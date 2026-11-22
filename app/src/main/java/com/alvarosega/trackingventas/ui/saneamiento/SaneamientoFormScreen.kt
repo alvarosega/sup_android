@@ -28,8 +28,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,9 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import com.alvarosega.trackingventas.util.CatalogoTiposNegocio
-import com.alvarosega.trackingventas.ui.theme.glassCard
 
-private val IosBackgroundGrouped = Color(0xFFF5F5F7)
+private val IosBackgroundGrouped = Color(0xFFF2F2F7)
 private val IosCardSurface = Color(0xFFFFFFFF)
 private val IosBorderSeparator = Color(0xFFE5E5EA)
 private val IosSystemBlue = Color(0xFF007AFF)
@@ -142,7 +139,7 @@ fun SaneamientoFormScreen(
     val isReferenciaValid = if (formState.esEdicion) true else formState.referencia.trim().length >= 2
 
     val isFormValid = if (formState.esEdicion) {
-        isClienteValid && isTipoNegocioValid && isZonaValid && hasContactoValido && isDireccionValid
+        isClienteValid && isTipoNegocioValid && hasContactoValido && isDireccionValid
     } else {
         isClienteValid && isNombresValid && isPaternoValid && isMaternoValid &&
                 isTipoNegocioValid && isZonaValid && hasContactoValido && isDireccionValid && isReferenciaValid &&
@@ -208,22 +205,17 @@ fun SaneamientoFormScreen(
                 }
             }
 
-            // Formulario scrolleable
+            // Formulario scrolleable con tarjetas estilo Glassmorphism
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
 
                 // SECCIÓN 1: DATOS PERSONALES Y CLIENTE
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "DATOS DEL CLIENTE / TITULAR",
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                    )
-
+                GlassSectionContainer(title = "DATOS DEL CLIENTE / TITULAR") {
                     // Nombres (OBLIGATORIO)
                     AppleProFieldContainer(
                         label = "Nombres",
@@ -380,13 +372,8 @@ fun SaneamientoFormScreen(
                     }
                 }
 
-                // SECCIÓN 2: DATOS COMERCIALES Y TERRITORIO
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "DATOS COMERCIALES Y NEGOCIO",
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                    )
-
+                // SECCIÓN 2: DATOS COMERCIALES Y NEGOCIO
+                GlassSectionContainer(title = "DATOS COMERCIALES Y NEGOCIO") {
                     // Tipo de Negocio (OBLIGATORIO - DROPDOWN DINÁMICO)
                     AppleProFieldContainer(
                         label = "Tipo de Negocio",
@@ -483,13 +470,8 @@ fun SaneamientoFormScreen(
                 }
 
                 // SECCIÓN 3: COMUNICACIÓN Y UBICACIÓN
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "COMUNICACIÓN Y UBICACIÓN DE ENTREGA",
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                    )
-
-                    // Celular (OBLIGATORIO SI NO TIENE TELÉFONO)
+                GlassSectionContainer(title = "COMUNICACIÓN Y UBICACIÓN DE ENTREGA") {
+                    // Celular (OBLIGATORIO)
                     AppleProFieldContainer(
                         label = "Celular de Contacto",
                         isMandatory = true,
@@ -500,26 +482,6 @@ fun SaneamientoFormScreen(
                             onValueChange = { input ->
                                 val filtered = input.filter { it.isDigit() }
                                 viewModel.updateField { copy(celular = filtered) }
-                            },
-                            singleLine = true,
-                            cursorBrush = SolidColor(IosSystemBlue),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    // Teléfono Fijo (OPCIONAL)
-                    AppleProFieldContainer(
-                        label = "Teléfono Fijo",
-                        isMandatory = false,
-                        isValid = true
-                    ) {
-                        BasicTextField(
-                            value = formState.telefono,
-                            onValueChange = { input ->
-                                val filtered = input.filter { it.isDigit() }
-                                viewModel.updateField { copy(telefono = filtered) }
                             },
                             singleLine = true,
                             cursorBrush = SolidColor(IosSystemBlue),
@@ -563,7 +525,7 @@ fun SaneamientoFormScreen(
                 }
 
                 // SECCIÓN 3.5: UBICACIÓN DE VISITA SEPARADA (OPCIONAL)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassSectionContainer(title = "UBICACIÓN DE VISITA SEPARADA") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -780,12 +742,7 @@ fun SaneamientoFormScreen(
                 }
 
                 // SECCIÓN 4: DATOS DE FACTURACIÓN (OPCIONALES / RECOMENDADOS)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "DATOS DE FACTURACIÓN",
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                    )
-
+                GlassSectionContainer(title = "DATOS DE FACTURACIÓN") {
                     // Tipo NIT (DROPDOWN)
                     AppleProFieldContainer(
                         label = "Tipo NIT / Registro",
@@ -861,12 +818,7 @@ fun SaneamientoFormScreen(
                 }
 
                 // SECCIÓN 5: GEOLOCALIZACIÓN Y EVIDENCIA
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "GEOLOCALIZACIÓN Y EVIDENCIA",
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                    )
-
+                GlassSectionContainer(title = "GEOLOCALIZACIÓN Y EVIDENCIA") {
                     // Tarjeta de Mini Mapa Visual Embebido
                     val loc by viewModel.capturedLocation.collectAsState()
 
@@ -1212,6 +1164,61 @@ fun SaneamientoFormScreen(
                 }
             }
         }
+    }
+
+    if (showCameraPreview) {
+        val targetFile = remember(showCameraPreview) { viewModel.getOrCreatePrivatePhotoFile() }
+        com.alvarosega.trackingventas.ui.camera.VisitaCameraPreview(
+            targetFile = targetFile,
+            onPhotoCaptured = {
+                viewModel.processCapturedPhoto(sellerCode) {
+                    showCameraPreview = false
+                }
+            },
+            onClose = {
+                showCameraPreview = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun GlassSectionContainer(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.88f))
+            .border(1.dp, Color.White.copy(alpha = 0.95f), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(bottom = 2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(IosSystemBlue)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = title.uppercase(),
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = IosSystemBlue,
+                    letterSpacing = 0.6.sp
+                )
+            )
+        }
+        content()
     }
 }
 
