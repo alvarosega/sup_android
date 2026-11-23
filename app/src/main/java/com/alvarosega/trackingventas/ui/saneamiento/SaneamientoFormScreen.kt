@@ -638,7 +638,7 @@ fun SaneamientoFormScreen(
                                                 org.osmdroid.views.MapView(ctx).apply {
                                                     setMultiTouchControls(true)
                                                     setBuiltInZoomControls(false)
-                                                    controller.setZoom(18.5)
+                                                    controller.setZoom(19.5)
                                                     val startPoint = org.osmdroid.util.GeoPoint(locVisitaLat, locVisitaLon)
                                                     controller.setCenter(startPoint)
 
@@ -900,7 +900,7 @@ fun SaneamientoFormScreen(
                                             org.osmdroid.views.MapView(ctx).apply {
                                                 setMultiTouchControls(true)
                                                 setBuiltInZoomControls(false)
-                                                controller.setZoom(18.5)
+                                                controller.setZoom(19.5)
                                                 val startPoint = org.osmdroid.util.GeoPoint(loc!!.latitude, loc!!.longitude)
                                                 controller.setCenter(startPoint)
 

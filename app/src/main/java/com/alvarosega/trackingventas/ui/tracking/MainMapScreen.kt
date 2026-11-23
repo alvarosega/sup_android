@@ -158,7 +158,7 @@ fun MainMapScreen(
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
             controller.setCenter(GeoPoint(-16.5000, -68.1500))
-            controller.setZoom(16.0)
+            controller.setZoom(18.5)
         }
     }
 
@@ -235,7 +235,7 @@ fun MainMapScreen(
                 val avgLat = validClients.map { it.latitude }.average()
                 val avgLon = validClients.map { it.longitude }.average()
                 mapView.controller.setCenter(GeoPoint(avgLat, avgLon))
-                mapView.controller.setZoom(16.0)
+                mapView.controller.setZoom(18.5)
             }
         }
     }
@@ -246,7 +246,7 @@ fun MainMapScreen(
                 if (!hasCenteredOnInitialLocation || loc.accuracy < bestGpsAccuracy) {
                     bestGpsAccuracy = loc.accuracy
                     mapView.controller.animateTo(GeoPoint(loc.latitude, loc.longitude))
-                    mapView.controller.setZoom(16.0)
+                    mapView.controller.setZoom(18.5)
                     hasCenteredOnInitialLocation = true
                 }
             }
@@ -804,11 +804,11 @@ fun MainMapScreen(
                                 val currentLoc = latestLocation
                                 if (currentLoc != null) {
                                     mapView.controller.animateTo(GeoPoint(currentLoc.latitude, currentLoc.longitude))
-                                    mapView.controller.setZoom(18.5)
+                                    mapView.controller.setZoom(19.0)
                                 }
                                 viewModel.forceRefreshGps { lat, lon ->
                                     mapView.controller.animateTo(GeoPoint(lat, lon))
-                                    mapView.controller.setZoom(18.5)
+                                    mapView.controller.setZoom(19.0)
                                 }
                             },
                         contentAlignment = Alignment.Center
