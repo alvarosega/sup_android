@@ -61,13 +61,13 @@ class RechazoSyncWorker @AssistedInject constructor(
                 item.comentarios?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("comentarios", it) }
 
                 item.latitude?.let { lat ->
-                    val latStr = String.format(java.util.Locale.US, "%.8f", lat)
+                    val latStr = java.math.BigDecimal.valueOf(lat).toPlainString()
                     builder.addFormDataPart("latitude", latStr)
                     builder.addFormDataPart("lat", latStr)
                 }
 
                 item.longitude?.let { lon ->
-                    val lonStr = String.format(java.util.Locale.US, "%.8f", lon)
+                    val lonStr = java.math.BigDecimal.valueOf(lon).toPlainString()
                     builder.addFormDataPart("longitude", lonStr)
                     builder.addFormDataPart("lng", lonStr)
                 }
