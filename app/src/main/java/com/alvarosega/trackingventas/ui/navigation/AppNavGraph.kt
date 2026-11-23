@@ -27,7 +27,7 @@ import com.alvarosega.trackingventas.ui.visita.VisitaViewModel
 object Screen {
     const val LOGIN = "login"
     const val HOME = "home"
-    const val MAP = "map"
+    const val MAP = "map?mode={mode}"
     const val VISITA_REGISTRATION = "visita_registration"
     const val SANEAMIENTO_FORM = "saneamiento_form?clientId={clientId}"
     const val PEDIDOS_RECHAZADOS = "pedidos_rechazados"
@@ -62,10 +62,10 @@ fun AppNavGraph(
         composable(Screen.HOME) {
             HomeScreen(
                 onNavigateToMap = {
-                    navController.navigate(Screen.MAP)
+                    navController.navigate("map?mode=VISITAS")
                 },
                 onNavigateToEdicionCliente = {
-                    navController.navigate("map_screen?mode=EDICION")
+                    navController.navigate("map?mode=EDICION")
                 },
                 onNavigateToPizarra = {
                     navController.navigate("pizarra_screen")
@@ -119,7 +119,7 @@ fun AppNavGraph(
         }
 
         composable(
-            route = "map_screen?mode={mode}",
+            route = Screen.MAP,
             arguments = listOf(
                 navArgument("mode") {
                     type = NavType.StringType
