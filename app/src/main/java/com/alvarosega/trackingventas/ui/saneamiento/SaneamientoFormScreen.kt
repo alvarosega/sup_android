@@ -125,15 +125,14 @@ fun SaneamientoFormScreen(
     }
 
     // Validaciones para Alta y Edición
-    val isNombresValid = if (formState.esEdicion) true else formState.nombres.trim().length >= 2
-    val isPaternoValid = if (formState.esEdicion) true else formState.apellidoPaterno.trim().length >= 2
-    val isMaternoValid = if (formState.esEdicion) true else formState.apellidoMaterno.trim().length >= 2
+    val isNombresValid = formState.nombres.trim().length >= 2
+    val isPaternoValid = formState.apellidoPaterno.trim().length >= 2
+    val isMaternoValid = formState.apellidoMaterno.trim().length >= 2
     val isClienteValid = if (formState.esEdicion) formState.cliente.trim().length >= 4 else (isNombresValid && isPaternoValid && isMaternoValid)
 
     val isTipoNegocioValid = formState.tipoNegocio.isNotBlank()
-    val isZonaValid = formState.zona.isNotBlank()
 
-    val hasContactoValido = formState.celular.isNotBlank() || formState.telefono.isNotBlank()
+    val hasContactoValido = formState.celular.trim().length >= 7
 
     val isDireccionValid = formState.direccion.trim().length >= 2
     val isReferenciaValid = if (formState.esEdicion) true else formState.referencia.trim().length >= 2
@@ -141,8 +140,8 @@ fun SaneamientoFormScreen(
     val isFormValid = if (formState.esEdicion) {
         isClienteValid && isTipoNegocioValid && hasContactoValido && isDireccionValid
     } else {
-        isClienteValid && isNombresValid && isPaternoValid && isMaternoValid &&
-                isTipoNegocioValid && isZonaValid && hasContactoValido && isDireccionValid && isReferenciaValid &&
+        isNombresValid && isPaternoValid && isMaternoValid &&
+                isTipoNegocioValid && hasContactoValido && isDireccionValid && isReferenciaValid &&
                 formState.photoCaptured && formState.gpsReady
     }
 
@@ -409,62 +408,6 @@ fun SaneamientoFormScreen(
                                     }
                                 )
                             }
-                        }
-                    }
-
-                    if (!formState.esEdicion) {
-                        // Zona Comercial (OBLIGATORIO SOLO EN ALTA)
-                        AppleProFieldContainer(
-                            label = "Zona Comercial / Territorio",
-                            isMandatory = true,
-                            isValid = isZonaValid,
-                            modifier = Modifier.clickable { dropdownZonaExpanded = true }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = formState.zona.ifEmpty { "Seleccionar zona comercial..." },
-                                    fontSize = 15.sp,
-                                    color = if (formState.zona.isEmpty()) IosLabelSecondary else IosLabelPrimary,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelSecondary)
-                            }
-
-                            DropdownMenu(
-                                expanded = dropdownZonaExpanded,
-                                onDismissRequest = { dropdownZonaExpanded = false },
-                                modifier = Modifier.fillMaxWidth(0.85f)
-                            ) {
-                                formState.zonasList.forEach { z ->
-                                    DropdownMenuItem(
-                                        text = { Text(z, fontSize = 14.sp) },
-                                        onClick = {
-                                            viewModel.updateField { copy(zona = z) }
-                                            dropdownZonaExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        // Persona de Contacto (OPCIONAL EN ALTA)
-                        AppleProFieldContainer(
-                            label = "Persona de Contacto",
-                            isMandatory = false,
-                            isValid = true
-                        ) {
-                            BasicTextField(
-                                value = formState.contacto,
-                                onValueChange = { viewModel.updateField { copy(contacto = it) } },
-                                singleLine = true,
-                                cursorBrush = SolidColor(IosSystemBlue),
-                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IosLabelPrimary),
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
                     }
                 }
