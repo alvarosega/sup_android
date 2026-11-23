@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Place
@@ -245,7 +247,6 @@ fun HomeScreen(
 
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showStopDialog by remember { mutableStateOf(false) }
-    var showAltaMiniMenu by remember { mutableStateOf(false) }
 
     BackHandler {
         (context as? Activity)?.moveTaskToBack(true)
@@ -692,21 +693,26 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             val isSaneamientoModuleActive = viewModel.isModuleActive("saneamiento")
+            var isAltaExpanded by remember { mutableStateOf(false) }
 
-            // Celda Navegable Estilo Apple Inset Grouped: Alta Cliente Unificada
-            Box(modifier = Modifier.fillMaxWidth()) {
+            // Card Desplegable Estilo Apple Inset Grouped: Alta Cliente
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 2.dp,
+                        shape = RoundedCornerShape(16.dp),
+                        ambientColor = Color(0x08000000),
+                        spotColor = Color(0x08000000)
+                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSaneamientoModuleActive && isOperationActive) IosCardSurface else IosFillQuaternary)
+                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
+            ) {
+                // Cabecera Principal
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(
-                            elevation = 2.dp,
-                            shape = RoundedCornerShape(16.dp),
-                            ambientColor = Color(0x08000000),
-                            spotColor = Color(0x08000000)
-                        )
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSaneamientoModuleActive && isOperationActive) IosCardSurface else IosFillQuaternary)
-                        .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
                         .clickable {
                             if (!isSaneamientoModuleActive) {
                                 Toast.makeText(context, "Módulo de Alta Cliente deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
@@ -716,7 +722,7 @@ fun HomeScreen(
                                 Toast.makeText(context, "Debe iniciar jornada primero para registrar Altas", Toast.LENGTH_SHORT).show()
                                 return@clickable
                             }
-                            showAltaMiniMenu = true
+                            isAltaExpanded = !isAltaExpanded
                         }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -768,50 +774,97 @@ fun HomeScreen(
                     }
 
                     Icon(
-                        imageVector = if (isSaneamientoModuleActive && isOperationActive) Icons.Default.ArrowDropDown else Icons.Default.Lock,
+                        imageVector = if (!isSaneamientoModuleActive || !isOperationActive) Icons.Default.Lock else if (isAltaExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
                         tint = IosLabelSecondary,
-                        modifier = Modifier.size(if (isSaneamientoModuleActive && isOperationActive) 22.dp else 18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
-                DropdownMenu(
-                    expanded = showAltaMiniMenu,
-                    onDismissRequest = { showAltaMiniMenu = false },
-                    modifier = Modifier.fillMaxWidth(0.85f)
+                // Sub-opciones Desplegables Estilo Apple
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isAltaExpanded && isSaneamientoModuleActive && isOperationActive,
+                    enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
                 ) {
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Add, contentDescription = null, tint = IosSystemPurple, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text("Registrar Alta", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
-                            }
-                        },
-                        onClick = {
-                            showAltaMiniMenu = false
-                            if (!viewModel.isGpsEnabled()) {
-                                Toast.makeText(context, "El GPS está desactivado. Actívalo para registrar Altas.", Toast.LENGTH_LONG).show()
-                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                return@DropdownMenuItem
-                            }
-                            onNavigateToAltaCliente()
-                        }
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFF9F9FB))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HorizontalDivider(color = IosBorderSeparator, thickness = 0.5.dp)
 
-                    DropdownMenuItem(
-                        text = {
+                        // Opción 1: Registrar Alta
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(IosCardSurface)
+                                .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    if (!viewModel.isGpsEnabled()) {
+                                        Toast.makeText(context, "El GPS está desactivado. Actívalo para registrar Altas.", Toast.LENGTH_LONG).show()
+                                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                        return@clickable
+                                    }
+                                    onNavigateToAltaCliente()
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(20.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFF3F0FF)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, tint = IosSystemPurple, modifier = Modifier.size(18.dp))
+                                }
                                 Spacer(modifier = Modifier.width(10.dp))
-                                Text("Histórico de Altas", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                                Column {
+                                    Text("Registrar Alta", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                                    Text("Nuevo punto comercial con GPS y foto", fontSize = 11.sp, color = IosLabelSecondary)
+                                }
                             }
-                        },
-                        onClick = {
-                            showAltaMiniMenu = false
-                            onNavigateToHistorialAltas()
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = IosSystemPurple, modifier = Modifier.size(18.dp))
                         }
-                    )
+
+                        // Opción 2: Histórico de Altas
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(IosCardSurface)
+                                .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .clickable { onNavigateToHistorialAltas() }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFEBF9EF)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text("Histórico de Altas", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                                    Text("Consultar registros y estado de revisión", fontSize = 11.sp, color = IosLabelSecondary)
+                                }
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
             }
 
