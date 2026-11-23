@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
@@ -931,19 +932,41 @@ fun MainMapScreen(
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = if (hasWhatsApp) {
-                                                Modifier.clickable {
-                                                    val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
-                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$waPhone"))
-                                                    context.startActivity(intent)
-                                                }
+                                                Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color(0xFFE8F9EE))
+                                                    .border(0.8.dp, Color(0xFF25D366), RoundedCornerShape(6.dp))
+                                                    .clickable {
+                                                        val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
+                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$waPhone"))
+                                                        context.startActivity(intent)
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                                             } else Modifier
                                         ) {
+                                            if (hasWhatsApp) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(0xFF25D366)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Call,
+                                                        contentDescription = "WhatsApp",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(9.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
                                             Text(
-                                                text = if (hasWhatsApp) "💬 $rawPhone" else "📞 $rawPhone",
+                                                text = rawPhone,
                                                 style = TextStyle(
-                                                    fontSize = 12.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (hasWhatsApp) Color(0xFF25D366) else IosSystemBlue
+                                                    color = if (hasWhatsApp) Color(0xFF1E7E34) else IosSystemBlue
                                                 )
                                             )
                                         }
