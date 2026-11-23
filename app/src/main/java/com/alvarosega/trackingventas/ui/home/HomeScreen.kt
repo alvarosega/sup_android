@@ -64,6 +64,8 @@ private val IosSystemGreenLight = Color(0xFFE8F9ED)
 private val IosSystemRed = Color(0xFFFF3B30)
 private val IosSystemRedLight = Color(0xFFFFEBEA)
 private val IosSystemPurple = Color(0xFF5856D6)
+private val IosSystemAmber = Color(0xFFB25E00)
+private val IosAmberBackground = Color(0xFFFFF5E5)
 private val IosLabelPrimary = Color(0xFF000000)
 private val IosLabelSecondary = Color(0xFF8E8E93)
 private val IosFillQuaternary = Color(0xFFF2F2F7)
@@ -860,6 +862,178 @@ fun HomeScreen(
                                 Column {
                                     Text("Histórico de Altas", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
                                     Text("Consultar registros y estado de revisión", fontSize = 11.sp, color = IosLabelSecondary)
+                                }
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            var isEdicionExpanded by remember { mutableStateOf(false) }
+
+            // Card Desplegable Estilo Apple Inset Grouped: Edición Cliente
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 2.dp,
+                        shape = RoundedCornerShape(16.dp),
+                        ambientColor = Color(0x08000000),
+                        spotColor = Color(0x08000000)
+                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSaneamientoModuleActive && isOperationActive) IosCardSurface else IosFillQuaternary)
+                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
+            ) {
+                // Cabecera Principal Edición Cliente
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (!isSaneamientoModuleActive) {
+                                Toast.makeText(context, "Módulo de Edición Cliente deshabilitado por supervisión", Toast.LENGTH_SHORT).show()
+                                return@clickable
+                            }
+                            if (!isOperationActive) {
+                                Toast.makeText(context, "Debe iniciar jornada primero para editar Clientes", Toast.LENGTH_SHORT).show()
+                                return@clickable
+                            }
+                            isEdicionExpanded = !isEdicionExpanded
+                        }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSaneamientoModuleActive && isOperationActive) IosAmberBackground else IosFillQuaternary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSaneamientoModuleActive) Icons.Default.Place else Icons.Default.Lock,
+                                contentDescription = "Edición Cliente",
+                                tint = if (isSaneamientoModuleActive && isOperationActive) IosSystemAmber else IosLabelSecondary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column {
+                            Text(
+                                text = "Edición Cliente",
+                                style = TextStyle(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSaneamientoModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary
+                                )
+                            )
+                            Text(
+                                text = when {
+                                    !isSaneamientoModuleActive -> "Deshabilitado por supervisión"
+                                    !isOperationActive -> "Requiere jornada activa"
+                                    else -> "Editar datos o geolocalización GPS"
+                                },
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = IosLabelSecondary
+                                )
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = if (!isSaneamientoModuleActive || !isOperationActive) Icons.Default.Lock else if (isEdicionExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = IosLabelSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // Sub-opciones Desplegables Estilo Apple: Edición Cliente
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isEdicionExpanded && isSaneamientoModuleActive && isOperationActive,
+                    enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFF9F9FB))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HorizontalDivider(color = IosBorderSeparator, thickness = 0.5.dp)
+
+                        // Opción 1: Editar Cliente en Mapa
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(IosCardSurface)
+                                .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onNavigateToMap()
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(IosAmberBackground),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemAmber, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text("Editar Cliente en Mapa", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                                    Text("Seleccionar cliente de la ruta para editar", fontSize = 11.sp, color = IosLabelSecondary)
+                                }
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = IosSystemAmber, modifier = Modifier.size(18.dp))
+                        }
+
+                        // Opción 2: Histórico de Ediciones
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(IosCardSurface)
+                                .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .clickable { onNavigateToHistorialAltas() }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFEBF9EF)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text("Histórico de Ediciones", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                                    Text("Consultar sugerencias de edición enviadas", fontSize = 11.sp, color = IosLabelSecondary)
                                 }
                             }
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(18.dp))
