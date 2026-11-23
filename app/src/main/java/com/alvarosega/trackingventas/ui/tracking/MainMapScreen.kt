@@ -530,61 +530,6 @@ fun MainMapScreen(
                         }
                     }
                 }
-
-                // Switch de Modo Visual: Visitas vs Edición Cliente
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 2.dp)
-                        .height(30.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(IosFillQuaternary)
-                        .padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    val isVisitasMode = mapMode == MapMode.VISITAS
-                    val isCensoMode = mapMode == MapMode.CENSO
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .shadow(if (isVisitasMode) 1.dp else 0.dp, RoundedCornerShape(6.dp))
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isVisitasMode) IosCardSurface else Color.Transparent)
-                            .clickable { viewModel.setMapMode(MapMode.VISITAS) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Visitas",
-                            style = TextStyle(
-                                fontSize = 11.sp,
-                                fontWeight = if (isVisitasMode) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isVisitasMode) IosSystemBlue else IosLabelSecondary
-                            )
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .shadow(if (isCensoMode) 1.dp else 0.dp, RoundedCornerShape(6.dp))
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isCensoMode) IosCardSurface else Color.Transparent)
-                            .clickable { viewModel.setMapMode(MapMode.CENSO) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Edición Cliente",
-                            style = TextStyle(
-                                fontSize = 11.sp,
-                                fontWeight = if (isCensoMode) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isCensoMode) IosSystemPurple else IosLabelSecondary
-                            )
-                        )
-                    }
-                }
             }
         }
 

@@ -1,8 +1,11 @@
 package com.alvarosega.trackingventas.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.alvarosega.trackingventas.ui.tracking.MainMapViewModel
+import com.alvarosega.trackingventas.ui.tracking.MapMode
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -61,6 +64,9 @@ fun AppNavGraph(
                 onNavigateToMap = {
                     navController.navigate(Screen.MAP)
                 },
+                onNavigateToEdicionCliente = {
+                    navController.navigate("map_screen?mode=EDICION")
+                },
                 onNavigateToPizarra = {
                     navController.navigate("pizarra_screen")
                 },
@@ -112,10 +118,29 @@ fun AppNavGraph(
             )
         }
 
-        composable(Screen.MAP) { backStackEntry ->
+        composable(
+            route = "map_screen?mode={mode}",
+            arguments = listOf(
+                navArgument("mode") {
+                    type = NavType.StringType
+                    defaultValue = "VISITAS"
+                }
+            )
+        ) { backStackEntry ->
             val visitaViewModel: VisitaViewModel = hiltViewModel(backStackEntry)
+            val mainMapViewModel: MainMapViewModel = hiltViewModel(backStackEntry)
+            val modeArg = backStackEntry.arguments?.getString("mode") ?: "VISITAS"
+
+            LaunchedEffect(modeArg) {
+                if (modeArg == "EDICION" || modeArg == "CENSO") {
+                    mainMapViewModel.setMapMode(MapMode.CENSO)
+                } else {
+                    mainMapViewModel.setMapMode(MapMode.VISITAS)
+                }
+            }
 
             MainMapScreen(
+                viewModel = mainMapViewModel,
                 visitaViewModel = visitaViewModel,
                 onBack = {
                     navController.popBackStack()
