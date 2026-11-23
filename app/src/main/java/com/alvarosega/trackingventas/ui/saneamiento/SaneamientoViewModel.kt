@@ -371,6 +371,18 @@ class SaneamientoViewModel @Inject constructor(
                 _errorMessage.value = "El apellido materno es obligatorio (mínimo 2 caracteres)."
                 return
             }
+            if (state.documentoIdentidad.trim().length < 5) {
+                _errorMessage.value = "El documento de identidad (CI) es obligatorio para un Alta."
+                return
+            }
+            if (state.expedido.isBlank()) {
+                _errorMessage.value = "El departamento de expedición es obligatorio para un Alta."
+                return
+            }
+            if (state.tipoDocumento.isBlank()) {
+                _errorMessage.value = "El tipo de documento es obligatorio para un Alta."
+                return
+            }
             if (state.direccion.trim().length < 2) {
                 _errorMessage.value = "La dirección del comercio es obligatoria (mínimo 2 caracteres)."
                 return
@@ -379,19 +391,14 @@ class SaneamientoViewModel @Inject constructor(
                 _errorMessage.value = "La referencia visual es obligatoria (mínimo 2 caracteres)."
                 return
             }
-            if (state.celular.isBlank() && state.telefono.isBlank()) {
-                _errorMessage.value = "Debe ingresar al menos un número de celular o teléfono de contacto."
+            if (state.celular.isBlank()) {
+                _errorMessage.value = "Debe ingresar el número de celular de contacto."
                 return
             }
         }
 
         if (state.tipoNegocio.isBlank()) {
             _errorMessage.value = "Debe seleccionar un Tipo de Negocio."
-            return
-        }
-
-        if (state.zona.isBlank()) {
-            _errorMessage.value = "Debe seleccionar una Zona Comercial."
             return
         }
 
