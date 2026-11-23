@@ -1,6 +1,8 @@
 package com.alvarosega.trackingventas.ui.tracking
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -844,7 +846,7 @@ fun MainMapScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "CLIENTE ${page + 1} DE ${clientsSortedByDistance.size} • ${if (distToClient != null) "A ${distToClient.toInt()}m" else "CALCULANDO"}",
+                                    text = if (distToClient != null) "DISTANCIA APROX: ${distToClient.toInt()}m" else "CALCULANDO DISTANCIA...",
                                     style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = cardBorderColor, letterSpacing = 0.5.sp)
                                 )
 
@@ -861,7 +863,7 @@ fun MainMapScreen(
                                                 .clip(CircleShape)
                                                 .background(buttonBg)
                                                 .border(if (isSaneamientoRequerido) 1.5.dp else 0.dp, IosSystemRed.copy(alpha = pulseAlpha), CircleShape)
-                                            .clickable { onNavigateToEditarCliente(client) },
+                                                .clickable { onNavigateToEditarCliente(client) },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Default.Edit, contentDescription = "Editar", tint = iconTint, modifier = Modifier.size(16.dp))
@@ -874,7 +876,7 @@ fun MainMapScreen(
 
                             val isReferencial = isReferencialClient(client)
 
-                            // Nombre del Cliente, Código, Teléfono y Día de Visita a la derecha
+                            // Nombre del Cliente, Día de Visita, Código, Tipo de Negocio y Enlace WhatsApp
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -908,7 +910,9 @@ fun MainMapScreen(
 
                                 Spacer(modifier = Modifier.height(2.dp))
 
-                                val phoneStr = client.telefono?.ifBlank { null } ?: client.celular?.ifBlank { null } ?: "Sin teléfono"
+                                val rawPhone = client.celular?.ifBlank { null } ?: client.telefono?.ifBlank { null } ?: ""
+                                val cleanPhone = rawPhone.filter { it.isDigit() }
+                                val hasWhatsApp = cleanPhone.length >= 7
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -916,17 +920,34 @@ fun MainMapScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "#${client.clientId} • ${client.tipoNegocio ?: "General"} • ${client.zona ?: "Sin Zona"}",
+                                        text = "#${client.clientId} • ${client.tipoNegocio ?: "General"}",
                                         style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary),
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "📞 $phoneStr",
-                                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = IosSystemBlue)
-                                    )
+                                    if (rawPhone.isNotBlank()) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = if (hasWhatsApp) {
+                                                Modifier.clickable {
+                                                    val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
+                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$waPhone"))
+                                                    context.startActivity(intent)
+                                                }
+                                            } else Modifier
+                                        ) {
+                                            Text(
+                                                text = if (hasWhatsApp) "💬 $rawPhone" else "📞 $rawPhone",
+                                                style = TextStyle(
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (hasWhatsApp) Color(0xFF25D366) else IosSystemBlue
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
 
                                 Text(
