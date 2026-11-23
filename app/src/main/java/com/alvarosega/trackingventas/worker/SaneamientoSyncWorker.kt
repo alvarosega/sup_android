@@ -87,14 +87,14 @@ class SaneamientoSyncWorker @AssistedInject constructor(
                     builder.addFormDataPart("tiene_ubicacion_visita_diferente", "1")
                     item.direccionVisita?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("direccion_visita", it) }
                     item.referenciaVisita?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("referencia_visita", it) }
-                    item.latitudeVisita?.let { builder.addFormDataPart("latitud_visita", String.format(Locale.US, "%.8f", it)) }
-                    item.longitudeVisita?.let { builder.addFormDataPart("longitud_visita", String.format(Locale.US, "%.8f", it)) }
+                    item.latitudeVisita?.let { builder.addFormDataPart("latitud_visita", java.math.BigDecimal.valueOf(it).toPlainString()) }
+                    item.longitudeVisita?.let { builder.addFormDataPart("longitud_visita", java.math.BigDecimal.valueOf(it).toPlainString()) }
                 }
 
                 item.nombreFactura?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("nombre_factura", it) }
                 item.nit?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("nit", it) }
-                item.latitude?.let { builder.addFormDataPart("latitude", String.format(Locale.US, "%.8f", it)) }
-                item.longitude?.let { builder.addFormDataPart("longitude", String.format(Locale.US, "%.8f", it)) }
+                item.latitude?.let { builder.addFormDataPart("latitude", java.math.BigDecimal.valueOf(it).toPlainString()) }
+                item.longitude?.let { builder.addFormDataPart("longitude", java.math.BigDecimal.valueOf(it).toPlainString()) }
                 item.accuracy?.let { builder.addFormDataPart("accuracy", String.format(Locale.US, "%.2f", it)) }
 
                 // Archivo binario de foto de fachada
