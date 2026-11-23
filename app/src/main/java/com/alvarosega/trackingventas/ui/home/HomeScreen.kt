@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
@@ -244,6 +245,7 @@ fun HomeScreen(
 
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showStopDialog by remember { mutableStateOf(false) }
+    var showAltaMiniMenu by remember { mutableStateOf(false) }
 
     BackHandler {
         (context as? Activity)?.moveTaskToBack(true)
@@ -691,159 +693,126 @@ fun HomeScreen(
 
             val isSaneamientoModuleActive = viewModel.isModuleActive("saneamiento")
 
-            // Celda Navegable Estilo Apple Inset Grouped: Alta Cliente
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = Color(0x08000000),
-                        spotColor = Color(0x08000000)
-                    )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isSaneamientoModuleActive && isOperationActive) IosCardSurface else IosFillQuaternary)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
-                    .clickable {
-                        if (!isSaneamientoModuleActive) {
-                            Toast.makeText(context, "Módulo de Alta Cliente deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
-                        if (!isOperationActive) {
-                            Toast.makeText(context, "Debe iniciar jornada primero para registrar Altas", Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
-                        if (!viewModel.isGpsEnabled()) {
-                            Toast.makeText(context, "El GPS está desactivado. Actívalo para registrar Altas.", Toast.LENGTH_LONG).show()
-                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                            return@clickable
-                        }
-                        onNavigateToAltaCliente()
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            // Celda Navegable Estilo Apple Inset Grouped: Alta Cliente Unificada
+            Box(modifier = Modifier.fillMaxWidth()) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = 2.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            ambientColor = Color(0x08000000),
+                            spotColor = Color(0x08000000)
+                        )
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isSaneamientoModuleActive && isOperationActive) IosCardSurface else IosFillQuaternary)
+                        .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
+                        .clickable {
+                            if (!isSaneamientoModuleActive) {
+                                Toast.makeText(context, "Módulo de Alta Cliente deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
+                                return@clickable
+                            }
+                            if (!isOperationActive) {
+                                Toast.makeText(context, "Debe iniciar jornada primero para registrar Altas", Toast.LENGTH_SHORT).show()
+                                return@clickable
+                            }
+                            showAltaMiniMenu = true
+                        }
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSaneamientoModuleActive && isOperationActive) Color(0xFFF3F0FF) else IosFillQuaternary),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = if (isSaneamientoModuleActive) Icons.Default.Add else Icons.Default.Lock,
-                            contentDescription = "Alta Cliente",
-                            tint = if (isSaneamientoModuleActive && isOperationActive) IosSystemPurple else IosLabelSecondary,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSaneamientoModuleActive && isOperationActive) Color(0xFFF3F0FF) else IosFillQuaternary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSaneamientoModuleActive) Icons.Default.Add else Icons.Default.Lock,
+                                contentDescription = "Alta Cliente",
+                                tint = if (isSaneamientoModuleActive && isOperationActive) IosSystemPurple else IosLabelSecondary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column {
+                            Text(
+                                text = "Alta Cliente",
+                                style = TextStyle(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSaneamientoModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary
+                                )
+                            )
+                            Text(
+                                text = when {
+                                    !isSaneamientoModuleActive -> "Deshabilitado por supervisión"
+                                    !isOperationActive -> "Requiere jornada activa"
+                                    else -> "Registrar alta o consultar historial"
+                                },
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = IosLabelSecondary
+                                )
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column {
-                        Text(
-                            text = "Alta Cliente",
-                            style = TextStyle(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isSaneamientoModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary
-                            )
-                        )
-                        Text(
-                            text = when {
-                                !isSaneamientoModuleActive -> "Deshabilitado por supervisión"
-                                !isOperationActive -> "Requiere jornada activa"
-                                else -> "Registrar nuevo punto comercial con GPS y foto"
-                            },
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = IosLabelSecondary
-                            )
-                        )
-                    }
+                    Icon(
+                        imageVector = if (isSaneamientoModuleActive && isOperationActive) Icons.Default.ArrowDropDown else Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = IosLabelSecondary,
+                        modifier = Modifier.size(if (isSaneamientoModuleActive && isOperationActive) 22.dp else 18.dp)
+                    )
                 }
 
-                Icon(
-                    imageVector = if (isSaneamientoModuleActive && isOperationActive) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = IosLabelSecondary,
-                    modifier = Modifier.size(if (isSaneamientoModuleActive && isOperationActive) 20.dp else 18.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Tarjeta de Módulo: Histórico de Altas
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = Color(0x08000000),
-                        spotColor = Color(0x08000000)
-                    )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(IosCardSurface)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
-                    .clickable { onNavigateToHistorialAltas() }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                DropdownMenu(
+                    expanded = showAltaMiniMenu,
+                    onDismissRequest = { showAltaMiniMenu = false },
+                    modifier = Modifier.fillMaxWidth(0.85f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFEBF9EF)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Place,
-                            contentDescription = "Histórico de Altas",
-                            tint = IosSystemGreen,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = IosSystemPurple, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("Registrar Alta", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                            }
+                        },
+                        onClick = {
+                            showAltaMiniMenu = false
+                            if (!viewModel.isGpsEnabled()) {
+                                Toast.makeText(context, "El GPS está desactivado. Actívalo para registrar Altas.", Toast.LENGTH_LONG).show()
+                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                return@DropdownMenuItem
+                            }
+                            onNavigateToAltaCliente()
+                        }
+                    )
 
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column {
-                        Text(
-                            text = "Histórico de Altas",
-                            style = TextStyle(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = IosLabelPrimary
-                            )
-                        )
-                        Text(
-                            text = "Consultar registros y estado de revisión",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = IosLabelSecondary
-                            )
-                        )
-                    }
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("Histórico de Altas", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                            }
+                        },
+                        onClick = {
+                            showAltaMiniMenu = false
+                            onNavigateToHistorialAltas()
+                        }
+                    )
                 }
-
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = IosLabelSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
