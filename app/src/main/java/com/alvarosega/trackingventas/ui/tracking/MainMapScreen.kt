@@ -585,54 +585,6 @@ fun MainMapScreen(
                         )
                     }
                 }
-
-            val isVisitasMode = mapMode == MapMode.VISITAS
-            if (isVisitasMode) {
-                val baseClientsForCounts = allClients.filter { !isReferencialClient(it) }
-                val totalCount = baseClientsForCounts.size
-                val pendingCount = baseClientsForCounts.count { !it.isVisited }
-                val visitedCount = baseClientsForCounts.count { it.isVisited }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(IosFillQuaternary)
-                        .padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    val filters = listOf(
-                        Triple(MapFilterType.TODOS, "Todos", totalCount),
-                        Triple(MapFilterType.PENDIENTES, "Pendientes", pendingCount),
-                        Triple(MapFilterType.VISITADOS, "Hechos", visitedCount)
-                    )
-
-                    filters.forEach { (type, label, count) ->
-                        val isSelected = selectedFilter == type
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .shadow(if (isSelected) 1.dp else 0.dp, RoundedCornerShape(6.dp))
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isSelected) IosCardSurface else Color.Transparent)
-                                .clickable { viewModel.setFilter(type) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "$label ($count)",
-                                style = TextStyle(
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) IosLabelPrimary else IosLabelSecondary
-                                )
-                            )
-                        }
-                    }
-                }
-            }
             }
         }
 
@@ -690,8 +642,11 @@ fun MainMapScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val isCensoMode = mapMode == MapMode.CENSO
+                                val baseClientsForCounts = allClients.filter { !isReferencialClient(it) }
+                                val totalCount = baseClientsForCounts.size
+
                                 Text(
-                                    text = if (isCensoMode) "LEYENDA CENSO" else "LEYENDA VISITAS",
+                                    text = if (isCensoMode) "EDICIÓN CLIENTE (${allClients.size})" else "VISITAS ($totalCount)",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = IosLabelSecondary,
@@ -712,30 +667,34 @@ fun MainMapScreen(
                             val isCensoMode = mapMode == MapMode.CENSO
 
                             if (!isCensoMode) {
-                                // LEYENDA SIMPLIFICADA PARA MODO VISITAS
-                                // 1. Azul: no visitado
+                                val baseClientsForCounts = allClients.filter { !isReferencialClient(it) }
+                                val pendingCount = baseClientsForCounts.count { !it.isVisited }
+                                val visitedCount = baseClientsForCounts.count { it.isVisited }
+                                val referencialCount = allClients.count { isReferencialClient(it) }
+
+                                // 1. Azul: no visitado (n)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(modifier = Modifier.size(10.dp).background(IosSystemBlue, CircleShape))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("no visitado", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+                                    Text("no visitado ($pendingCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
                                 }
 
                                 Spacer(modifier = Modifier.height(4.dp))
 
-                                // 2. Verde: visitado
+                                // 2. Verde: visitado (n)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(modifier = Modifier.size(10.dp).background(IosSystemGreen, CircleShape))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("visitado", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+                                    Text("visitado ($visitedCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
                                 }
 
                                 Spacer(modifier = Modifier.height(4.dp))
 
-                                // 3. Gris: referencial (otro día)
+                                // 3. Gris: referencia (n)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(modifier = Modifier.size(10.dp).background(IosLabelSecondary, CircleShape))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("referencial (otro día)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+                                    Text("referencia ($referencialCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
                                 }
                             } else {
                                 // LEYENDA EXCLUSIVA MODO CENSO / DATOS (CON CONTEO # POR TIPO)
