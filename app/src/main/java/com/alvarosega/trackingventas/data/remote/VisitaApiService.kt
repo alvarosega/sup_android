@@ -68,6 +68,16 @@ interface VisitaApiService {
         @Body body: MultipartBody
     ): Response<ResponseBody>
 
+    @POST("api/altas")
+    suspend fun postAlta(
+        @Body body: MultipartBody
+    ): Response<ResponseBody>
+
+    @POST("api/ediciones")
+    suspend fun postEdicion(
+        @Body body: MultipartBody
+    ): Response<ResponseBody>
+
     // 2. EDICIÓN: Envío FormUrlEncoded estándar (inmune a reglas WAF de subida de archivos)
     @Headers(
         "Accept: application/json",
