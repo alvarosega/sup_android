@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.PizarraResponseDto
+import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,11 @@ class PizarraViewModel @Inject constructor(
     private val _pizarraState = MutableStateFlow<PizarraResponseDto?>(null)
     val pizarraState: StateFlow<PizarraResponseDto?> = _pizarraState.asStateFlow()
 
+    val rutaAvance: StateFlow<RutaAvanceResponseDto?> = sessionPreferences.rutaAvance
+
+    private val _rutaAvanceUnavailable = MutableStateFlow(false)
+    val rutaAvanceUnavailable: StateFlow<Boolean> = _rutaAvanceUnavailable.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
@@ -37,7 +43,29 @@ class PizarraViewModel @Inject constructor(
         fetchPizarraResumen()
     }
 
+    fun fetchRutaAvance() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                var response = apiService.getRutaAvance()
+                Log.d(TAG, "getRutaAvance HTTP Code: ${response.code()}")
+                if (response.code() == 404) {
+                    response = apiService.getRutaAvanceAlias()
+                    Log.d(TAG, "getRutaAvanceAlias HTTP Code: ${response.code()}")
+                }
+                if (response.isSuccessful && response.body() != null) {
+                    _rutaAvanceUnavailable.value = false
+                    sessionPreferences.saveRutaAvance(response.body()!!)
+                } else if (response.code() == 404) {
+                    _rutaAvanceUnavailable.value = true
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Sin red o error consultando avance de ruta (se mantiene caché offline)", e)
+            }
+        }
+    }
+
     fun fetchPizarraResumen(fecha: String? = null, ruta: String? = null) {
+        fetchRutaAvance()
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
             try {
