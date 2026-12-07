@@ -123,6 +123,7 @@ class VisitaViewModel @Inject constructor(
     fun startVisitaForClient(client: PlanRuteoEntity, distanceMeters: Float, lat: Double, lon: Double, accuracy: Float) {
         _capturedPhotos.value = emptyList()
         _stockMap.value = emptyMap()
+        _sugeridoState.value = null
         activePhotoFile = null
         val loc = Location("FusedLocation").apply {
             latitude = lat
@@ -168,12 +169,12 @@ class VisitaViewModel @Inject constructor(
                         val sugItems = sugResp.body()!!.sugeridos
                         rawList = sugItems.mapIndexed { idx, sug ->
                             ProductoInventarioDto(
-                                productoId = sug.codigo.toLongOrNull() ?: (idx + 1L),
-                                codigo = sug.codigo,
+                                productoId = idx + 1L,
+                                codigo = "",
                                 producto = sug.producto,
-                                categoria = sug.jerarquia1 ?: "General",
-                                jerarquia1 = sug.jerarquia1,
-                                totalComprado = if (sug.comproMesActual) sug.cantidadCompradaMesActual else 0
+                                categoria = sug.estado.ifBlank { "General" },
+                                jerarquia1 = null,
+                                totalComprado = 0
                             )
                         }
                     }
@@ -209,11 +210,13 @@ class VisitaViewModel @Inject constructor(
                 if (response.isSuccessful && response.body() != null) {
                     val body = response.body()!!
                     _sugeridoState.value = body
-                    Log.d(TAG, "Sugerido cargado para cliente #$clienteId: Total Sugerido Bs. ${body.totalSugerido}")
+                    persistAndEmitClienteAvance(clienteId, body.objetivoAlDia, body.ventaAcumulada)
+                    Log.d(TAG, "Sugerido cargado para cliente #$clienteId: Obj=${body.objetivoAlDia}, Acum=${body.ventaAcumulada}")
                 } else {
                     val err = response.errorBody()?.string()
                     Log.e(TAG, "Error HTTP ${response.code()} cargando sugerido para cliente #$clienteId: $err")
                     _sugeridoState.value = null
+                    fetchAvanceCliente(clienteId)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Excepción cargando sugerido de cliente #$clienteId", e)
@@ -221,6 +224,38 @@ class VisitaViewModel @Inject constructor(
             } finally {
                 _isLoadingSugerido.value = false
             }
+        }
+    }
+
+    fun fetchAvanceCliente(clienteId: Long, ruta: String? = null, fechaCorte: String? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val response = apiService.getAvanceCliente(clienteId, ruta, fechaCorte)
+                if (response.isSuccessful && response.body() != null) {
+                    val body = response.body()!!
+                    persistAndEmitClienteAvance(clienteId, body.objetivoAlDia, body.ventaAcumulada)
+                    Log.d(TAG, "Avance refrescado para cliente #$clienteId: Obj=${body.objetivoAlDia}, Acum=${body.ventaAcumulada}")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Excepción refrescando avance de cliente #$clienteId", e)
+            }
+        }
+    }
+
+    private suspend fun persistAndEmitClienteAvance(
+        clienteId: Long,
+        objetivoAlDia: Double,
+        ventaAcumulada: Double
+    ) {
+        planRuteoDao.updateClienteAvance(clienteId, objetivoAlDia, ventaAcumulada)
+        val currentState = _proximityState.value
+        if (currentState is ProximityUiState.SingleClientMatch && currentState.client.clientId == clienteId) {
+            _proximityState.value = currentState.copy(
+                client = currentState.client.copy(
+                    objetivoAlDia = objetivoAlDia,
+                    ventaAcumulada = ventaAcumulada
+                )
+            )
         }
     }
 
