@@ -10,7 +10,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,210 +20,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
+import com.alvarosega.trackingventas.ui.theme.glassTintedButton
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.alvarosega.trackingventas.ui.tracking.MainMapViewModel
-import kotlinx.coroutines.delay
 
-// Tokens Apple Human Interface Guidelines
-private val IosBackgroundGrouped = Color(0xFFF2F2F7)
-private val IosCardSurface = Color(0xFFFFFFFF)
-private val IosBorderSeparator = Color(0xFFE5E5EA)
-private val IosSystemBlue = Color(0xFF007AFF)
-private val IosSystemGreen = Color(0xFF34C759)
-private val IosSystemGreenLight = Color(0xFFE8F9ED)
-private val IosSystemRed = Color(0xFFFF3B30)
-private val IosSystemRedLight = Color(0xFFFFEBEA)
-private val IosSystemPurple = Color(0xFF5856D6)
-private val IosSystemAmber = Color(0xFFB25E00)
-private val IosAmberBackground = Color(0xFFFFF5E5)
-private val IosLabelPrimary = Color(0xFF000000)
-private val IosLabelSecondary = Color(0xFF8E8E93)
-private val IosFillQuaternary = Color(0xFFF2F2F7)
-
-@Composable
-fun MonsterWorkdaySwitch(
-    isOperationActive: Boolean,
-    onToggle: () -> Unit
-) {
-    val lidAngle by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isOperationActive) -110f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-        label = "lidAngle"
-    )
-
-    val monsterTopOffset by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (isOperationActive) (-16).dp else 45.dp,
-        animationSpec = androidx.compose.animation.core.spring(
-            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
-        ),
-        label = "monsterTopOffset"
-    )
-
-    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "pupilsAnimation")
-
-    val pupilOffsetX by infiniteTransition.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-        ),
-        label = "pupilOffsetX"
-    )
-
-    val pupilOffsetY by infiniteTransition.animateFloat(
-        initialValue = -2f,
-        targetValue = 2f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(1500, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-        ),
-        label = "pupilOffsetY"
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(120.dp)
-            .clickable { onToggle() },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .width(220.dp)
-                .height(110.dp)
-        ) {
-            // MONSTER (Sale por detrás de la tapa)
-            Box(
-                modifier = Modifier
-                    .offset(x = 76.dp, y = monsterTopOffset)
-                    .size(68.dp, 60.dp)
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 8.dp, bottomEnd = 8.dp))
-                    .background(Color(0xFF2ECC71)),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Row(
-                    modifier = Modifier.padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Ojo 1
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = pupilOffsetX.dp, y = pupilOffsetY.dp)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black)
-                        )
-                    }
-
-                    // Ojo 2
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = pupilOffsetX.dp, y = pupilOffsetY.dp)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black)
-                        )
-                    }
-                }
-            }
-
-            // TAPA DE LA CAJA (Gira -110 grados)
-            Box(
-                modifier = Modifier
-                    .offset(x = 22.dp, y = 38.dp)
-                    .size(85.dp, 8.dp)
-                    .graphicsLayer {
-                        rotationZ = lidAngle
-                        transformOrigin = TransformOrigin(0f, 0.5f)
-                    }
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF34495E))
-            )
-
-            // CAJA PRINCIPAL DE LA MÁQUINA
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(68.dp)
-                    .shadow(elevation = 6.dp, shape = RoundedCornerShape(16.dp), spotColor = Color(0xFF1A252F))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF2C3E50))
-                    .border(1.dp, Color(0xFF34495E), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                // BOTÓN INTERACTIVO PUSH
-                Box(
-                    modifier = Modifier
-                        .size(180.dp, 44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF2ECC71))
-                        .border(
-                            width = 1.dp,
-                            color = Color(0xFF27AE60),
-                            shape = RoundedCornerShape(10.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isOperationActive) "JORNADA INICIADA" else "INICIAR JORNADA",
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            letterSpacing = 0.5.sp
-                        )
-                    )
-                }
-            }
-        }
-    }
-}
+// Tokens Glass Premium
+private val IosSystemBlue = IosColors.SystemBlue
+private val IosSystemRed = IosColors.SystemRed
+private val IosLabelPrimary = IosColors.LabelPrimary
+private val IosLabelSecondary = IosColors.LabelSecondary
 
 @Composable
 fun HomeScreen(
@@ -368,7 +192,7 @@ fun HomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(IosColors.BackgroundMesh)
+            .appGlassBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -380,7 +204,7 @@ fun HomeScreen(
         ) {
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 1. Apple Top Navigation Header con Glass Badge
+            // 1. Top Navigation Header con Glass Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -390,7 +214,7 @@ fun HomeScreen(
 
                 Box(
                     modifier = Modifier
-                        .glassCard(shape = RoundedCornerShape(14.dp), elevation = 4.dp)
+                        .glassCard(shape = RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -401,7 +225,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (userName.isNotBlank()) "👤 $userName" else if (activeRoute.isNotBlank()) "👤 $activeRoute" else "👤 VENDEDOR",
+                            text = if (userName.isNotBlank()) userName else if (activeRoute.isNotBlank()) activeRoute else "VENDEDOR",
                             style = TextStyle(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -420,10 +244,7 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .shadow(3.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(IosCardSurface.copy(alpha = 0.9f))
-                            .border(1.dp, Color.White, CircleShape)
+                            .glassCard(shape = CircleShape)
                             .clickable {
                                 viewModel.refreshAppModules()
                                 viewModel.syncPlanRuteo()
@@ -445,10 +266,7 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .shadow(3.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(IosCardSurface.copy(alpha = 0.9f))
-                            .border(1.dp, Color.White, CircleShape)
+                            .glassCard(shape = CircleShape)
                             .clickable { showLogoutDialog = true },
                         contentAlignment = Alignment.Center
                     ) {
@@ -464,86 +282,88 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 2. Dynamic Status Hero Card (Control de Jornada en Vidrio Esmerilado)
+            // 2. Control de Jornada Simple con Estilo Glass Sobrio (sin animación)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassCard(shape = RoundedCornerShape(24.dp), elevation = 6.dp)
-                    .padding(18.dp)
+                    .glassCard(shape = RoundedCornerShape(20.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(10.dp)
+                                .size(9.dp)
                                 .background(
-                                    IosColors.SystemGreen,
+                                    if (isOperationActive) IosColors.SystemGreen else IosLabelSecondary.copy(alpha = 0.45f),
                                     CircleShape
                                 )
-                                .border(2.dp, Color.White, CircleShape)
+                                .border(0.6.dp, Color(0x99FFFFFF), CircleShape)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isOperationActive) "JORNADA EN CURSO" else "JORNADA DETENIDA",
                             style = TextStyle(
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = IosColors.SystemGreen,
-                                letterSpacing = 0.8.sp
+                                color = if (isOperationActive) IosColors.SystemGreen else IosLabelSecondary,
+                                letterSpacing = 0.7.sp
                             )
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Switch Animado del Monstruo Mecánico
-                MonsterWorkdaySwitch(
-                    isOperationActive = isOperationActive,
-                    onToggle = {
-                        if (isOperationActive) {
-                            showStopDialog = true
-                        } else {
-                            requestStartPermissions()
-                        }
-                    }
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .glassTintedButton(
+                            accentStart = if (isOperationActive) IosColors.SystemGreen else IosColors.SystemBlue,
+                            accentEnd = if (isOperationActive) IosColors.SystemGreenDark else IosColors.SystemBlueDark,
+                            shape = RoundedCornerShape(15.dp)
+                        )
+                        .clickable {
+                            if (isOperationActive) {
+                                showStopDialog = true
+                            } else {
+                                requestStartPermissions()
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isOperationActive) "JORNADA INICIADA" else "INICIAR JORNADA",
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            letterSpacing = 0.7.sp
+                        )
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // 3. Módulo de Operación (Hero Plan de Ruta)
-            Text(
-                text = "OPERACIÓN COMERCIAL",
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = IosLabelSecondary,
-                    letterSpacing = 0.6.sp
-                )
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             val isVisitasModuleActive = viewModel.isModuleActive("visitas") || viewModel.isModuleActive("ruteo")
 
-            // Celda Navegable Estilo Apple Inset Grouped: Visitas
+            // Botón Glass Translúcido: Visitas
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = Color(0x08000000),
-                        spotColor = Color(0x08000000)
+                    .defaultMinSize(minHeight = 58.dp)
+                    .then(
+                        if (isVisitasModuleActive && isOperationActive) {
+                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
+                        } else {
+                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
+                        }
                     )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isVisitasModuleActive && isOperationActive) IosCardSurface else IosFillQuaternary)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
                     .clickable {
                         if (!isVisitasModuleActive) {
                             Toast.makeText(context, "Módulo de Visitas deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
@@ -560,78 +380,45 @@ fun HomeScreen(
                         }
                         onNavigateToMap()
                     }
-                    .padding(16.dp),
+                    .padding(horizontal = 20.dp, vertical = 17.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isVisitasModuleActive && isOperationActive) Color(0xFFE8F1FF) else IosFillQuaternary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isVisitasModuleActive) Icons.Default.Place else Icons.Default.Lock,
-                            contentDescription = "Visitas",
-                            tint = if (isVisitasModuleActive && isOperationActive) IosSystemBlue else IosLabelSecondary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column {
-                        Text(
-                            text = "Visitas",
-                            style = TextStyle(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isVisitasModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary
-                            )
-                        )
-                        Text(
-                            text = when {
-                                !isVisitasModuleActive -> "Deshabilitado por supervisión"
-                                !isOperationActive -> "Requiere jornada activa"
-                                else -> "Visualizar mapa y registrar atención"
-                            },
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = IosLabelSecondary
-                            )
-                        )
-                    }
-                }
-
-                Icon(
-                    imageVector = if (isVisitasModuleActive && isOperationActive) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = IosLabelSecondary,
-                    modifier = Modifier.size(if (isVisitasModuleActive && isOperationActive) 20.dp else 18.dp)
+                Text(
+                    text = "Visitas",
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isVisitasModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary,
+                        letterSpacing = (-0.2).sp
+                    )
                 )
+
+                if (!isVisitasModuleActive || !isOperationActive) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = IosLabelSecondary.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Celda Navegable Estilo Apple Inset Grouped: Pizarra de Métricas (Módulo Laravel)
+            // Botón Glass Translúcido: Pizarra Unilever
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = Color(0x08000000),
-                        spotColor = Color(0x08000000)
+                    .defaultMinSize(minHeight = 58.dp)
+                    .then(
+                        if (isOperationActive) {
+                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
+                        } else {
+                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
+                        }
                     )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isOperationActive) IosCardSurface else IosFillQuaternary)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
                     .clickable {
                         if (!isOperationActive) {
                             Toast.makeText(context, "Debe iniciar jornada primero para consultar la Pizarra", Toast.LENGTH_SHORT).show()
@@ -639,58 +426,47 @@ fun HomeScreen(
                         }
                         onNavigateToPizarra()
                     }
-                    .padding(16.dp),
+                    .padding(horizontal = 20.dp, vertical = 17.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Text(
+                    text = "Pizarra Unilever",
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary,
+                        letterSpacing = (-0.2).sp
+                    )
+                )
+
+                val scoreTotal = pizarraState?.miRuta?.scoreTotal
+                if (!isOperationActive) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = IosLabelSecondary.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else if (scoreTotal != null) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isOperationActive) Color(0xFFEBF3FF) else IosFillQuaternary),
-                        contentAlignment = Alignment.Center
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(IosColors.SystemBlue.copy(alpha = 0.14f))
+                            .border(0.5.dp, IosColors.SystemBlue.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = "Pizarra de Métricas",
-                            tint = if (isOperationActive) IosSystemBlue else IosLabelSecondary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column {
                         Text(
-                            text = "Pizarra Modelo Unilever",
+                            text = "$scoreTotal / 80 pts",
                             style = TextStyle(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary
-                            )
-                        )
-                        val scoreTotal = pizarraState?.miRuta?.scoreTotal
-                        Text(
-                            text = if (!isOperationActive) "Requiere jornada activa" else if (scoreTotal != null) "Logrado: $scoreTotal pts ($scoreTotal / 80 pts)" else "Scoring diario, KPIs y ranking de rutas",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = if (scoreTotal != null && isOperationActive) FontWeight.Bold else FontWeight.Normal,
-                                color = if (scoreTotal != null && isOperationActive) IosSystemBlue else IosLabelSecondary
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IosSystemBlue
                             )
                         )
                     }
                 }
-
-                Icon(
-                    imageVector = if (isOperationActive) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = IosLabelSecondary,
-                    modifier = Modifier.size(if (isOperationActive) 20.dp else 18.dp)
-                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -698,24 +474,23 @@ fun HomeScreen(
             val isSaneamientoModuleActive = viewModel.isModuleActive("saneamiento")
             var isAltaExpanded by remember { mutableStateOf(false) }
 
-            // Card Desplegable Estilo Apple Inset Grouped: Alta Cliente
+            // Botón Desplegable Glass Translúcido: Alta Cliente
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = Color(0x08000000),
-                        spotColor = Color(0x08000000)
+                    .then(
+                        if (isSaneamientoModuleActive && isOperationActive) {
+                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
+                        } else {
+                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
+                        }
                     )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isSaneamientoModuleActive && isOperationActive) IosCardSurface else IosFillQuaternary)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
             ) {
                 // Cabecera Principal
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .defaultMinSize(minHeight = 58.dp)
                         .clickable {
                             if (!isSaneamientoModuleActive) {
                                 Toast.makeText(context, "Módulo de Alta Cliente deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
@@ -727,64 +502,30 @@ fun HomeScreen(
                             }
                             isAltaExpanded = !isAltaExpanded
                         }
-                        .padding(16.dp),
+                        .padding(horizontal = 20.dp, vertical = 17.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSaneamientoModuleActive && isOperationActive) Color(0xFFF3F0FF) else IosFillQuaternary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isSaneamientoModuleActive) Icons.Default.Add else Icons.Default.Lock,
-                                contentDescription = "Alta Cliente",
-                                tint = if (isSaneamientoModuleActive && isOperationActive) IosSystemPurple else IosLabelSecondary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column {
-                            Text(
-                                text = "Alta Cliente",
-                                style = TextStyle(
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isSaneamientoModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary
-                                )
-                            )
-                            Text(
-                                text = when {
-                                    !isSaneamientoModuleActive -> "Deshabilitado por supervisión"
-                                    !isOperationActive -> "Requiere jornada activa"
-                                    else -> "Registrar alta o consultar historial"
-                                },
-                                style = TextStyle(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = IosLabelSecondary
-                                )
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Alta Cliente",
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSaneamientoModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary,
+                            letterSpacing = (-0.2).sp
+                        )
+                    )
 
                     Icon(
                         imageVector = if (!isSaneamientoModuleActive || !isOperationActive) Icons.Default.Lock else if (isAltaExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
-                        tint = IosLabelSecondary,
-                        modifier = Modifier.size(20.dp)
+                        tint = IosLabelSecondary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(if (!isSaneamientoModuleActive || !isOperationActive) 18.dp else 22.dp)
                     )
                 }
 
-                // Sub-opciones Desplegables Estilo Apple
+                // Sub-opciones Desplegables Glass
                 androidx.compose.animation.AnimatedVisibility(
                     visible = isAltaExpanded && isSaneamientoModuleActive && isOperationActive,
                     enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
@@ -793,19 +534,15 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFF9F9FB))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HorizontalDivider(color = IosBorderSeparator, thickness = 0.5.dp)
 
                         // Opción 1: Registrar Alta
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IosCardSurface)
-                                .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .glassSubtleCard(shape = RoundedCornerShape(13.dp))
                                 .clickable {
                                     if (!viewModel.isGpsEnabled()) {
                                         Toast.makeText(context, "El GPS está desactivado. Actívalo para registrar Altas.", Toast.LENGTH_LONG).show()
@@ -814,36 +551,22 @@ fun HomeScreen(
                                     }
                                     onNavigateToAltaCliente()
                                 }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFF3F0FF)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, tint = IosSystemPurple, modifier = Modifier.size(18.dp))
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text("Registrar Alta", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
-                                    Text("Nuevo punto comercial con GPS y foto", fontSize = 11.sp, color = IosLabelSecondary)
-                                }
-                            }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = IosSystemPurple, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Registrar Alta",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosLabelPrimary
+                            )
                         }
 
                         // Opción 2: Edición Cliente
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IosCardSurface)
-                                .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .glassSubtleCard(shape = RoundedCornerShape(13.dp))
                                 .clickable {
                                     if (!viewModel.isGpsEnabled()) {
                                         Toast.makeText(context, "El GPS está desactivado. Actívalo para editar Clientes.", Toast.LENGTH_LONG).show()
@@ -852,58 +575,32 @@ fun HomeScreen(
                                     }
                                     onNavigateToEdicionCliente()
                                 }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(IosAmberBackground),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemAmber, modifier = Modifier.size(18.dp))
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text("Edición Cliente", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
-                                    Text("Editar datos o geolocalización GPS de clientes", fontSize = 11.sp, color = IosLabelSecondary)
-                                }
-                            }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = IosSystemAmber, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Edición Cliente",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosLabelPrimary
+                            )
                         }
 
                         // Opción 3: Histórico de Altas
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IosCardSurface)
-                                .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .glassSubtleCard(shape = RoundedCornerShape(13.dp))
                                 .clickable { onNavigateToHistorialAltas() }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFEBF9EF)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(18.dp))
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text("Histórico de Altas", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
-                                    Text("Consultar registros y estado de revisión", fontSize = 11.sp, color = IosLabelSecondary)
-                                }
-                            }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Histórico de Altas",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosLabelPrimary
+                            )
                         }
                     }
                 }
@@ -913,19 +610,18 @@ fun HomeScreen(
 
             val isRechazosModuleActive = viewModel.isModuleActive("pedidos_rechazados")
 
-            // Celda Navegable Estilo Apple Inset Grouped: Pedidos Rechazados
+            // Botón Glass Translúcido: Pedidos Rechazados
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = Color(0x08000000),
-                        spotColor = Color(0x08000000)
+                    .defaultMinSize(minHeight = 58.dp)
+                    .then(
+                        if (isRechazosModuleActive) {
+                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
+                        } else {
+                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
+                        }
                     )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isRechazosModuleActive) IosCardSurface else IosFillQuaternary)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
                     .clickable {
                         if (!isRechazosModuleActive) {
                             Toast.makeText(context, "Módulo de Pedidos Rechazados deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
@@ -933,140 +629,74 @@ fun HomeScreen(
                         }
                         onNavigateToRechazos()
                     }
-                    .padding(16.dp),
+                    .padding(horizontal = 20.dp, vertical = 17.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Text(
+                    text = "Pedidos Rechazados",
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isRechazosModuleActive) IosLabelPrimary else IosLabelSecondary,
+                        letterSpacing = (-0.2).sp
+                    )
+                )
+
+                if (!isRechazosModuleActive) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = IosLabelSecondary.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else if (pendingRechazosCount > 0) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isRechazosModuleActive) Color(0xFFFFEBEA) else IosFillQuaternary),
+                            .clip(CircleShape)
+                            .background(IosSystemRed.copy(alpha = 0.85f))
+                            .border(0.5.dp, Color(0x80FFFFFF), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isRechazosModuleActive) Icons.Default.Close else Icons.Default.Lock,
-                            contentDescription = "Pedidos Rechazados",
-                            tint = if (isRechazosModuleActive) IosSystemRed else IosLabelSecondary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Pedidos Rechazados",
-                                style = TextStyle(
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isRechazosModuleActive) IosLabelPrimary else IosLabelSecondary
-                                )
-                            )
-                        }
                         Text(
-                            text = if (isRechazosModuleActive) "Gestión y justificación de rechazos de preventas" else "Deshabilitado por supervisión",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = IosLabelSecondary
-                            )
+                            text = "$pendingRechazosCount",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isRechazosModuleActive && pendingRechazosCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(IosSystemRed)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "$pendingRechazosCount",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
-
-                    Icon(
-                        imageVector = if (isRechazosModuleActive) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = IosLabelSecondary,
-                        modifier = Modifier.size(if (isRechazosModuleActive) 20.dp else 18.dp)
-                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 4. Inset Grouped: Diagnóstico y Parámetros del Sistema
-            Text(
-                text = "ESTADO DEL SERVICIO",
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = IosLabelSecondary,
-                    letterSpacing = 0.6.sp
-                )
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(
+            // Horario Laboral en tarjeta Glass translúcida minimalista
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(IosCardSurface)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
+                    .glassSubtleCard(shape = RoundedCornerShape(16.dp))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Fila 1: Precisión GPS
-
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 48.dp)
-                        .height(0.5.dp)
-                        .background(IosBorderSeparator)
-                )
-
-                // Fila 2: Ventana de Trabajo Legal
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = null,
-                            tint = IosLabelSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Horario Laboral",
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal, color = IosLabelPrimary)
-                        )
-                    }
-                    Text(
-                        text = if (!workdayLimitTime.isNullOrBlank()) "Límite: $workdayLimitTime" else "Según Ruta Asignada",
-                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary)
+                Text(
+                    text = "Horario Laboral",
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = IosLabelSecondary
                     )
-                }
+                )
+                Text(
+                    text = if (!workdayLimitTime.isNullOrBlank()) "Límite: $workdayLimitTime" else "Según Ruta Asignada",
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = IosLabelPrimary
+                    )
+                )
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -1104,12 +734,12 @@ fun HomeScreen(
                     Text("Cancelar", color = IosSystemBlue)
                 }
             },
-            containerColor = IosCardSurface,
-            shape = RoundedCornerShape(14.dp)
+            containerColor = IosColors.DialogGlassSurface,
+            shape = RoundedCornerShape(18.dp)
         )
     }
 
-    // Modal de Detención de Jornada Estilo iOS
+    // Modal de Detención de Jornada Glass Sobrio
     if (showStopDialog) {
         AlertDialog(
             onDismissRequest = { showStopDialog = false },
@@ -1141,152 +771,9 @@ fun HomeScreen(
                     Text("Continuar Ruta", color = IosSystemBlue)
                 }
             },
-            containerColor = IosCardSurface,
-            shape = RoundedCornerShape(14.dp)
+            containerColor = IosColors.DialogGlassSurface,
+            shape = RoundedCornerShape(18.dp)
         )
-    }
-}
-
-@Composable
-fun MonsterWorkdaySwitch(
-    isOperationActive: Boolean,
-    onToggle: () -> Unit
-) {
-    val lidAngle by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isOperationActive) -110f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-        label = "lidAngle"
-    )
-
-    val monsterTopOffset by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (isOperationActive) (-16).dp else 45.dp,
-        animationSpec = androidx.compose.animation.core.spring(
-            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
-        ),
-        label = "monsterTopOffset"
-    )
-
-    val pupilOffsetX by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isOperationActive) 2f else -2f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-        ),
-        label = "pupilOffsetX"
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(120.dp)
-            .clickable { onToggle() },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .width(220.dp)
-                .height(110.dp)
-        ) {
-            // MONSTER (Sale por detrás de la tapa)
-            Box(
-                modifier = Modifier
-                    .offset(x = 76.dp, y = monsterTopOffset)
-                    .size(68.dp, 60.dp)
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 8.dp, bottomEnd = 8.dp))
-                    .background(Color(0xFF2ECC71)),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Row(
-                    modifier = Modifier.padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Ojo 1
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = pupilOffsetX.dp)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black)
-                        )
-                    }
-
-                    // Ojo 2
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = pupilOffsetX.dp)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black)
-                        )
-                    }
-                }
-            }
-
-            // TAPA DE LA CAJA (Gira -110 grados)
-            Box(
-                modifier = Modifier
-                    .offset(x = 22.dp, y = 38.dp)
-                    .size(85.dp, 8.dp)
-                    .graphicsLayer {
-                        rotationZ = lidAngle
-                        transformOrigin = TransformOrigin(0f, 0.5f)
-                    }
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF34495E))
-            )
-
-            // CAJA PRINCIPAL DE LA MÁQUINA
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(68.dp)
-                    .shadow(elevation = 6.dp, shape = RoundedCornerShape(16.dp), spotColor = Color(0xFF1A252F))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF2C3E50))
-                    .border(1.dp, Color(0xFF34495E), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                // BOTÓN INTERACTIVO PUSH
-                Box(
-                    modifier = Modifier
-                        .size(180.dp, 44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF2ECC71))
-                        .border(
-                            width = 1.dp,
-                            color = Color(0xFF27AE60),
-                            shape = RoundedCornerShape(10.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isOperationActive) "JORNADA INICIADA" else "INICIAR JORNADA",
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            letterSpacing = 0.5.sp
-                        )
-                    )
-                }
-            }
-        }
     }
 }
 }
