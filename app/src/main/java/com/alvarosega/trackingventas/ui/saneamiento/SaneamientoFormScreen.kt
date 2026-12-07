@@ -45,22 +45,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
+import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
+import com.alvarosega.trackingventas.ui.theme.glassBar
+import com.alvarosega.trackingventas.ui.theme.glassCard
 import com.alvarosega.trackingventas.util.CatalogoTiposNegocio
 
-private val IosBackgroundGrouped = Color(0xFFF2F2F7)
-private val IosCardSurface = Color(0xFFFFFFFF)
-private val IosBorderSeparator = Color(0xFFE5E5EA)
-private val IosSystemBlue = Color(0xFF007AFF)
-private val IosSystemGreen = Color(0xFF248A3D)
-private val IosSystemRed = Color(0xFFFF3B30)
-private val IosSystemAmber = Color(0xFFB25E00)
-private val IosAmberBackground = Color(0xFFFFF5E5)
-private val IosAmberSurfaceTint = Color(0xFFFFFDF9)
-private val IosGreenBackground = Color(0xFFEBF9EF)
-private val IosSystemPurple = Color(0xFF5856D6)
-private val IosLabelPrimary = Color(0xFF1D1D1F)
-private val IosLabelSecondary = Color(0xFF6E6E73)
-private val IosFillQuaternary = Color(0xFFEFEFF4)
+private val IosCardSurface = IosColors.CardSurface
+private val IosBorderSeparator = IosColors.BorderSeparator
+private val IosSystemBlue = IosColors.SystemBlue
+private val IosSystemGreen = IosColors.SystemGreen
+private val IosSystemRed = IosColors.SystemRed
+private val IosSystemAmber = IosColors.SystemAmber
+private val IosAmberBackground = IosColors.SystemAmberLight
+private val IosAmberSurfaceTint = Color(0x38A66008)
+private val IosGreenBackground = IosColors.SystemGreenLight
+private val IosSystemPurple = IosColors.SystemPurple
+private val IosLabelPrimary = IosColors.LabelPrimary
+private val IosLabelSecondary = IosColors.LabelSecondary
+private val IosFillQuaternary = IosColors.FillQuaternary
 
 @Composable
 fun SaneamientoFormScreen(
@@ -152,19 +155,18 @@ fun SaneamientoFormScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(IosBackgroundGrouped)
+            .appGlassBackground()
             .statusBarsPadding()
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // TopBar estilo Apple Pro
+            // TopBar Glass Sobrio
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .background(IosCardSurface)
-                    .border(1.dp, IosBorderSeparator)
+                    .glassBar()
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1075,12 +1077,11 @@ fun SaneamientoFormScreen(
                 Spacer(modifier = Modifier.height(20.dp))
             }
 
-            // Barra Fija Inferior
+            // Barra Fija Inferior Glass
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(IosCardSurface)
-                    .border(0.5.dp, IosBorderSeparator)
+                    .glassBar()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Button(
@@ -1095,10 +1096,10 @@ fun SaneamientoFormScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (formState.esEdicion) IosSystemPurple else IosSystemGreen,
-                        disabledContainerColor = Color(0xFFE5E5EA)
+                        disabledContainerColor = IosFillQuaternary
                     ),
                     elevation = ButtonDefaults.buttonElevation(0.dp)
                 ) {
@@ -1139,9 +1140,7 @@ private fun GlassSectionContainer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.88f))
-            .border(1.dp, Color.White.copy(alpha = 0.95f), RoundedCornerShape(16.dp))
+            .glassCard(shape = RoundedCornerShape(18.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -1184,12 +1183,12 @@ private fun AppleProFieldContainer(
     val needsAttention = isMandatory && !isValid
 
     val borderModifier = if (needsAttention) {
-        Modifier.border(1.2.dp, IosSystemRed, RoundedCornerShape(10.dp))
+        Modifier.border(1.dp, IosSystemRed.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
     } else {
-        Modifier.border(1.dp, Color(0xFFD1D1D6), RoundedCornerShape(10.dp))
+        Modifier.border(0.9.dp, Color(0x99FFFFFF), RoundedCornerShape(10.dp))
     }
 
-    val backgroundColor = if (needsAttention) Color(0xFFFFF5F5) else Color.White
+    val backgroundColor = if (needsAttention) Color(0x28B9382C) else Color(0x4DFFFFFF)
 
     Column(
         modifier = modifier
@@ -1208,7 +1207,7 @@ private fun AppleProFieldContainer(
                 text = if (isMandatory) label.uppercase() else "${label.uppercase()} (OPCIONAL)",
                 fontSize = 10.sp,
                 letterSpacing = 0.5.sp,
-                color = if (needsAttention) IosSystemRed else Color(0xFF007AFF),
+                color = if (needsAttention) IosSystemRed else IosSystemBlue,
                 fontWeight = FontWeight.Bold
             )
 
@@ -1217,7 +1216,7 @@ private fun AppleProFieldContainer(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFFFFEBEA))
+                            .background(IosColors.SystemRedLight)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(

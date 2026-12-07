@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 
 @Composable
 fun TrackingScreen(
@@ -70,7 +71,9 @@ fun TrackingScreen(
     }
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .appGlassBackground(),
         contentAlignment = Alignment.Center
     ) {
         Switch(

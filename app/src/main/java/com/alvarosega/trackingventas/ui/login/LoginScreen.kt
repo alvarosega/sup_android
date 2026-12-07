@@ -21,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -38,15 +37,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.alvarosega.trackingventas.R
+import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
+import com.alvarosega.trackingventas.ui.theme.glassCard
 
-private val IosBackgroundGrouped = Color(0xFFF2F2F7)
-private val IosCardSurface = Color(0xFFFFFFFF)
-private val IosBorderSeparator = Color(0xFFE5E5EA)
-private val IosSystemBlue = Color(0xFF007AFF)
-private val IosLabelPrimary = Color(0xFF000000)
-private val IosLabelSecondary = Color(0xFF8E8E93)
-private val IosSystemRed = Color(0xFFFF3B30)
-private val IosSystemRedLight = Color(0xFFFFEBEA)
+private val IosBorderSeparator = IosColors.BorderSeparator
+private val IosSystemBlue = IosColors.SystemBlue
+private val IosLabelPrimary = IosColors.LabelPrimary
+private val IosLabelSecondary = IosColors.LabelSecondary
+private val IosSystemRed = IosColors.SystemRed
+private val IosSystemRedLight = IosColors.SystemRedLight
 
 @Composable
 fun LoginScreen(
@@ -79,7 +79,7 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(IosBackgroundGrouped)
+            .appGlassBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -94,19 +94,11 @@ fun LoginScreen(
         ) {
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Logo Central Estilo Apple
+            // Logo Central Glass Sobrio
             Box(
                 modifier = Modifier
                     .size(96.dp)
-                    .shadow(
-                        elevation = 6.dp,
-                        shape = RoundedCornerShape(22.dp),
-                        ambientColor = Color(0x1A000000),
-                        spotColor = Color(0x1A000000)
-                    )
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(IosCardSurface)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(22.dp)),
+                    .glassCard(shape = RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -144,13 +136,11 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Formulario Agrupado Estilo iOS
+            // Formulario Agrupado Glass Translúcido
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(IosCardSurface)
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
+                    .glassCard(shape = RoundedCornerShape(18.dp))
             ) {
                 // Fila 1: Usuario
                 Box(
@@ -195,7 +185,7 @@ fun LoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp)
-                        .height(0.5.dp)
+                        .height(0.6.dp)
                         .background(IosBorderSeparator)
                 )
 
@@ -244,7 +234,7 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Botón Principal iOS
+            // Botón Principal Sobrio
             Button(
                 onClick = { submitLogin() },
                 modifier = Modifier
@@ -253,7 +243,7 @@ fun LoginScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = IosSystemBlue,
-                    disabledContainerColor = IosSystemBlue.copy(alpha = 0.5f)
+                    disabledContainerColor = IosSystemBlue.copy(alpha = 0.45f)
                 ),
                 elevation = ButtonDefaults.buttonElevation(
                     defaultElevation = 0.dp,
@@ -291,7 +281,7 @@ fun LoginScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(IosSystemRedLight)
-                            .border(0.8.dp, IosSystemRed.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                            .border(0.8.dp, IosSystemRed.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Text(

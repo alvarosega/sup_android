@@ -34,22 +34,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.alvarosega.trackingventas.data.remote.dto.ItemAltaHistorialDto
+import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
+import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
 import java.util.Locale
 
-private val IosBackground = Color(0xFFF2F2F7)
-private val IosCardSurface = Color(0xFFFFFFFF)
-private val IosBorderSeparator = Color(0xFFE5E5EA)
-private val IosSystemBlue = Color(0xFF007AFF)
-private val IosSystemGreen = Color(0xFF34C759)
-private val IosSystemRed = Color(0xFFFF3B30)
-private val IosSystemAmber = Color(0xFFB25E00)
-private val IosAmberBackground = Color(0xFFFFF5E5)
-private val IosGreenBackground = Color(0xFFEBF9EF)
-private val IosRedBackground = Color(0xFFFFEBEA)
-private val IosLabelPrimary = Color(0xFF000000)
-private val IosLabelSecondary = Color(0xFF6E6E73)
-private val IosFillQuaternary = Color(0xFFE5E5EA)
+private val IosCardSurface = IosColors.CardSurface
+private val IosBorderSeparator = IosColors.BorderSeparator
+private val IosSystemBlue = IosColors.SystemBlue
+private val IosSystemGreen = IosColors.SystemGreen
+private val IosSystemRed = IosColors.SystemRed
+private val IosSystemAmber = IosColors.SystemAmber
+private val IosAmberBackground = IosColors.SystemAmberLight
+private val IosGreenBackground = IosColors.SystemGreenLight
+private val IosRedBackground = IosColors.SystemRedLight
+private val IosLabelPrimary = IosColors.LabelPrimary
+private val IosLabelSecondary = IosColors.LabelSecondary
+private val IosFillQuaternary = IosColors.FillQuaternary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,19 +73,18 @@ fun HistorialAltasScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(IosBackground)
+            .appGlassBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // TOP BAR ESTILO APPLE PRO
+            // TOP BAR GLASS SOBRIO
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .background(IosCardSurface)
-                    .border(0.5.dp, IosBorderSeparator)
+                    .glassBar()
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -123,8 +124,7 @@ fun HistorialAltasScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(IosCardSurface)
-                    .border(0.5.dp, IosBorderSeparator)
+                    .glassBar()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 // Buscador
@@ -144,8 +144,10 @@ fun HistorialAltasScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = IosFillQuaternary,
-                        unfocusedContainerColor = IosFillQuaternary
+                        focusedContainerColor = IosCardSurface,
+                        unfocusedContainerColor = IosFillQuaternary,
+                        focusedBorderColor = IosSystemBlue,
+                        unfocusedBorderColor = IosBorderSeparator
                     )
                 )
 
@@ -278,7 +280,7 @@ fun HistorialAltasScreen(
         ModalBottomSheet(
             onDismissRequest = { viewModel.selectItemDetail(null) },
             shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-            containerColor = IosCardSurface
+            containerColor = IosColors.DialogGlassSurface
         ) {
             AltaDetailSheetContent(
                 item = item,
@@ -308,9 +310,7 @@ private fun AltaCardItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(IosCardSurface)
-            .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(16.dp))
+            .glassCard(shape = RoundedCornerShape(16.dp))
             .clickable { onClick() }
             .padding(14.dp)
     ) {

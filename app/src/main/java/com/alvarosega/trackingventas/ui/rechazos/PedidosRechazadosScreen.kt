@@ -43,19 +43,23 @@ import com.alvarosega.trackingventas.data.local.entity.PedidoRechazadoEntity
 import com.alvarosega.trackingventas.data.remote.dto.MotivoRechazoDto
 import com.alvarosega.trackingventas.data.remote.dto.PreventaPendienteDto
 import com.alvarosega.trackingventas.ui.camera.VisitaCameraPreview
+import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
+import com.alvarosega.trackingventas.ui.theme.glassBar
+import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
 import java.io.File
 
-// Tokens de diseño estilo Apple iOS HIG
-private val IosBackground = Color(0xFFF2F2F7)
-private val IosCardSurface = Color(0xFFFFFFFF)
-private val IosBorderSeparator = Color(0xFFC6C6C8)
-private val IosSystemBlue = Color(0xFF007AFF)
-private val IosSystemGreen = Color(0xFF34C759)
-private val IosSystemRed = Color(0xFFFF3B30)
-private val IosSystemOrange = Color(0xFFFF9500)
-private val IosLabelPrimary = Color(0xFF000000)
-private val IosLabelSecondary = Color(0xFF0F172A)
-private val IosFillQuaternary = Color(0xFFE5E5EA)
+// Tokens Glass Sobrio
+private val IosCardSurface = IosColors.CardSurface
+private val IosBorderSeparator = IosColors.BorderSeparator
+private val IosSystemBlue = IosColors.SystemBlue
+private val IosSystemGreen = IosColors.SystemGreen
+private val IosSystemRed = IosColors.SystemRed
+private val IosSystemOrange = IosColors.SystemOrange
+private val IosLabelPrimary = IosColors.LabelPrimary
+private val IosLabelSecondary = IosColors.LabelSecondary
+private val IosFillQuaternary = IosColors.FillQuaternary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,17 +139,16 @@ fun PedidosRechazadosScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(IosBackground)
+            .appGlassBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // TOP BAR ESTILO APPLE
+        // TOP BAR GLASS SOBRIO
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .background(IosCardSurface)
-                .border(0.5.dp, IosBorderSeparator)
+                .glassBar()
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -310,9 +313,7 @@ fun PedidosRechazadosScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(IosCardSurface)
-                                .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(14.dp))
+                                .glassCard(shape = RoundedCornerShape(16.dp))
                                 .padding(16.dp)
                         ) {
                             Row(
@@ -339,7 +340,7 @@ fun PedidosRechazadosScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(if (preventa.tipoSugerido == "TOTAL") Color(0xFFFFEBEA) else Color(0xFFFFF3CD))
+                                        .background(if (preventa.tipoSugerido == "TOTAL") IosColors.SystemRedLight else IosColors.SystemOrangeLight)
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
@@ -463,9 +464,7 @@ fun PedidosRechazadosScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(IosCardSurface)
-                                .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(14.dp))
+                                .glassCard(shape = RoundedCornerShape(16.dp))
                                 .padding(16.dp)
                         ) {
                             Row(
@@ -481,7 +480,7 @@ fun PedidosRechazadosScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(if (rechazo.isSynced) Color(0xFFE8F9ED) else Color(0xFFFFF3CD))
+                                        .background(if (rechazo.isSynced) IosColors.SystemGreenLight else IosColors.SystemOrangeLight)
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
@@ -515,7 +514,7 @@ fun PedidosRechazadosScreen(
         ModalBottomSheet(
             onDismissRequest = { showJustifySheet = false },
             sheetState = sheetState,
-            containerColor = Color.White
+            containerColor = IosColors.DialogGlassSurface
         ) {
             Column(
                 modifier = Modifier
@@ -557,8 +556,8 @@ fun PedidosRechazadosScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (tipoRechazo == "TOTAL") Color(0xFFFFEBEA) else Color(0xFFEBF3FF))
-                        .border(1.2.dp, if (tipoRechazo == "TOTAL") IosSystemRed else IosSystemBlue, RoundedCornerShape(12.dp))
+                        .background(if (tipoRechazo == "TOTAL") IosColors.SystemRedLight else IosColors.SystemBlueLight)
+                        .border(1.dp, if (tipoRechazo == "TOTAL") IosSystemRed else IosSystemBlue, RoundedCornerShape(12.dp))
                         .padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -583,15 +582,15 @@ fun PedidosRechazadosScreen(
                         value = selectedMotivo?.nombre ?: "Seleccionar motivo...",
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Motivo principal", color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF000000)) },
+                        label = { Text("Motivo principal", color = IosLabelPrimary, fontWeight = FontWeight.SemiBold) },
+                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelPrimary) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White,
-                            focusedTextColor = Color(0xFF000000),
-                            unfocusedTextColor = Color(0xFF000000),
+                            focusedContainerColor = IosCardSurface,
+                            unfocusedContainerColor = IosCardSurface,
+                            focusedTextColor = IosLabelPrimary,
+                            unfocusedTextColor = IosLabelPrimary,
                             unfocusedBorderColor = if (selectedMotivo == null) IosSystemRed else IosBorderSeparator
                         )
                     )
@@ -634,15 +633,15 @@ fun PedidosRechazadosScreen(
                         value = selectedDistribuidor?.nombre ?: "Seleccionar distribuidor...",
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Distribuidor asignado", color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF000000)) },
+                        label = { Text("Distribuidor asignado", color = IosLabelPrimary, fontWeight = FontWeight.SemiBold) },
+                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelPrimary) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White,
-                            focusedTextColor = Color(0xFF000000),
-                            unfocusedTextColor = Color(0xFF000000),
+                            focusedContainerColor = IosCardSurface,
+                            unfocusedContainerColor = IosCardSurface,
+                            focusedTextColor = IosLabelPrimary,
+                            unfocusedTextColor = IosLabelPrimary,
                             unfocusedBorderColor = if (selectedDistribuidor == null) IosSystemRed else IosBorderSeparator
                         )
                     )
@@ -684,9 +683,7 @@ fun PedidosRechazadosScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(IosCardSurface)
-                            .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                            .glassSubtleCard(shape = RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Row(
@@ -697,12 +694,12 @@ fun PedidosRechazadosScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = editable.item.productoNombre ?: "Producto",
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF000000))
+                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Cód: ${editable.item.codigoProducto} • Precio: Bs. ${editable.item.precioUnitario}",
-                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF0F172A))
+                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -714,7 +711,7 @@ fun PedidosRechazadosScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (editable.cantidadRechazada > 0) Color(0xFFFFEBEA) else Color(0xFFEBFBF0))
+                                    .background(if (editable.cantidadRechazada > 0) IosColors.SystemRedLight else IosColors.SystemGreenLight)
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
@@ -744,15 +741,15 @@ fun PedidosRechazadosScreen(
                 OutlinedTextField(
                     value = comentarios,
                     onValueChange = { viewModel.setComentarios(it) },
-                    label = { Text("Comentarios u observaciones adicionales", color = Color(0xFF0F172A), fontWeight = FontWeight.Medium) },
+                    label = { Text("Comentarios u observaciones adicionales", color = IosLabelSecondary, fontWeight = FontWeight.Medium) },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 3,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                        focusedTextColor = Color(0xFF000000),
-                        unfocusedTextColor = Color(0xFF000000),
+                        focusedContainerColor = IosCardSurface,
+                        unfocusedContainerColor = IosCardSurface,
+                        focusedTextColor = IosLabelPrimary,
+                        unfocusedTextColor = IosLabelPrimary,
                         unfocusedBorderColor = IosBorderSeparator
                     )
                 )

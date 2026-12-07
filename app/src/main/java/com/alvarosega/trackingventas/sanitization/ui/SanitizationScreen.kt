@@ -26,8 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -56,6 +54,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.alvarosega.trackingventas.sanitization.data.local.entity.ReferenceClientEntity
+import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
+import com.alvarosega.trackingventas.ui.theme.glassCard
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,6 +120,7 @@ fun SanitizationScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .appGlassBackground()
             .padding(16.dp)
     ) {
         if (selectedClient == null) {
@@ -178,14 +180,12 @@ private fun ClientItemRow(
     client: ReferenceClientEntity,
     onClick: () -> Unit
 ) {
-    Card(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (client.isAudited) Color(0xFFF1F8E9) else Color.White
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            .glassCard(shape = RoundedCornerShape(16.dp))
+            .background(if (client.isAudited) IosColors.SystemGreenLight else Color.Transparent)
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -198,24 +198,25 @@ private fun ClientItemRow(
                 Text(
                     text = "Cliente #${client.clientId}",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    fontSize = 16.sp,
+                    color = IosColors.LabelPrimary
                 )
                 Text(
                     text = client.address,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.DarkGray
+                    color = IosColors.LabelSecondary
                 )
                 Text(
                     text = "Ruta: ${client.route} | Día: ${client.day}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray
+                    color = IosColors.LabelTertiary
                 )
             }
             Text(
                 text = if (client.isAudited) "AUDITADO" else "PENDIENTE",
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
-                color = if (client.isAudited) Color(0xFF2E7D32) else Color(0xFFE65100)
+                color = if (client.isAudited) IosColors.SystemGreen else IosColors.SystemAmber
             )
         }
     }

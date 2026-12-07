@@ -26,16 +26,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
+import com.alvarosega.trackingventas.ui.theme.glassBar
+import com.alvarosega.trackingventas.ui.theme.glassCard
 
-// Tokens de diseño estilo Apple iOS HIG
-private val IosBackground = Color(0xFFF2F2F7)
-private val IosCardSurface = Color(0xFFFFFFFF)
-private val IosBorderSeparator = Color(0xFFC6C6C8)
-private val IosSystemBlue = Color(0xFF007AFF)
-private val IosSystemGreen = Color(0xFF34C759)
-private val IosLabelPrimary = Color(0xFF000000)
-private val IosLabelSecondary = Color(0xFF8E8E93)
-private val IosFillQuaternary = Color(0xFFE5E5EA)
+// Tokens Glass Sobrio
+private val IosCardSurface = IosColors.CardSurface
+private val IosBorderSeparator = IosColors.BorderSeparator
+private val IosSystemBlue = IosColors.SystemBlue
+private val IosSystemGreen = IosColors.SystemGreen
+private val IosLabelPrimary = IosColors.LabelPrimary
+private val IosLabelSecondary = IosColors.LabelSecondary
+private val IosFillQuaternary = IosColors.FillQuaternary
 
 @Composable
 fun InventarioScreen(
@@ -68,18 +71,17 @@ fun InventarioScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(IosBackground)
+            .appGlassBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // TOP BAR ESTILO APPLE
+        // TOP BAR GLASS
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .background(IosCardSurface)
-                .border(0.5.dp, IosBorderSeparator)
+                .glassBar()
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -114,8 +116,7 @@ fun InventarioScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(IosCardSurface)
-                    .border(0.5.dp, IosBorderSeparator)
+                    .glassBar()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +199,9 @@ fun InventarioScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = IosCardSurface,
-                            unfocusedContainerColor = IosCardSurface
+                            unfocusedContainerColor = IosCardSurface,
+                            focusedBorderColor = IosSystemBlue,
+                            unfocusedBorderColor = IosBorderSeparator
                         )
                     )
                 }
@@ -216,9 +219,7 @@ fun InventarioScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IosCardSurface)
-                                .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .glassCard(shape = RoundedCornerShape(16.dp))
                                 .padding(14.dp)
                         ) {
                         Row(
@@ -296,7 +297,9 @@ fun InventarioScreen(
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = IosCardSurface,
-                            unfocusedContainerColor = IosCardSurface
+                            unfocusedContainerColor = IosCardSurface,
+                            focusedBorderColor = IosSystemBlue,
+                            unfocusedBorderColor = IosBorderSeparator
                         )
                     )
                     Spacer(modifier = Modifier.height(24.dp))
@@ -307,8 +310,7 @@ fun InventarioScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(IosCardSurface)
-                    .border(0.5.dp, IosBorderSeparator)
+                    .glassBar()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Button(
