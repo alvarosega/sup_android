@@ -1,5 +1,6 @@
 package com.alvarosega.trackingventas.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.google.gson.Gson
@@ -30,7 +31,11 @@ data class PlanRuteoEntity(
     val saneamientoObligatorio: Boolean = false,
     val saneamientoAlertasJson: String? = null,
     val saneamientoCamposJson: String? = null,
-    val calidadScore: Int? = null
+    val calidadScore: Int? = null,
+    @ColumnInfo(name = "objetivo_al_dia", defaultValue = "0.0")
+    val objetivoAlDia: Double = 0.0,
+    @ColumnInfo(name = "venta_acumulada", defaultValue = "0.0")
+    val ventaAcumulada: Double = 0.0
 )
 
 fun PlanRuteoEntity.getSaneamientoAlertas(): List<String> {

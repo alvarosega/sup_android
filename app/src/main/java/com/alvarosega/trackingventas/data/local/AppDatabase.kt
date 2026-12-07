@@ -31,7 +31,7 @@ import com.alvarosega.trackingventas.data.local.entity.InventarioClienteEntity
         PedidoRechazadoEntity::class,
         InventarioClienteEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -10,14 +10,49 @@ data class SugeridoResponseDto(
     @SerializedName("dia_visita") val diaVisita: String? = null,
     @SerializedName("total_sugerido") val totalSugerido: Double? = 0.0,
     @SerializedName("total_skus_sugeridos") val totalSkusSugeridos: Int? = 0,
+    @SerializedName("total_skus") val totalSkus: Int? = null,
+    @SerializedName("objetivo_al_dia") val objetivoAlDia: Double = 0.0,
+    @SerializedName("venta_acumulada") val ventaAcumulada: Double = 0.0,
     @SerializedName(value = "sugeridos", alternate = ["items", "data"]) val sugeridos: List<ProductoSugeridoDto> = emptyList()
 )
 
 data class ProductoSugeridoDto(
-    @SerializedName(value = "codigo", alternate = ["codigo_producto", "sku"]) val codigo: String = "",
-    @SerializedName(value = "producto", alternate = ["producto_nombre", "nombre"]) val producto: String = "Producto",
-    @SerializedName(value = "jerarquia_1", alternate = ["jerarquia1", "j1", "categoria"]) val jerarquia1: String? = null,
-    @SerializedName(value = "cant_sugerida", alternate = ["cantidad_sugerida", "sugerido"]) val cantSugerida: Int = 0,
-    @SerializedName(value = "compro_mes_actual", alternate = ["compro_mtd"]) val comproMesActual: Boolean = false,
-    @SerializedName(value = "cantidad_comprada_mes_actual", alternate = ["comprado_mes"]) val cantidadCompradaMesActual: Int = 0
+    @SerializedName("producto") val producto: String = "",
+    @SerializedName("cant_sugerida") val cantSugerida: Int = 0,
+    @SerializedName("estado") val estado: String = "",
+    @SerializedName("pct_avance") val pctAvance: Double = 0.0,
+    @SerializedName("historico_mensual") val historicoMensual: List<HistoricoMensualProductoDto> = emptyList(),
+    @SerializedName("historico_compras") val historicoCompras: List<HistoricoCompraProductoDto> = emptyList()
+)
+
+data class HistoricoMensualProductoDto(
+    @SerializedName("mes") val mes: String = "",
+    @SerializedName("etiqueta") val etiqueta: String = "",
+    @SerializedName("es_mes_actual") val esMesActual: Boolean = false,
+    @SerializedName("cantidad") val cantidad: Int = 0,
+    @SerializedName("monto_bs") val montoBs: Double = 0.0
+)
+
+data class HistoricoCompraProductoDto(
+    @SerializedName("fecha") val fecha: String = "",
+    @SerializedName("cantidad") val cantidad: Int = 0,
+    @SerializedName("monto_bs") val montoBs: Double = 0.0,
+    @SerializedName("es_mes_actual") val esMesActual: Boolean = false
+)
+
+data class ClienteAvanceResponseDto(
+    @SerializedName(value = "status", alternate = ["success"]) val status: String? = "success",
+    @SerializedName(value = "cliente_id", alternate = ["id"]) val clienteId: Long = 0L,
+    @SerializedName("objetivo_al_dia") val objetivoAlDia: Double = 0.0,
+    @SerializedName("venta_acumulada") val ventaAcumulada: Double = 0.0
+)
+
+data class RutaAvanceResponseDto(
+    @SerializedName(value = "status", alternate = ["success"]) val status: String? = "success",
+    @SerializedName("ruta") val ruta: String = "",
+    @SerializedName("fecha_corte") val fechaCorte: String = "",
+    @SerializedName("objetivo_mensual") val objetivoMensual: Double = 0.0,
+    @SerializedName("objetivo_al_dia") val objetivoAlDia: Double = 0.0,
+    @SerializedName("venta_acumulada") val ventaAcumulada: Double = 0.0,
+    @SerializedName("pct_avance") val pctAvance: Double = 0.0
 )

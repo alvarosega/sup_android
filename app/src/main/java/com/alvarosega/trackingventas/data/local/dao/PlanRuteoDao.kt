@@ -26,6 +26,9 @@ interface PlanRuteoDao {
     @Query("UPDATE plan_ruteo_local SET isVisited = 1 WHERE clientId = :clientId")
     suspend fun markClientVisited(clientId: Long)
 
+    @Query("UPDATE plan_ruteo_local SET objetivo_al_dia = :objetivoAlDia, venta_acumulada = :ventaAcumulada WHERE clientId = :clientId")
+    suspend fun updateClienteAvance(clientId: Long, objetivoAlDia: Double, ventaAcumulada: Double)
+
     @Query("DELETE FROM plan_ruteo_local")
     suspend fun clearPlanRuteo()
 

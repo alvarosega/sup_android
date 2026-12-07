@@ -119,12 +119,12 @@ class InventarioViewModel @Inject constructor(
                         val sugItems = sugResp.body()!!.sugeridos
                         rawList = sugItems.mapIndexed { idx, sug ->
                             ProductoInventarioDto(
-                                productoId = sug.codigo.toLongOrNull() ?: (idx + 1L),
-                                codigo = sug.codigo,
+                                productoId = idx + 1L,
+                                codigo = "",
                                 producto = sug.producto,
-                                categoria = sug.jerarquia1 ?: "General",
-                                jerarquia1 = sug.jerarquia1,
-                                totalComprado = if (sug.comproMesActual) sug.cantidadCompradaMesActual else 0
+                                categoria = sug.estado.ifBlank { "General" },
+                                jerarquia1 = null,
+                                totalComprado = 0
                             )
                         }
                     }

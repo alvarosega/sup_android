@@ -43,7 +43,11 @@ data class PlanRuteoDto(
     @SerializedName("saneamiento_obligatorio") val saneamientoObligatorio: Boolean? = false,
     @SerializedName("saneamiento_alertas") val saneamientoAlertas: List<String>? = emptyList(),
     @SerializedName("saneamiento_campos_incompletos") val saneamientoCamposIncompletos: List<String>? = emptyList(),
-    @SerializedName("calidad_score") val calidadScore: Int? = null
+    @SerializedName("calidad_score") val calidadScore: Int? = null,
+
+    // Avance de ventas del cliente al día (Bs)
+    @SerializedName("objetivo_al_dia") val objetivoAlDia: Double = 0.0,
+    @SerializedName("venta_acumulada") val ventaAcumulada: Double = 0.0
 )
 
 fun PlanRuteoDto.toEntity(): PlanRuteoEntity {
@@ -90,6 +94,8 @@ fun PlanRuteoDto.toEntity(): PlanRuteoEntity {
         saneamientoObligatorio = this.saneamientoObligatorio ?: false,
         saneamientoAlertasJson = alertasJson,
         saneamientoCamposJson = camposJson,
-        calidadScore = this.calidadScore
+        calidadScore = this.calidadScore,
+        objetivoAlDia = this.objetivoAlDia,
+        ventaAcumulada = this.ventaAcumulada
     )
 }

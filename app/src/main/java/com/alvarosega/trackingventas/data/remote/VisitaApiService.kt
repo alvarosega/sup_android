@@ -39,6 +39,19 @@ interface VisitaApiService {
         @Query("dia") dia: String? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.SugeridoResponseDto>
 
+    @GET("api/visitas/clientes/{clienteId}/avance")
+    suspend fun getAvanceCliente(
+        @retrofit2.http.Path("clienteId") clienteId: Long,
+        @Query("ruta") ruta: String? = null,
+        @Query("fecha_corte") fechaCorte: String? = null
+    ): Response<com.alvarosega.trackingventas.data.remote.dto.ClienteAvanceResponseDto>
+
+    @GET("api/visitas/ruta/avance")
+    suspend fun getRutaAvance(): Response<com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto>
+
+    @GET("api/ruta/avance")
+    suspend fun getRutaAvanceAlias(): Response<com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto>
+
     @GET("api/fronteras/ruta")
     suspend fun getFronteraRuta(
         @Query("ruta") rutaOpcional: String? = null
