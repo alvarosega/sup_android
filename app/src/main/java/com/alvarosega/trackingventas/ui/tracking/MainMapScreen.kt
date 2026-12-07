@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -36,14 +37,24 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -55,8 +66,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
 import com.alvarosega.trackingventas.data.local.entity.requiereCorreccion
+import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
+import com.alvarosega.trackingventas.ui.theme.glassBar
+import com.alvarosega.trackingventas.ui.theme.glassFloatingCard
 import com.alvarosega.trackingventas.ui.visita.VisitaViewModel
 import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -67,18 +85,15 @@ import org.osmdroid.views.overlay.Polygon
 
 private const val PROXIMITY_RADIUS_METERS = 150.0f
 
-// Tokens Oficiales Apple HIG / Apple Pro
-private val IosBackground = Color(0xFFF2F2F7)
-private val IosCardSurface = Color(0xFFFFFFFF)
-private val IosBorderSeparator = Color(0xFFE5E5EA)
-private val IosSystemBlue = Color(0xFF007AFF)
-private val IosSystemGreen = Color(0xFF34C759)
-private val IosSystemRed = Color(0xFFFF3B30)
-private val IosSystemAmber = Color(0xFFFF9500)
-private val IosSystemPurple = Color(0xFF5856D6)
-private val IosLabelPrimary = Color(0xFF1D1D1F)
-private val IosLabelSecondary = Color(0xFF6E6E73)
-private val IosFillQuaternary = Color(0xFFF2F2F7)
+// Tokens Glass Sobrio
+private val IosSystemBlue = IosColors.SystemBlue
+private val IosSystemGreen = IosColors.SystemGreen
+private val IosSystemRed = IosColors.SystemRed
+private val IosSystemAmber = IosColors.SystemAmber
+private val IosSystemPurple = IosColors.SystemPurple
+private val IosLabelPrimary = IosColors.LabelPrimary
+private val IosLabelSecondary = IosColors.LabelSecondary
+private val IosFillQuaternary = IosColors.FillQuaternary
 
 enum class StoreMarkerStatus {
     VISITED_OK,
@@ -145,22 +160,20 @@ fun MainMapScreen(
     var hasCenteredOnInitialLocation by remember { mutableStateOf(false) }
     var showLegend by remember { mutableStateOf(true) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "pulsePencil")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(550, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
-
     val mapView = remember {
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
-            controller.setCenter(GeoPoint(-16.5000, -68.1500))
+            val initialLoc = latestLocation
+            val initialValidClients = filteredClients.filter { it.latitude != 0.0 && it.longitude != 0.0 }
+            val startPoint = when {
+                initialLoc != null && initialLoc.latitude != 0.0 && initialLoc.longitude != 0.0 ->
+                    GeoPoint(initialLoc.latitude, initialLoc.longitude)
+                initialValidClients.isNotEmpty() ->
+                    GeoPoint(initialValidClients.map { it.latitude }.average(), initialValidClients.map { it.longitude }.average())
+                else -> GeoPoint(-16.5000, -68.1500)
+            }
+            controller.setCenter(startPoint)
             controller.setZoom(18.5)
         }
     }
@@ -173,22 +186,72 @@ fun MainMapScreen(
         }
     }
 
+    // Estado para blur del mapa detrás de la tarjeta de cliente (solo captura al asentarse el mapa, sin parpadeos)
+    var mapContainerRootPos by remember { mutableStateOf(Offset.Zero) }
+    var blurredMapBackdrop by remember { mutableStateOf<ImageBitmap?>(null) }
+    var backdropStripTopPx by remember { mutableIntStateOf(0) }
+    var backdropStripWidthPx by remember { mutableIntStateOf(0) }
+    var backdropStripHeightPx by remember { mutableIntStateOf(0) }
+
+    val backdropCaptureRunnable = remember(mapView, context) {
+        Runnable {
+            val stripHeight = (300f * context.resources.displayMetrics.density).toInt()
+            val captured = captureBlurredMapBottomStrip(mapView, stripHeight)
+            if (captured != null) {
+                blurredMapBackdrop = captured.bitmap
+                backdropStripTopPx = captured.stripTopPx
+                backdropStripWidthPx = captured.stripWidthPx
+                backdropStripHeightPx = captured.stripHeightPx
+            }
+        }
+    }
+
+    val scheduleBackdropCapture = remember(mapView, backdropCaptureRunnable) {
+        { delayMs: Long ->
+            mapView.removeCallbacks(backdropCaptureRunnable)
+            mapView.postDelayed(backdropCaptureRunnable, delayMs)
+        }
+    }
+
+    DisposableEffect(mapView) {
+        val mapListener = object : MapListener {
+            override fun onScroll(event: ScrollEvent?): Boolean {
+                scheduleBackdropCapture(260L)
+                return false
+            }
+
+            override fun onZoom(event: ZoomEvent?): Boolean {
+                scheduleBackdropCapture(260L)
+                return false
+            }
+        }
+        mapView.addMapListener(mapListener)
+        scheduleBackdropCapture(800L)
+        onDispose {
+            mapView.removeCallbacks(backdropCaptureRunnable)
+            mapView.removeMapListener(mapListener)
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
+        var isFirstResume = true
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     mapView.onResume()
-                    viewModel.forceRefreshGps()
-                    viewModel.syncPlanRuteo()
+                    if (isFirstResume) {
+                        isFirstResume = false
+                    } else {
+                        viewModel.forceRefreshGps()
+                        viewModel.syncPlanRuteo()
+                    }
+                    scheduleBackdropCapture(500L)
                 }
                 Lifecycle.Event.ON_PAUSE -> mapView.onPause()
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        mapView.onResume()
-        viewModel.forceRefreshGps()
-        viewModel.syncPlanRuteo()
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             mapView.onPause()
@@ -229,10 +292,8 @@ fun MainMapScreen(
         }
     }
 
-    var bestGpsAccuracy by remember { mutableFloatStateOf(Float.MAX_VALUE) }
-
     LaunchedEffect(filteredClients) {
-        if (!hasCenteredOnInitialLocation && filteredClients.isNotEmpty()) {
+        if (!hasCenteredOnInitialLocation && latestLocation == null && filteredClients.isNotEmpty()) {
             val validClients = filteredClients.filter { it.latitude != 0.0 && it.longitude != 0.0 }
             if (validClients.isNotEmpty()) {
                 val avgLat = validClients.map { it.latitude }.average()
@@ -245,13 +306,10 @@ fun MainMapScreen(
 
     LaunchedEffect(latestLocation) {
         latestLocation?.let { loc ->
-            if (loc.latitude != 0.0 && loc.longitude != 0.0) {
-                if (!hasCenteredOnInitialLocation || loc.accuracy < bestGpsAccuracy) {
-                    bestGpsAccuracy = loc.accuracy
-                    mapView.controller.animateTo(GeoPoint(loc.latitude, loc.longitude))
-                    mapView.controller.setZoom(18.5)
-                    hasCenteredOnInitialLocation = true
-                }
+            if (!hasCenteredOnInitialLocation && loc.latitude != 0.0 && loc.longitude != 0.0) {
+                mapView.controller.setCenter(GeoPoint(loc.latitude, loc.longitude))
+                mapView.controller.setZoom(18.5)
+                hasCenteredOnInitialLocation = true
             }
         }
     }
@@ -272,7 +330,7 @@ fun MainMapScreen(
         mapMode,
         routeBoundary
     ) {
-        mapView.overlays.clear()
+        val newOverlays = ArrayList<org.osmdroid.views.overlay.Overlay>(filteredClients.size + 5)
 
         // Dibujo de Geocerca / Polígono de Frontera de Ruta (Server o Cálculo Automático de Envolvente)
         val serverPoints = routeBoundary?.puntos?.filter { it.latitud != 0.0 && it.longitud != 0.0 }?.map { GeoPoint(it.latitud, it.longitud) } ?: emptyList()
@@ -288,15 +346,19 @@ fun MainMapScreen(
         }
 
         if (polygonPoints.size >= 3) {
+            val density = context.resources.displayMetrics.density
             val boundaryPolygon = Polygon(mapView).apply {
                 points = polygonPoints
-                outlinePaint.color = 0xDC0071E3.toInt() // Borde azul brillante estilo Apple Pro
-                outlinePaint.strokeWidth = 5f
-                fillPaint.color = 0x1E0071E3.toInt() // Relleno azul traslúcido suave
+                outlinePaint.color = 0xB3007AFF.toInt() // Borde azul segmentado equilibrado (~70%)
+                outlinePaint.strokeWidth = 1.8f * density
+                outlinePaint.strokeCap = Paint.Cap.ROUND
+                outlinePaint.isAntiAlias = true
+                outlinePaint.pathEffect = DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
+                fillPaint.color = 0x13007AFF.toInt() // Relleno azul sutil equilibrado (~7.5%)
                 infoWindow = null
                 setOnClickListener { _, _, _ -> false }
             }
-            mapView.overlays.add(boundaryPolygon)
+            newOverlays.add(boundaryPolygon)
         }
 
         // Receptor de toque en fondo del mapa con amplio área táctil de 60m para tocar pines fácilmente
@@ -327,7 +389,7 @@ fun MainMapScreen(
 
             override fun longPressHelper(p: GeoPoint?): Boolean = false
         })
-        mapView.overlays.add(mapTouchOverlay)
+        newOverlays.add(mapTouchOverlay)
 
         // Perímetro del cliente seleccionado
         selectedClient?.let { client ->
@@ -344,7 +406,7 @@ fun MainMapScreen(
                 infoWindow = null
                 setOnClickListener { _, _, _ -> false }
             }
-            mapView.overlays.add(perimeter)
+            newOverlays.add(perimeter)
         }
 
         // Marcadores de Clientes con jerarquía de 4 estados
@@ -420,7 +482,7 @@ fun MainMapScreen(
                     true
                 }
             }
-            mapView.overlays.add(marker)
+            newOverlays.add(marker)
         }
 
         // Marcador del Vendedor (DIBUJADO AL FINAL PARA ESTAR SIEMPRE EN LA CAPA SUPERIOR)
@@ -435,7 +497,7 @@ fun MainMapScreen(
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                 setOnMarkerClickListener { _, _ -> true }
             }
-            mapView.overlays.add(userMarker)
+            newOverlays.add(userMarker)
         }
 
         // Oportunidades
@@ -452,23 +514,26 @@ fun MainMapScreen(
                 }
                 oppOverlay.add(oppMarker)
             }
-            mapView.overlays.add(oppOverlay)
+            newOverlays.add(oppOverlay)
         }
 
-        mapView.invalidate()
+        mapView.overlays.clear()
+        mapView.overlays.addAll(newOverlays)
+        mapView.postInvalidate()
+        scheduleBackdropCapture(450L)
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(IosBackground)
+            .appGlassBackground()
     ) {
-        // BARRA SUPERIOR SÓLIDA CON ELEVACIÓN Y Z-INDEX 10F SOBRE EL MAPA Y STATUS BAR
-        Surface(
-            color = IosCardSurface,
-            shadowElevation = 4.dp,
+        // BARRA SUPERIOR GLASS CON Z-INDEX 10F SOBRE EL MAPA Y STATUS BAR
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .appGlassBackground()
+                .glassBar()
                 .zIndex(10f)
         ) {
             Column(
@@ -546,7 +611,11 @@ fun MainMapScreen(
         ) {
             AndroidView(
                 factory = { mapView },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        mapContainerRootPos = coords.positionInRoot()
+                    }
             )
 
             // Alerta GPS Desactivado Banner
@@ -578,10 +647,7 @@ fun MainMapScreen(
                         Column(
                             modifier = Modifier
                                 .width(170.dp)
-                                .shadow(3.dp, RoundedCornerShape(12.dp))
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IosCardSurface.copy(alpha = 0.95f))
-                                .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                .glassFloatingCard(shape = RoundedCornerShape(14.dp))
                                 .padding(10.dp)
                         ) {
                             Row(
@@ -679,10 +745,7 @@ fun MainMapScreen(
                     } else {
                         Box(
                             modifier = Modifier
-                                .shadow(2.dp, RoundedCornerShape(20.dp))
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(IosCardSurface)
-                                .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(20.dp))
+                                .glassFloatingCard(shape = RoundedCornerShape(20.dp))
                                 .clickable { showLegend = true }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
@@ -703,10 +766,7 @@ fun MainMapScreen(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .shadow(2.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(IosCardSurface)
-                            .border(1.dp, IosBorderSeparator, CircleShape)
+                            .glassFloatingCard(shape = CircleShape)
                             .clickable {
                                 val currentLoc = latestLocation
                                 if (currentLoc != null) {
@@ -731,10 +791,16 @@ fun MainMapScreen(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .shadow(2.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(if (showUnvisited) IosSystemPurple else IosCardSurface)
-                            .border(1.dp, if (showUnvisited) IosSystemPurple else IosBorderSeparator, CircleShape)
+                            .then(
+                                if (showUnvisited) {
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(IosSystemPurple)
+                                        .border(1.dp, Color(0x80FFFFFF), CircleShape)
+                                } else {
+                                    Modifier.glassFloatingCard(shape = CircleShape)
+                                }
+                            )
                             .clickable { viewModel.toggleShowUnvisited() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -831,154 +897,233 @@ fun MainMapScreen(
                             }
                         }
 
-                        Column(
+                        val cardShape = RoundedCornerShape(20.dp)
+                        var cardRootPos by remember { mutableStateOf(Offset.Zero) }
+
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(6.dp, RoundedCornerShape(18.dp))
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(IosCardSurface)
-                                .border(1.8.dp, cardBorderColor, RoundedCornerShape(18.dp))
-                                .padding(14.dp)
-                        ) {
-                            // Encabezado de Posición en el Carrusel Ordenado por Distancia
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (distToClient != null) "DISTANCIA APROX: ${distToClient.toInt()}m" else "CALCULANDO DISTANCIA...",
-                                    style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = cardBorderColor, letterSpacing = 0.5.sp)
+                                .onGloballyPositioned { coords ->
+                                    cardRootPos = coords.positionInRoot()
+                                }
+                                .clip(cardShape)
+                                .border(
+                                    width = 0.75.dp,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color(0xC8FFFFFF),
+                                            cardBorderColor.copy(alpha = 0.42f)
+                                        )
+                                    ),
+                                    shape = cardShape
                                 )
+                        ) {
+                            // Capa 1: Fondo real del mapa blureado detrás de la tarjeta (sin RenderEffect sobre AndroidView para evitar parpadeo)
+                            val backdrop = blurredMapBackdrop
+                            if (backdrop != null && backdropStripWidthPx > 0 && backdropStripHeightPx > 0) {
+                                ComposeCanvas(
+                                    modifier = Modifier.matchParentSize()
+                                ) {
+                                    val scaleX = backdrop.width.toFloat() / backdropStripWidthPx.toFloat()
+                                    val scaleY = backdrop.height.toFloat() / backdropStripHeightPx.toFloat()
+                                    val relX = cardRootPos.x - mapContainerRootPos.x
+                                    val relY = cardRootPos.y - (mapContainerRootPos.y + backdropStripTopPx)
 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val isSaneamientoRequerido = necesitaCorreccion || client.requiereSaneamiento || client.saneamientoObligatorio
-                                    val buttonBg = if (isSaneamientoRequerido) Color(0xFFFFEBEA).copy(alpha = pulseAlpha) else IosFillQuaternary
-                                    val iconTint = if (isSaneamientoRequerido) IosSystemRed else IosSystemBlue
+                                    val srcLeft = (relX * scaleX).toInt().coerceIn(0, (backdrop.width - 1).coerceAtLeast(0))
+                                    val srcTop = (relY * scaleY).toInt().coerceIn(0, (backdrop.height - 1).coerceAtLeast(0))
+                                    val srcWidth = (size.width * scaleX).toInt().coerceIn(1, (backdrop.width - srcLeft).coerceAtLeast(1))
+                                    val srcHeight = (size.height * scaleY).toInt().coerceIn(1, (backdrop.height - srcTop).coerceAtLeast(1))
 
-                                    if (isCensoMode) {
-                                        // Botón Lápiz de Edición solo visible en Modo Censo
-                                        Box(
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .clip(CircleShape)
-                                                .background(buttonBg)
-                                                .border(if (isSaneamientoRequerido) 1.5.dp else 0.dp, IosSystemRed.copy(alpha = pulseAlpha), CircleShape)
-                                                .clickable { onNavigateToEditarCliente(client) },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Default.Edit, contentDescription = "Editar", tint = iconTint, modifier = Modifier.size(16.dp))
-                                        }
-                                    }
+                                    drawImage(
+                                        image = backdrop,
+                                        srcOffset = IntOffset(srcLeft, srcTop),
+                                        srcSize = IntSize(srcWidth, srcHeight),
+                                        dstOffset = IntOffset.Zero,
+                                        dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)),
+                                        filterQuality = FilterQuality.High
+                                    )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                            // Capa 2: Velo Glass translúcido esmerilado sobre el mapa blureado
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color(0x9EFFFFFF),
+                                                Color(0x80F2F8FF)
+                                            )
+                                        )
+                                    )
+                            )
 
-                            val isReferencial = isReferencialClient(client)
+                            // Capa 3: Contenido limpio de la tarjeta
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp)
+                            ) {
+                                // Nombre del Cliente, Día de Visita, Código, Cluster y Teléfono
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = client.clientName,
+                                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
 
-                            // Nombre del Cliente, Día de Visita, Código, Tipo de Negocio y Enlace WhatsApp
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            val diaVisita = client.day ?: ""
+                                            if (diaVisita.isNotBlank()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(IosColors.SystemBlueLight)
+                                                        .border(0.6.dp, IosSystemBlue.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = diaVisita,
+                                                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
+                                                    )
+                                                }
+                                            }
+
+                                            if (isCensoMode) {
+                                                val isSaneamientoRequerido = necesitaCorreccion || client.requiereSaneamiento || client.saneamientoObligatorio
+                                                CensoEditButton(
+                                                    isSaneamientoRequerido = isSaneamientoRequerido,
+                                                    onClick = { onNavigateToEditarCliente(client) }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    val rawPhone = client.celular?.ifBlank { null } ?: client.telefono?.ifBlank { null } ?: ""
+                                    val cleanPhone = rawPhone.filter { it.isDigit() }
+                                    val hasWhatsApp = cleanPhone.length >= 7
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "#${client.clientId} • ${client.tipoNegocio ?: "General"}",
+                                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary),
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (rawPhone.isNotBlank()) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = if (hasWhatsApp) {
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(IosColors.SystemGreenLight)
+                                                        .border(0.6.dp, IosSystemGreen.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                                        .clickable {
+                                                            val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
+                                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$waPhone"))
+                                                            context.startActivity(intent)
+                                                        }
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                } else Modifier
+                                            ) {
+                                                if (hasWhatsApp) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(14.dp)
+                                                            .clip(CircleShape)
+                                                            .background(IosSystemGreen),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Call,
+                                                            contentDescription = "WhatsApp",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(9.dp)
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                }
+                                                Text(
+                                                    text = rawPhone,
+                                                    style = TextStyle(
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (hasWhatsApp) IosSystemGreen else IosSystemBlue
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                val pctAvance = if (client.objetivoAlDia > 0.0) {
+                                    (client.ventaAcumulada / client.objetivoAlDia) * 100.0
+                                } else {
+                                    0.0
+                                }
+                                val avanceColor = when {
+                                    client.objetivoAlDia <= 0.0 -> IosLabelSecondary
+                                    pctAvance >= 100.0 -> IosSystemGreen
+                                    pctAvance >= 50.0 -> IosColors.SystemOrange
+                                    else -> IosSystemRed
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(IosColors.CardSurfaceSubtle)
+                                        .border(0.6.dp, IosColors.BorderSubtle.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = client.clientName,
-                                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val diaVisita = client.day ?: ""
-                                    if (diaVisita.isNotBlank()) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0xFFEBF3FF))
-                                                .border(0.8.dp, IosSystemBlue, RoundedCornerShape(6.dp))
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Column {
                                             Text(
-                                                text = diaVisita,
+                                                text = "Objetivo a la fecha",
+                                                style = TextStyle(fontSize = 10.sp, color = IosLabelSecondary)
+                                            )
+                                            Text(
+                                                text = "Bs. ${String.format(java.util.Locale.US, "%.2f", client.objetivoAlDia)}",
+                                                style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                                            )
+                                        }
+                                        Column {
+                                            Text(
+                                                text = "Acumulado a la fecha",
+                                                style = TextStyle(fontSize = 10.sp, color = IosLabelSecondary)
+                                            )
+                                            Text(
+                                                text = "Bs. ${String.format(java.util.Locale.US, "%.2f", client.ventaAcumulada)}",
                                                 style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
                                             )
                                         }
                                     }
-                                }
-
-                                Spacer(modifier = Modifier.height(2.dp))
-
-                                val rawPhone = client.celular?.ifBlank { null } ?: client.telefono?.ifBlank { null } ?: ""
-                                val cleanPhone = rawPhone.filter { it.isDigit() }
-                                val hasWhatsApp = cleanPhone.length >= 7
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
                                     Text(
-                                        text = "#${client.clientId} • ${client.tipoNegocio ?: "General"}",
-                                        style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary),
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = String.format(java.util.Locale.US, "%.1f%%", pctAvance),
+                                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = avanceColor)
                                     )
-                                    if (rawPhone.isNotBlank()) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = if (hasWhatsApp) {
-                                                Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color(0xFFE8F9EE))
-                                                    .border(0.8.dp, Color(0xFF25D366), RoundedCornerShape(6.dp))
-                                                    .clickable {
-                                                        val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
-                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$waPhone"))
-                                                        context.startActivity(intent)
-                                                    }
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            } else Modifier
-                                        ) {
-                                            if (hasWhatsApp) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(14.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(0xFF25D366)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Call,
-                                                        contentDescription = "WhatsApp",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(9.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                            }
-                                            Text(
-                                                text = rawPhone,
-                                                style = TextStyle(
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (hasWhatsApp) Color(0xFF1E7E34) else IosSystemBlue
-                                                )
-                                            )
-                                        }
-                                    }
                                 }
-
-                                Text(
-                                    text = client.address ?: "Sin dirección registrada",
-                                    style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
 
                             // Caja de Alerta de Saneamiento solo en Modo Censo
@@ -991,8 +1136,8 @@ fun MainMapScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFFFFF5E5))
-                                        .border(0.8.dp, Color(0xFFFFB74D), RoundedCornerShape(8.dp))
+                                        .background(IosColors.SystemAmberLight)
+                                        .border(0.8.dp, IosSystemAmber.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
                                         .padding(8.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1001,7 +1146,7 @@ fun MainMapScreen(
                                         Text(
                                             text = alertaTexto,
                                             fontSize = 11.sp,
-                                            color = Color(0xFFB25E00),
+                                            color = IosSystemAmber,
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
@@ -1112,6 +1257,149 @@ fun MainMapScreen(
             }
         }
     }
+}
+
+@Composable
+private fun CensoEditButton(
+    isSaneamientoRequerido: Boolean,
+    onClick: () -> Unit
+) {
+    val pulseAlpha = if (isSaneamientoRequerido) {
+        val infiniteTransition = rememberInfiniteTransition(label = "pulsePencil")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(550, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        )
+        animated
+    } else {
+        1f
+    }
+
+    val buttonBg = if (isSaneamientoRequerido) IosColors.SystemRedLight.copy(alpha = pulseAlpha) else IosFillQuaternary
+    val iconTint = if (isSaneamientoRequerido) IosSystemRed else IosSystemBlue
+
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(buttonBg)
+            .border(if (isSaneamientoRequerido) 1.dp else 0.dp, IosSystemRed.copy(alpha = pulseAlpha), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Default.Edit, contentDescription = "Editar", tint = iconTint, modifier = Modifier.size(14.dp))
+    }
+}
+
+private data class BlurredMapStrip(
+    val bitmap: ImageBitmap,
+    val stripTopPx: Int,
+    val stripWidthPx: Int,
+    val stripHeightPx: Int
+)
+
+private fun captureBlurredMapBottomStrip(mapView: MapView, desiredStripHeightPx: Int): BlurredMapStrip? {
+    if (!mapView.isLaidOut) return null
+    val mapW = mapView.width
+    val mapH = mapView.height
+    if (mapW <= 0 || mapH <= 0) return null
+
+    val stripH = desiredStripHeightPx.coerceAtMost(mapH).coerceAtLeast(1)
+    val stripTop = (mapH - stripH).coerceAtLeast(0)
+    val scale = 0.20f
+    val bmpW = (mapW * scale).toInt().coerceAtLeast(8)
+    val bmpH = (stripH * scale).toInt().coerceAtLeast(8)
+
+    return try {
+        val rawBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(rawBmp)
+        canvas.save()
+        canvas.scale(scale, scale)
+        canvas.translate(0f, -stripTop.toFloat())
+        mapView.draw(canvas)
+        canvas.restore()
+
+        fastBoxBlurInPlace(rawBmp, radius = 6, passes = 2)
+        BlurredMapStrip(
+            bitmap = rawBmp.asImageBitmap(),
+            stripTopPx = stripTop,
+            stripWidthPx = mapW,
+            stripHeightPx = stripH
+        )
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+/**
+ * Desenfoque separable rápido O(w*h) en 2 pasadas sobre bitmap reducido (equivale a un blur gaussiano ~20dp).
+ */
+private fun fastBoxBlurInPlace(bitmap: Bitmap, radius: Int, passes: Int) {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w < 2 || h < 2 || radius < 1) return
+
+    val pixels = IntArray(w * h)
+    val temp = IntArray(w * h)
+    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    val window = radius * 2 + 1
+
+    repeat(passes) {
+        // Pasada horizontal
+        for (y in 0 until h) {
+            val rowOffset = y * w
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (k in -radius..radius) {
+                val px = pixels[rowOffset + k.coerceIn(0, w - 1)]
+                rSum += (px ushr 16) and 0xFF
+                gSum += (px ushr 8) and 0xFF
+                bSum += px and 0xFF
+            }
+            for (x in 0 until w) {
+                temp[rowOffset + x] = (0xFF shl 24) or
+                    ((rSum / window) shl 16) or
+                    ((gSum / window) shl 8) or
+                    (bSum / window)
+                val outPx = pixels[rowOffset + (x - radius).coerceIn(0, w - 1)]
+                val inPx = pixels[rowOffset + (x + radius + 1).coerceIn(0, w - 1)]
+                rSum += ((inPx ushr 16) and 0xFF) - ((outPx ushr 16) and 0xFF)
+                gSum += ((inPx ushr 8) and 0xFF) - ((outPx ushr 8) and 0xFF)
+                bSum += (inPx and 0xFF) - (outPx and 0xFF)
+            }
+        }
+        // Pasada vertical
+        for (x in 0 until w) {
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (k in -radius..radius) {
+                val px = temp[k.coerceIn(0, h - 1) * w + x]
+                rSum += (px ushr 16) and 0xFF
+                gSum += (px ushr 8) and 0xFF
+                bSum += px and 0xFF
+            }
+            for (y in 0 until h) {
+                pixels[y * w + x] = (0xFF shl 24) or
+                    ((rSum / window) shl 16) or
+                    ((gSum / window) shl 8) or
+                    (bSum / window)
+                val outPx = temp[(y - radius).coerceIn(0, h - 1) * w + x]
+                val inPx = temp[(y + radius + 1).coerceIn(0, h - 1) * w + x]
+                rSum += ((inPx ushr 16) and 0xFF) - ((outPx ushr 16) and 0xFF)
+                gSum += ((inPx ushr 8) and 0xFF) - ((outPx ushr 8) and 0xFF)
+                bSum += (inPx and 0xFF) - (outPx and 0xFF)
+            }
+        }
+    }
+    bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+}
 
 private object MarkerDrawableCache {
     private var userBitmap: Bitmap? = null
