@@ -21,6 +21,8 @@ data class ProductoSugeridoDto(
     @SerializedName("cant_sugerida") val cantSugerida: Int = 0,
     @SerializedName("estado") val estado: String = "",
     @SerializedName("pct_avance") val pctAvance: Double = 0.0,
+    @SerializedName("precio_lista") val precioLista: Double? = null,
+    @SerializedName("precio_marcaje") val precioMarcaje: Double? = null,
     @SerializedName("historico_mensual") val historicoMensual: List<HistoricoMensualProductoDto> = emptyList(),
     @SerializedName("historico_compras") val historicoCompras: List<HistoricoCompraProductoDto> = emptyList()
 )
@@ -43,6 +45,8 @@ data class HistoricoCompraProductoDto(
 data class ClienteAvanceResponseDto(
     @SerializedName(value = "status", alternate = ["success"]) val status: String? = "success",
     @SerializedName(value = "cliente_id", alternate = ["id"]) val clienteId: Long = 0L,
+    @SerializedName("cliente") val cliente: String? = null,
+    @SerializedName("dia_visita") val diaVisita: String? = null,
     @SerializedName("objetivo_al_dia") val objetivoAlDia: Double = 0.0,
     @SerializedName("venta_acumulada") val ventaAcumulada: Double = 0.0
 )

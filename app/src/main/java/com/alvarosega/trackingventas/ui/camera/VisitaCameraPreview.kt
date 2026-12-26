@@ -1,12 +1,15 @@
 package com.alvarosega.trackingventas.ui.camera
 
 import android.util.Log
+import android.util.Size
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -79,8 +82,19 @@ fun VisitaCameraPreview(
                         it.surfaceProvider = previewView.surfaceProvider
                     }
 
+                    val resolutionSelector = ResolutionSelector.Builder()
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(1280, 960),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                            )
+                        )
+                        .build()
+
                     val capture = ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setResolutionSelector(resolutionSelector)
+                        .setJpegQuality(80)
                         .build()
 
                     imageCapture = capture
@@ -170,7 +184,7 @@ fun VisitaCameraPreview(
                                 ContextCompat.getMainExecutor(context),
                                 object : ImageCapture.OnImageSavedCallback {
                                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                        isCapturing = false
+                                        // Mantener isCapturing = true mientras onPhotoCaptured comprime y cierra la vista
                                         onPhotoCaptured()
                                     }
 

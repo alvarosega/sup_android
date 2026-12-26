@@ -17,6 +17,9 @@ interface VisitaDao {
     @Query("UPDATE visitas SET isSynced = 1 WHERE id = :id")
     suspend fun markAsSynced(id: Long)
 
+    @Query("UPDATE visitas SET photoPath = :photoPath WHERE id = :id")
+    suspend fun updatePhotoPath(id: Long, photoPath: String)
+
     @Query("SELECT DISTINCT clientId FROM visitas WHERE clientId IS NOT NULL")
     suspend fun getAllVisitedClientIds(): List<Long>
 

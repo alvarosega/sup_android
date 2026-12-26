@@ -7,20 +7,15 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import com.alvarosega.trackingventas.data.local.ModuleConfigManager
-import com.alvarosega.trackingventas.data.local.dao.DeviceEventDao
 import com.alvarosega.trackingventas.data.local.dao.InventarioClienteDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
 import com.alvarosega.trackingventas.data.local.dao.VisitaDao
-import com.alvarosega.trackingventas.data.local.entity.DeviceEventEntity
 import com.alvarosega.trackingventas.data.local.entity.InventarioClienteEntity
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
+import com.alvarosega.trackingventas.data.local.entity.VisitaActivityType
 import com.alvarosega.trackingventas.data.local.entity.VisitaEntity
+import com.alvarosega.trackingventas.data.local.entity.VisitaEvidenceLocal
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
@@ -29,8 +24,8 @@ import com.alvarosega.trackingventas.data.remote.dto.InventarioProductoHistorial
 import com.alvarosega.trackingventas.data.remote.dto.ProductoInventarioDto
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
 import com.alvarosega.trackingventas.util.ExifMetadataHelper
-import com.alvarosega.trackingventas.worker.InventarioSyncWorker
-import com.alvarosega.trackingventas.worker.VisitaSyncWorker
+import com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper
+import com.alvarosega.trackingventas.worker.SyncScheduler
 import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,6 +39,12 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
+
+data class CapturedVisitEvidence(
+    val file: File,
+    val activityType: VisitaActivityType,
+    val capturedAt: String
+)
 
 sealed interface ProximityUiState {
     object Idle : ProximityUiState
@@ -61,7 +62,6 @@ class VisitaViewModel @Inject constructor(
     private val locationClient: LocationClient,
     private val planRuteoDao: PlanRuteoDao,
     private val visitaDao: VisitaDao,
-    private val deviceEventDao: DeviceEventDao,
     private val serverTimeManager: ServerTimeManager,
     private val apiService: VisitaApiService,
     private val inventarioClienteDao: InventarioClienteDao,
@@ -78,8 +78,8 @@ class VisitaViewModel @Inject constructor(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    private val _capturedPhotos = MutableStateFlow<List<File>>(emptyList())
-    val capturedPhotos: StateFlow<List<File>> = _capturedPhotos.asStateFlow()
+    private val _capturedEvidences = MutableStateFlow<List<CapturedVisitEvidence>>(emptyList())
+    val capturedEvidences: StateFlow<List<CapturedVisitEvidence>> = _capturedEvidences.asStateFlow()
 
     // ESTADO PARA INVENTARIO EN PDV INTEGRADO EN VISITA
     private val _productosHistorial = MutableStateFlow<List<InventarioProductoHistorialDto>>(emptyList())
@@ -97,6 +97,18 @@ class VisitaViewModel @Inject constructor(
 
     private val _isLoadingSugerido = MutableStateFlow(false)
     val isLoadingSugerido: StateFlow<Boolean> = _isLoadingSugerido.asStateFlow()
+
+    private val _ultimasVisitasState = MutableStateFlow<com.alvarosega.trackingventas.data.remote.dto.UltimasVisitasResponse?>(null)
+    val ultimasVisitasState: StateFlow<com.alvarosega.trackingventas.data.remote.dto.UltimasVisitasResponse?> = _ultimasVisitasState.asStateFlow()
+
+    private val _isLoadingUltimasVisitas = MutableStateFlow(false)
+    val isLoadingUltimasVisitas: StateFlow<Boolean> = _isLoadingUltimasVisitas.asStateFlow()
+
+    private val _ultimasVisitasError = MutableStateFlow(false)
+    val ultimasVisitasError: StateFlow<Boolean> = _ultimasVisitasError.asStateFlow()
+
+    @Volatile
+    private var latestUltimasVisitasClientId: Long = 0L
 
     var activePhotoFile: File? = null
     var capturedLocation: Location? = null
@@ -121,9 +133,11 @@ class VisitaViewModel @Inject constructor(
     }
 
     fun startVisitaForClient(client: PlanRuteoEntity, distanceMeters: Float, lat: Double, lon: Double, accuracy: Float) {
-        _capturedPhotos.value = emptyList()
+        _capturedEvidences.value = emptyList()
         _stockMap.value = emptyMap()
         _sugeridoState.value = null
+        _ultimasVisitasState.value = null
+        _ultimasVisitasError.value = false
         activePhotoFile = null
         val loc = Location("FusedLocation").apply {
             latitude = lat
@@ -138,6 +152,7 @@ class VisitaViewModel @Inject constructor(
             fetchHistorialProductos(client.clientId)
         }
         fetchSugeridoCliente(client.clientId)
+        fetchUltimasVisitasCliente(client.clientId)
     }
 
     fun fetchHistorialProductos(clienteId: Long) {
@@ -210,7 +225,13 @@ class VisitaViewModel @Inject constructor(
                 if (response.isSuccessful && response.body() != null) {
                     val body = response.body()!!
                     _sugeridoState.value = body
-                    persistAndEmitClienteAvance(clienteId, body.objetivoAlDia, body.ventaAcumulada)
+                    persistAndEmitClienteAvance(
+                        clienteId = clienteId,
+                        objetivoAlDia = body.objetivoAlDia,
+                        ventaAcumulada = body.ventaAcumulada,
+                        clienteNombre = body.cliente,
+                        diaVisita = body.diaVisita
+                    )
                     Log.d(TAG, "Sugerido cargado para cliente #$clienteId: Obj=${body.objetivoAlDia}, Acum=${body.ventaAcumulada}")
                 } else {
                     val err = response.errorBody()?.string()
@@ -233,7 +254,13 @@ class VisitaViewModel @Inject constructor(
                 val response = apiService.getAvanceCliente(clienteId, ruta, fechaCorte)
                 if (response.isSuccessful && response.body() != null) {
                     val body = response.body()!!
-                    persistAndEmitClienteAvance(clienteId, body.objetivoAlDia, body.ventaAcumulada)
+                    persistAndEmitClienteAvance(
+                        clienteId = clienteId,
+                        objetivoAlDia = body.objetivoAlDia,
+                        ventaAcumulada = body.ventaAcumulada,
+                        clienteNombre = body.cliente,
+                        diaVisita = body.diaVisita
+                    )
                     Log.d(TAG, "Avance refrescado para cliente #$clienteId: Obj=${body.objetivoAlDia}, Acum=${body.ventaAcumulada}")
                 }
             } catch (e: Exception) {
@@ -242,16 +269,58 @@ class VisitaViewModel @Inject constructor(
         }
     }
 
+    fun fetchUltimasVisitasCliente(clienteId: Long, limit: Int = 4) {
+        if (clienteId <= 0L) {
+            _ultimasVisitasState.value = null
+            _ultimasVisitasError.value = false
+            return
+        }
+        latestUltimasVisitasClientId = clienteId
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingUltimasVisitas.value = true
+            _ultimasVisitasError.value = false
+            try {
+                val response = apiService.getUltimasVisitasCliente(clienteId.toInt(), limit)
+                if (latestUltimasVisitasClientId != clienteId) return@launch
+                Log.d(TAG, "getUltimasVisitasCliente(#$clienteId) HTTP Code: ${response.code()}")
+                if (response.isSuccessful && response.body() != null) {
+                    _ultimasVisitasState.value = response.body()
+                    _ultimasVisitasError.value = false
+                } else {
+                    val err = response.errorBody()?.string()
+                    Log.w(TAG, "Error HTTP ${response.code()} consultando últimas visitas de cliente #$clienteId: $err")
+                    _ultimasVisitasState.value = null
+                    _ultimasVisitasError.value = true
+                }
+            } catch (e: Exception) {
+                if (latestUltimasVisitasClientId != clienteId) return@launch
+                Log.w(TAG, "Sin red o excepción consultando últimas visitas de cliente #$clienteId", e)
+                _ultimasVisitasState.value = null
+                _ultimasVisitasError.value = true
+            } finally {
+                if (latestUltimasVisitasClientId == clienteId) {
+                    _isLoadingUltimasVisitas.value = false
+                }
+            }
+        }
+    }
+
     private suspend fun persistAndEmitClienteAvance(
         clienteId: Long,
         objetivoAlDia: Double,
-        ventaAcumulada: Double
+        ventaAcumulada: Double,
+        clienteNombre: String? = null,
+        diaVisita: String? = null
     ) {
         planRuteoDao.updateClienteAvance(clienteId, objetivoAlDia, ventaAcumulada)
         val currentState = _proximityState.value
         if (currentState is ProximityUiState.SingleClientMatch && currentState.client.clientId == clienteId) {
+            val updatedName = currentState.client.clientName.ifBlank { clienteNombre?.trim().orEmpty() }
+            val updatedDay = currentState.client.day.ifBlank { diaVisita?.trim().orEmpty() }
             _proximityState.value = currentState.copy(
                 client = currentState.client.copy(
+                    clientName = updatedName,
+                    day = updatedDay,
                     objetivoAlDia = objetivoAlDia,
                     ventaAcumulada = ventaAcumulada
                 )
@@ -275,9 +344,12 @@ class VisitaViewModel @Inject constructor(
     }
 
     fun resetForm() {
-        _capturedPhotos.value = emptyList()
+        _capturedEvidences.value = emptyList()
         _productosHistorial.value = emptyList()
         _stockMap.value = emptyMap()
+        _ultimasVisitasState.value = null
+        _ultimasVisitasError.value = false
+        latestUltimasVisitasClientId = 0L
         activePhotoFile = null
         capturedLocation = null
         _proximityState.value = ProximityUiState.Idle
@@ -292,21 +364,17 @@ class VisitaViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             _proximityState.value = ProximityUiState.Loading
             val currentLocation = locationClient.getCurrentLocation()
+            val spoofingReason = locationClient.consumeLastSpoofingReason()
+                ?: LocationAntiSpoofingHelper.detectSpoofingReason(currentLocation, context)
 
-            if (currentLocation == null) {
-                _proximityState.value = ProximityUiState.OutOfRange("Imposible obtener coordenadas GPS válidas.")
+            if (spoofingReason != null) {
+                Log.w(TAG, "Intento de visita bloqueado por anti-spoofing: $spoofingReason")
+                _proximityState.value = ProximityUiState.OutOfRange("Ubicación simulada o Fake GPS detectado. Acción bloqueada por seguridad.")
                 return@launch
             }
 
-            if (com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.isMockLocation(currentLocation, context)) {
-                deviceEventDao.insertEvent(
-                    DeviceEventEntity(
-                        eventType = "MOCK_LOCATION_VISITA_BLOCKED",
-                        details = "Intento de visita con ubicación simulada o aplicación Fake GPS",
-                        recordedAt = serverTimeManager.getBoliviaTimestamp()
-                    )
-                )
-                _proximityState.value = ProximityUiState.OutOfRange("Ubicación simulada detectada. Acción bloqueada por seguridad.")
+            if (currentLocation == null) {
+                _proximityState.value = ProximityUiState.OutOfRange("Imposible obtener coordenadas GPS válidas.")
                 return@launch
             }
 
@@ -337,19 +405,10 @@ class VisitaViewModel @Inject constructor(
     fun createPrivatePhotoFile(): File {
         val dir = File(context.filesDir, "visitas_evidence").apply { mkdirs() }
         val secureNow = serverTimeManager.getSecureCurrentTimeMillis()
-        val count = _capturedPhotos.value.size + 1
+        val count = _capturedEvidences.value.size + 1
         val file = File(dir, "VISITA_${secureNow}_$count.jpg")
         activePhotoFile = file
         return file
-    }
-
-    fun onPhotoTakenSuccessfully() {
-        val file = activePhotoFile
-        if (file != null && file.exists() && file.length() > 0) {
-            if (!_capturedPhotos.value.contains(file)) {
-                _capturedPhotos.value = _capturedPhotos.value + file
-            }
-        }
     }
 
     fun getOrCreatePrivatePhotoFile(): File {
@@ -357,12 +416,18 @@ class VisitaViewModel @Inject constructor(
     }
 
     fun removeCapturedPhoto(file: File) {
-        _capturedPhotos.value = _capturedPhotos.value.filter { it != file }
+        _capturedEvidences.value = _capturedEvidences.value.filter { it.file != file }
         if (file.exists()) {
             file.delete()
         }
         if (activePhotoFile == file) {
-            activePhotoFile = _capturedPhotos.value.lastOrNull()
+            activePhotoFile = _capturedEvidences.value.lastOrNull()?.file
+        }
+    }
+
+    fun updateEvidenceActivityType(file: File, activityType: VisitaActivityType) {
+        _capturedEvidences.value = _capturedEvidences.value.map { evidence ->
+            if (evidence.file == file) evidence.copy(activityType = activityType) else evidence
         }
     }
 
@@ -371,29 +436,42 @@ class VisitaViewModel @Inject constructor(
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
-    fun processCapturedPhoto(sellerCode: String, onComplete: () -> Unit) {
+    fun processCapturedPhoto(
+        sellerCode: String,
+        activityType: VisitaActivityType = VisitaActivityType.EXHIBICION_POP,
+        onComplete: () -> Unit
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val file = activePhotoFile
             val loc = capturedLocation
+            val capturedTimestamp = serverTimeManager.getBoliviaTimestamp()
             if (file != null && file.exists() && file.length() > 0) {
-                if (loc != null) {
+                try {
                     val serverTime = serverTimeManager.getSecureCurrentTimeMillis()
-                    loc.time = serverTime
+                    loc?.time = serverTime
                     ExifMetadataHelper.compressAndInjectMetadata(
                         photoFile = file,
                         location = loc,
-                        sellerCode = sellerCode,
+                        sellerCode = sellerCode.ifBlank { sessionPreferences.activeRoute.value },
                         serverTimeMillis = serverTime
                     )
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Error procesando foto de visita, aplicando respaldo ensureUploadSize", e)
+                    ExifMetadataHelper.ensureUploadSize(file)
                 }
             }
             withContext(Dispatchers.Main) {
                 val currentFile = activePhotoFile
                 if (currentFile != null && currentFile.exists() && currentFile.length() > 0) {
-                    if (!_capturedPhotos.value.contains(currentFile)) {
-                        _capturedPhotos.value = _capturedPhotos.value + currentFile
+                    val existingIdx = _capturedEvidences.value.indexOfFirst { it.file == currentFile }
+                    if (existingIdx == -1) {
+                        _capturedEvidences.value = _capturedEvidences.value + CapturedVisitEvidence(
+                            file = currentFile,
+                            activityType = activityType,
+                            capturedAt = capturedTimestamp
+                        )
                     } else {
-                        _capturedPhotos.value = _capturedPhotos.value.toList()
+                        _capturedEvidences.value = _capturedEvidences.value.toList()
                     }
                 }
                 onComplete()
@@ -420,7 +498,7 @@ class VisitaViewModel @Inject constructor(
         }
 
         if (!sessionPreferences.isOperationActive.value) {
-            _errorMessage.value = "Operación no iniciada. Debe iniciar operación primero."
+            _errorMessage.value = "Fuera de horario laboral. No se pueden registrar visitas en este momento."
             return
         }
 
@@ -429,10 +507,10 @@ class VisitaViewModel @Inject constructor(
             return
         }
 
-        val photos = _capturedPhotos.value
+        val evidences = _capturedEvidences.value.filter { it.file.exists() && it.file.length() > 0L }
         val loc = capturedLocation
 
-        if (photos.isEmpty() || !photos.any { it.exists() }) {
+        if (evidences.isEmpty()) {
             _errorMessage.value = "Debe tomar al menos una fotografía de evidencia."
             return
         }
@@ -443,14 +521,35 @@ class VisitaViewModel @Inject constructor(
         }
 
         val currentRoute = sessionPreferences.activeRoute.value
-        val photoPathsString = photos.filter { it.exists() }.joinToString("|") { it.absolutePath }
+        val photoPathsString = evidences.joinToString("|") { it.file.absolutePath }
 
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    val visitedAt = serverTimeManager.getBoliviaTimestamp()
+                val spoofingError: String? = withContext(Dispatchers.IO) {
+                    // Revalidación obligatoria anti-Fake GPS antes de persistir la visita (reutiliza caché real <15s)
+                    val verifiedLoc = locationClient.getCurrentLocation()
+                    val spoofReason = locationClient.consumeLastSpoofingReason()
+                        ?: LocationAntiSpoofingHelper.detectSpoofingReason(verifiedLoc ?: loc, context)
 
-                    // 1. Guardar la Visita
+                    if (spoofReason != null) {
+                        Log.w(TAG, "Guardado de visita bloqueado por anti-spoofing: $spoofReason")
+                        return@withContext "Ubicación simulada o Fake GPS detectado. Visita bloqueada por seguridad."
+                    }
+
+                    val finalLoc = verifiedLoc ?: loc
+                    val visitedAt = serverTimeManager.getBoliviaTimestamp()
+                    val isMockFlag = LocationAntiSpoofingHelper.isMockFlagSet(finalLoc)
+
+                    val evidencesPayload = evidences.map { item ->
+                        VisitaEvidenceLocal(
+                            filePath = item.file.absolutePath,
+                            activityType = VisitaActivityType.normalize(item.activityType.apiValue, status),
+                            capturedAt = item.capturedAt.ifBlank { visitedAt }
+                        )
+                    }
+                    val evidencesJson = Gson().toJson(evidencesPayload)
+
+                    // 1. Guardar la Visita con sus evidencias 1:N
                     val visita = VisitaEntity(
                         uuid = UUID.randomUUID().toString(),
                         clientId = if (isOpportunity) null else selectedClient?.clientId,
@@ -459,14 +558,15 @@ class VisitaViewModel @Inject constructor(
                         isOpportunity = isOpportunity,
                         opportunityClientName = if (isOpportunity) opportunityClientName else null,
                         distanceToClient = distanceToClientMeters,
-                        isMockLocation = loc.isFromMockProvider,
-                        latitude = loc.latitude,
-                        longitude = loc.longitude,
-                        accuracy = loc.accuracy,
+                        isMockLocation = isMockFlag,
+                        latitude = finalLoc.latitude,
+                        longitude = finalLoc.longitude,
+                        accuracy = finalLoc.accuracy,
                         photoPath = photoPathsString,
                         comments = comments,
                         visitedAt = visitedAt,
-                        isSynced = false
+                        isSynced = false,
+                        evidencesJson = evidencesJson
                     )
 
                     val insertedId = visitaDao.insertVisita(visita)
@@ -478,7 +578,7 @@ class VisitaViewModel @Inject constructor(
                         val itemsPayload = prods.mapIndexed { idx, prod ->
                             val key = getProdKey(prod, idx)
                             val valorStock = _stockMap.value[key]?.toIntOrNull() ?: 0
-                            val prodId = if (prod.productoId != null && prod.productoId > 0L) prod.productoId else (idx + 1L)
+                            val prodId = if (prod.productoId != null && prod.productoId!! > 0L) prod.productoId else (idx + 1L)
                             InventarioItemPayloadDto(
                                 productoId = prodId,
                                 codigoProducto = prod.codigo ?: "",
@@ -499,10 +599,10 @@ class VisitaViewModel @Inject constructor(
                             uuid = UUID.randomUUID().toString(),
                             clienteId = selectedClient.clientId.toString(),
                             clienteNombre = selectedClient.clientName,
-                            latitude = loc.latitude,
-                            longitude = loc.longitude,
-                            accuracy = loc.accuracy,
-                            isMockLocation = loc.isFromMockProvider,
+                            latitude = finalLoc.latitude,
+                            longitude = finalLoc.longitude,
+                            accuracy = finalLoc.accuracy,
+                            isMockLocation = isMockFlag,
                             comments = comments,
                             itemsJson = itemsJson,
                             createdAt = visitedAt,
@@ -521,11 +621,16 @@ class VisitaViewModel @Inject constructor(
                     }
 
                     enqueueVisitaSyncWorker()
+                    null
                 }
 
                 withContext(Dispatchers.Main) {
-                    resetForm()
-                    onSuccess()
+                    if (spoofingError != null) {
+                        _errorMessage.value = spoofingError
+                    } else {
+                        resetForm()
+                        onSuccess()
+                    }
                 }
             } catch (e: Throwable) {
                 Log.e(TAG, "Error crítico al registrar visita", e)
@@ -535,15 +640,11 @@ class VisitaViewModel @Inject constructor(
     }
 
     private fun enqueueVisitaSyncWorker() {
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-        val syncWork = OneTimeWorkRequestBuilder<VisitaSyncWorker>().setConstraints(constraints).build()
-        WorkManager.getInstance(context).enqueueUniqueWork("VisitaSyncWorker", ExistingWorkPolicy.KEEP, syncWork)
+        SyncScheduler.enqueueVisitaSync(context)
     }
 
     private fun enqueueInventarioSyncWorker() {
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-        val syncWork = OneTimeWorkRequestBuilder<InventarioSyncWorker>().setConstraints(constraints).build()
-        WorkManager.getInstance(context).enqueueUniqueWork("InventarioSyncWorker", ExistingWorkPolicy.KEEP, syncWork)
+        SyncScheduler.enqueueInventarioSync(context, delaySeconds = 2L)
     }
 
     fun clearError() {

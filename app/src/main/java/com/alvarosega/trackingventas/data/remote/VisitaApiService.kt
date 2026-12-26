@@ -1,6 +1,5 @@
 package com.alvarosega.trackingventas.data.remote
 
-import com.alvarosega.trackingventas.data.remote.dto.OportunidadesResponse
 import com.alvarosega.trackingventas.data.remote.dto.PlanRuteoDto
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
@@ -18,12 +17,10 @@ import retrofit2.http.Query
 
 interface VisitaApiService {
 
+    @Headers("Accept: application/json")
     @GET("api/plan-ruteo")
-    suspend fun getPlanRuteo(): Response<List<PlanRuteoDto>>
-
-    @GET("api/visitas/clientes")
-    suspend fun getVisitasClientes(
-        @Query("dia") dia: String? = null
+    suspend fun getPlanRuteo(
+        @Query("todos") todos: Int? = null
     ): Response<List<PlanRuteoDto>>
 
     @GET("api/pizarra")
@@ -32,13 +29,28 @@ interface VisitaApiService {
         @Query("ruta") ruta: String? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.PizarraResponseDto>
 
+    @Headers("Accept: application/json")
+    @GET("api/visitas/clientes/{clienteId}")
+    suspend fun getVisitaClienteDetalle(
+        @retrofit2.http.Path("clienteId") clienteId: Long
+    ): Response<com.alvarosega.trackingventas.data.remote.dto.VisitaClienteDetalleDto>
+
+    @Headers("Accept: application/json")
+    @GET("api/visitas/clientes")
+    suspend fun getVisitasClientes(
+        @Query("dia") dia: String? = null
+    ): Response<List<com.alvarosega.trackingventas.data.remote.dto.VisitaClienteLigeroDto>>
+
+    @Headers("Accept: application/json")
     @GET("api/visitas/clientes/{clienteId}/sugerido")
     suspend fun getSugeridoCliente(
         @retrofit2.http.Path("clienteId") clienteId: Long,
         @Query("ruta") ruta: String? = null,
-        @Query("dia") dia: String? = null
+        @Query("fecha_corte") fechaCorte: String? = null,
+        @Query("kpi") kpi: String? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.SugeridoResponseDto>
 
+    @Headers("Accept: application/json")
     @GET("api/visitas/clientes/{clienteId}/avance")
     suspend fun getAvanceCliente(
         @retrofit2.http.Path("clienteId") clienteId: Long,
@@ -46,21 +58,26 @@ interface VisitaApiService {
         @Query("fecha_corte") fechaCorte: String? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.ClienteAvanceResponseDto>
 
-    @GET("api/visitas/ruta/avance")
-    suspend fun getRutaAvance(): Response<com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto>
+    @Headers("Accept: application/json")
+    @GET("api/visitas/clientes/{clienteId}/ultimas")
+    suspend fun getUltimasVisitasCliente(
+        @retrofit2.http.Path("clienteId") clienteId: Int,
+        @Query("limit") limit: Int = 4
+    ): Response<com.alvarosega.trackingventas.data.remote.dto.UltimasVisitasResponse>
 
+    @Headers("Accept: application/json")
     @GET("api/ruta/avance")
     suspend fun getRutaAvanceAlias(): Response<com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto>
 
+    @Headers("Accept: application/json")
+    @GET("api/visitas/ruta/avance")
+    suspend fun getRutaAvance(): Response<com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto>
+
+    @Headers("Accept: application/json")
     @GET("api/fronteras/ruta")
     suspend fun getFronteraRuta(
         @Query("ruta") rutaOpcional: String? = null
     ): Response<ResponseBody>
-
-    @GET("api/oportunidades")
-    suspend fun getOportunidades(
-        @Query("dia") dia: String? = null
-    ): Response<OportunidadesResponse>
 
     @Headers(
         "Accept: application/json",
@@ -195,8 +212,18 @@ interface VisitaApiService {
         @Query("search") search: String? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.HistorialAltasResponseDto>
 
+    @Headers("Accept: application/json")
     @GET("api/clientes/{cliente_id}")
     suspend fun getClienteEdicion(
         @retrofit2.http.Path("cliente_id") clienteId: Long
     ): Response<com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionResponseDto>
+
+    @Headers("Accept: application/json")
+    @GET("api/productos/precios")
+    suspend fun getProductosPrecios(
+        @Query("q") query: String? = null,
+        @Query("categoria") categoria: String? = null,
+        @Query("solo_con_precio") soloConPrecio: Boolean = false,
+        @Query("limit") limit: Int? = null
+    ): Response<com.alvarosega.trackingventas.data.remote.dto.ProductosPreciosResponse>
 }

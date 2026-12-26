@@ -3,17 +3,23 @@ package com.alvarosega.trackingventas.worker
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkerParameters
 import com.alvarosega.trackingventas.data.local.dao.VisitaDao
+import com.alvarosega.trackingventas.data.local.entity.VisitaActivityType
+import com.alvarosega.trackingventas.data.local.entity.VisitaEntity
+import com.alvarosega.trackingventas.data.local.entity.VisitaEvidenceLocal
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
+import com.alvarosega.trackingventas.util.ExifMetadataHelper
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 
 class VisitaSyncWorker(
@@ -30,11 +36,61 @@ class VisitaSyncWorker(
 
     companion object {
         private const val TAG = "VISITA_DEBUG"
+
+        /**
+         * Construye el payload multipart/form-data estricto de POST /api/visitas (1:N):
+         * - Sin campos `photo` ni `photo_path` a nivel raíz (rechazados con 422).
+         * - Evidencias indexadas como `evidences[i][photo]`, `evidences[i][activity_type]` y `evidences[i][captured_at]`.
+         */
+        fun buildVisitaMultipartBody(
+            visita: VisitaEntity,
+            evidences: List<Pair<VisitaEvidenceLocal, File>>
+        ): MultipartBody {
+            require(evidences.isNotEmpty()) { "Se requiere al menos una evidencia fotográfica para POST /api/visitas" }
+
+            val builder = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("uuid", visita.uuid)
+                .addFormDataPart("status", visita.status)
+                .addFormDataPart("route", visita.route)
+                .addFormDataPart("is_opportunity", if (visita.isOpportunity) "1" else "0")
+                .addFormDataPart("latitude", visita.latitude.toString())
+                .addFormDataPart("longitude", visita.longitude.toString())
+                .addFormDataPart("accuracy", visita.accuracy.toString())
+                .addFormDataPart("visited_at", visita.visitedAt)
+                .addFormDataPart("is_mock_location", if (visita.isMockLocation) "1" else "0")
+
+            if (visita.clientId != null) {
+                builder.addFormDataPart("client_id", visita.clientId.toString())
+            }
+            if (!visita.comments.isNullOrBlank()) {
+                builder.addFormDataPart("comments", visita.comments)
+            }
+            if (!visita.opportunityClientName.isNullOrBlank()) {
+                builder.addFormDataPart("opportunity_client_name", visita.opportunityClientName)
+            }
+            if (visita.distanceToClient != null) {
+                builder.addFormDataPart("distance_to_client", visita.distanceToClient.toString())
+            }
+
+            evidences.forEachIndexed { index, (evidenceMeta, photoFile) ->
+                val photoRequestBody = photoFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                val normalizedType = VisitaActivityType.normalize(evidenceMeta.activityType, visita.status)
+                builder.addFormDataPart("evidences[$index][photo]", photoFile.name, photoRequestBody)
+                builder.addFormDataPart("evidences[$index][activity_type]", normalizedType)
+                val capturedAt = evidenceMeta.capturedAt.trim().ifBlank { visita.visitedAt }
+                if (capturedAt.isNotBlank()) {
+                    builder.addFormDataPart("evidences[$index][captured_at]", capturedAt)
+                }
+            }
+
+            return builder.build()
+        }
     }
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         Log.d(TAG, "VisitaSyncWorker: Ejecutando tarea doWork()")
-        return try {
+        try {
             val entryPoint = EntryPointAccessors.fromApplication(
                 applicationContext,
                 VisitaSyncWorkerEntryPoint::class.java
@@ -46,71 +102,92 @@ class VisitaSyncWorker(
             Log.d(TAG, "VisitaSyncWorker: Visitas pendientes locales = ${pendingVisitas.size}")
 
             if (pendingVisitas.isEmpty()) {
-                return Result.success()
+                return@withContext Result.success()
             }
 
-            for (visita in pendingVisitas) {
-                val photoFiles = visita.getPhotoPathList().map { File(it) }.filter { it.exists() }
-                if (photoFiles.isEmpty()) {
-                    Log.e(TAG, "Ninguna foto encontrada para visita ID ${visita.id}: ${visita.photoPath}")
+            SyncUploadCoordinator.applyBatchStartJitter()
+
+            val batch = pendingVisitas.take(SyncUploadCoordinator.MAX_PHOTO_ITEMS_PER_BATCH)
+            val skippedPermanentIds = mutableSetOf<Long>()
+            var hitTransientError = false
+
+            for (visita in batch) {
+                val validEvidences = visita.getEvidencesList()
+                    .map { ev -> ev to File(ev.filePath) }
+                    .filter { (_, file) -> file.exists() && file.length() > 0L }
+
+                if (validEvidences.isEmpty()) {
+                    Log.e(TAG, "Ninguna evidencia fotográfica válida encontrada para visita ID ${visita.id}: ${visita.photoPath}")
+                    skippedPermanentIds.add(visita.id)
                     continue
                 }
 
-                Log.d(TAG, "Enviando visita ID ${visita.id}. Total fotos a procesar: ${photoFiles.size}")
-                var allPhotosUploadedSuccessfully = true
+                // Garantizar compresión <= 300 KB en cada evidencia antes de construir el multipart 1:N
+                validEvidences.forEach { (_, photoFile) ->
+                    ExifMetadataHelper.ensureUploadSize(photoFile)
+                }
 
-                for ((index, photoFile) in photoFiles.withIndex()) {
-                    val photoRequestBody = photoFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
-                    val photoUuid = if (index == 0 && visita.uuid.length == 36) {
-                        visita.uuid
-                    } else {
-                        java.util.UUID.randomUUID().toString()
+                val totalKb = validEvidences.sumOf { (_, f) -> f.length() } / 1024
+                Log.d(TAG, "Enviando visita ID ${visita.id} (uuid=${visita.uuid}) con ${validEvidences.size} evidencia(s) ($totalKb KB)")
+
+                val multipartBody = buildVisitaMultipartBody(visita, validEvidences)
+
+                val response = try {
+                    SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = true) {
+                        apiService.storeVisita(multipartBody)
                     }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Error de red/timeout subiendo visita ${visita.id}: ${e.message}")
+                    hitTransientError = true
+                    break
+                }
 
-                    val builder = MultipartBody.Builder()
-                        .setType(MultipartBody.FORM)
-                        .addFormDataPart("photo", photoFile.name, photoRequestBody)
-                        .addFormDataPart("uuid", photoUuid)
-                        .addFormDataPart("status", visita.status)
-                        .addFormDataPart("route", visita.route)
-                        .addFormDataPart("is_opportunity", if (visita.isOpportunity) "1" else "0")
-                        .addFormDataPart("latitude", visita.latitude.toString())
-                        .addFormDataPart("longitude", visita.longitude.toString())
-                        .addFormDataPart("accuracy", visita.accuracy.toString())
-                        .addFormDataPart("is_mock_location", if (visita.isMockLocation) "1" else "0")
-                        .addFormDataPart("comments", visita.comments ?: "")
-                        .addFormDataPart("visited_at", visita.visitedAt)
+                val code = response.code()
+                Log.d(TAG, "storeVisita ID ${visita.id} (${validEvidences.size} evidencias, $totalKb KB) HTTP $code")
 
-                    if (visita.clientId != null) {
-                        builder.addFormDataPart("client_id", visita.clientId.toString())
+                when {
+                    SyncUploadCoordinator.isUnauthorized(code) -> {
+                        Log.w(TAG, "HTTP 401 en VisitaSyncWorker: sesión revocada, deteniendo sincronización.")
+                        return@withContext Result.failure()
                     }
-                    if (!visita.opportunityClientName.isNullOrBlank()) {
-                        builder.addFormDataPart("opportunity_client_name", visita.opportunityClientName)
+                    SyncUploadCoordinator.isSuccessOrDuplicate(code) -> {
+                        validEvidences.forEach { (_, photoFile) ->
+                            try {
+                                if (photoFile.exists()) photoFile.delete()
+                            } catch (_: Exception) {
+                            }
+                        }
+                        visitaDao.markAsSynced(visita.id)
+                        Log.d(TAG, "Visita local ${visita.id} sincronizada completamente con ${validEvidences.size} evidencia(s).")
                     }
-                    if (visita.distanceToClient != null) {
-                        builder.addFormDataPart("distance_to_client", visita.distanceToClient.toString())
+                    SyncUploadCoordinator.shouldPauseAndRetry(code) -> {
+                        val retryAfter = response.headers()["Retry-After"]
+                        Log.w(TAG, "Servidor ocupado/saturado (HTTP $code) en visita ${visita.id}. Pausando lote.")
+                        SyncUploadCoordinator.coolDownOnServerPressure(code, retryAfter)
+                        hitTransientError = true
+                        break
                     }
-
-                    val response = apiService.storeVisita(builder.build())
-
-                    Log.d(TAG, "storeVisita foto [$index/${photoFiles.size}] HTTP Status: ${response.code()}")
-
-                    if (response.isSuccessful) {
-                        Log.d(TAG, "Foto [$index/${photoFiles.size}] para visita ID ${visita.id} enviada correctamente")
-                    } else {
-                        allPhotosUploadedSuccessfully = false
+                    else -> {
+                        // Error 4xx puntual (ej. 422): registrar y no congelar el resto de visitas válidas
                         val errBody = response.errorBody()?.string()
-                        Log.e(TAG, "Error HTTP ${response.code()} en foto [$index]: $errBody")
+                        Log.e(TAG, "Error HTTP $code en visita ${visita.id} (se continúa con la cola): $errBody")
+                        skippedPermanentIds.add(visita.id)
                     }
                 }
+            }
 
-                if (allPhotosUploadedSuccessfully) {
-                    visitaDao.markAsSynced(visita.id)
-                    Log.d(TAG, "Visita local ${visita.id} con ${photoFiles.size} foto(s) sincronizada correctamente")
-                } else {
-                    Log.e(TAG, "Fallo al subir alguna foto de la visita ${visita.id}. Se reintentará cuando el servidor esté disponible.")
-                    return Result.retry()
-                }
+            if (hitTransientError) {
+                return@withContext Result.retry()
+            }
+
+            val stillPending = visitaDao.getPendingSyncVisitas().count { it.id !in skippedPermanentIds }
+            if (stillPending > 0) {
+                Log.d(TAG, "Lote completado. Quedan $stillPending visita(s); agendando siguiente lote en ${SyncUploadCoordinator.NEXT_BATCH_DELAY_SECONDS}s.")
+                SyncScheduler.enqueueVisitaSync(
+                    context = applicationContext,
+                    delaySeconds = SyncUploadCoordinator.NEXT_BATCH_DELAY_SECONDS,
+                    policy = ExistingWorkPolicy.APPEND_OR_REPLACE
+                )
             }
 
             Result.success()
