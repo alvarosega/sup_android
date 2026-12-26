@@ -1,34 +1,45 @@
 package com.alvarosega.trackingventas.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.googlefonts.Font
+import androidx.compose.ui.text.googlefonts.GoogleFont
+import com.alvarosega.trackingventas.R
 
-// Set of Material typography styles to start with
+private val googleFontProvider = GoogleFont.Provider(
+    providerAuthority = "com.google.android.gms.fonts",
+    providerPackage = "com.google.android.gms",
+    certificates = R.array.com_google_android_gms_fonts_certs
+)
+
+private val InterGoogleFont = GoogleFont("Inter")
+
+val InterFontFamily = FontFamily(
+    Font(googleFont = InterGoogleFont, fontProvider = googleFontProvider, weight = FontWeight.Normal),
+    Font(googleFont = InterGoogleFont, fontProvider = googleFontProvider, weight = FontWeight.Medium),
+    Font(googleFont = InterGoogleFont, fontProvider = googleFontProvider, weight = FontWeight.SemiBold),
+    Font(googleFont = InterGoogleFont, fontProvider = googleFontProvider, weight = FontWeight.Bold),
+    Font(googleFont = InterGoogleFont, fontProvider = googleFontProvider, weight = FontWeight.ExtraBold),
+    Font(googleFont = InterGoogleFont, fontProvider = googleFontProvider, weight = FontWeight.Black)
+)
+
+private val DefaultTypography = Typography()
+
 val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
+    displayLarge = DefaultTypography.displayLarge.copy(fontFamily = InterFontFamily),
+    displayMedium = DefaultTypography.displayMedium.copy(fontFamily = InterFontFamily),
+    displaySmall = DefaultTypography.displaySmall.copy(fontFamily = InterFontFamily),
+    headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = InterFontFamily),
+    headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = InterFontFamily),
+    headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = InterFontFamily),
+    titleLarge = DefaultTypography.titleLarge.copy(fontFamily = InterFontFamily),
+    titleMedium = DefaultTypography.titleMedium.copy(fontFamily = InterFontFamily),
+    titleSmall = DefaultTypography.titleSmall.copy(fontFamily = InterFontFamily),
+    bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = InterFontFamily),
+    bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = InterFontFamily),
+    bodySmall = DefaultTypography.bodySmall.copy(fontFamily = InterFontFamily),
+    labelLarge = DefaultTypography.labelLarge.copy(fontFamily = InterFontFamily),
+    labelMedium = DefaultTypography.labelMedium.copy(fontFamily = InterFontFamily),
+    labelSmall = DefaultTypography.labelSmall.copy(fontFamily = InterFontFamily)
 )
