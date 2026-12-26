@@ -1,6 +1,5 @@
 package com.alvarosega.trackingventas.ui.tracking
 
-import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,13 +10,17 @@ import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
-import com.alvarosega.trackingventas.data.remote.dto.OportunidadDto
+import com.alvarosega.trackingventas.data.remote.WorkdayStatusResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.PlanRuteoDto
+import com.alvarosega.trackingventas.data.remote.dto.findDoubleVisitClientIds
 import com.alvarosega.trackingventas.data.remote.dto.toEntity
+import com.alvarosega.trackingventas.data.time.ServerTimeManager
 import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +47,6 @@ data class LocationPoint(
 
 @HiltViewModel
 class MainMapViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val locationClient: LocationClient,
     private val planRuteoDao: PlanRuteoDao,
     private val visitaDao: VisitaDao,
@@ -52,14 +54,16 @@ class MainMapViewModel @Inject constructor(
     private val authApiService: AuthApiService,
     private val authRepository: com.alvarosega.trackingventas.data.repository.AuthRepository,
     private val moduleConfigManager: com.alvarosega.trackingventas.data.local.ModuleConfigManager,
-    private val sessionPreferences: SessionPreferences
+    private val sessionPreferences: SessionPreferences,
+    private val serverTimeManager: ServerTimeManager
 ) : ViewModel() {
 
     val isOperationActive: StateFlow<Boolean> = sessionPreferences.isOperationActive
     val activeRoute: StateFlow<String> = sessionPreferences.activeRoute
-    val userName: StateFlow<String> = MutableStateFlow(sessionPreferences.getUserNameDirect())
+    val userName: StateFlow<String> = sessionPreferences.username
     val activeDay: StateFlow<String> = sessionPreferences.activeDay
     val workdayLimitTime: StateFlow<String?> = sessionPreferences.workdayLimitTime
+    val workdayStatus: StateFlow<WorkdayStatusResponseDto?> = sessionPreferences.workdayStatus
     val activeModules: StateFlow<Map<String, Boolean>> = moduleConfigManager.activeModules
 
     private val _latestLocation = MutableStateFlow<LocationPoint?>(null)
@@ -86,22 +90,124 @@ class MainMapViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _showUnvisited = MutableStateFlow(false)
-    val showUnvisited: StateFlow<Boolean> = _showUnvisited.asStateFlow()
+    private val _showAllClients = MutableStateFlow(false)
+    val showAllClients: StateFlow<Boolean> = _showAllClients.asStateFlow()
 
-    fun toggleShowUnvisited() {
-        _showUnvisited.value = !_showUnvisited.value
+    private val _isLoadingClients = MutableStateFlow(false)
+    val isLoadingClients: StateFlow<Boolean> = _isLoadingClients.asStateFlow()
+
+    // Caché en memoria de detalles de clientes consultados bajo demanda al tocar un pin
+    private val _clientDetails = MutableStateFlow<Map<Long, PlanRuteoEntity>>(emptyMap())
+    val clientDetails: StateFlow<Map<Long, PlanRuteoEntity>> = _clientDetails.asStateFlow()
+
+    private val _loadingClientDetailId = MutableStateFlow<Long?>(null)
+    val loadingClientDetailId: StateFlow<Long?> = _loadingClientDetailId.asStateFlow()
+
+    private val _clientDetailErrorId = MutableStateFlow<Long?>(null)
+    val clientDetailErrorId: StateFlow<Long?> = _clientDetailErrorId.asStateFlow()
+
+    val doubleVisitClientIds: StateFlow<Set<Long>> = sessionPreferences.doubleVisitClientIds
+
+    private var syncPlanJob: Job? = null
+    private var detailLoadJob: Job? = null
+    @Volatile
+    private var dayClientIds: Set<Long> = emptySet()
+    @Volatile
+    private var hasLoadedDayClientIds: Boolean = false
+
+    fun toggleShowAllClients() {
+        val next = !_showAllClients.value
+        _showAllClients.value = next
+        syncPlanRuteo(showAll = next)
     }
 
-    // --- ESTADO EN MEMORIA PARA OPORTUNIDADES (SOLO LECTURA) ---
-    private val _showOpportunities = MutableStateFlow(false)
-    val showOpportunities: StateFlow<Boolean> = _showOpportunities.asStateFlow()
+    fun loadClientDetail(clientId: Long, forceRefresh: Boolean = false) {
+        if (clientId <= 0L) return
+        if (!forceRefresh && _clientDetails.value.containsKey(clientId)) {
+            _clientDetailErrorId.value = null
+            return
+        }
 
-    private val _opportunities = MutableStateFlow<List<OportunidadDto>>(emptyList())
-    val opportunities: StateFlow<List<OportunidadDto>> = _opportunities.asStateFlow()
+        detailLoadJob?.cancel()
+        detailLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            _loadingClientDetailId.value = clientId
+            _clientDetailErrorId.value = null
+            try {
+                val basePin = planRuteoDao.getClientById(clientId)
+                    ?: allClients.value.firstOrNull { it.clientId == clientId }
+                    ?: PlanRuteoEntity(
+                        clientId = clientId,
+                        clientName = "",
+                        route = activeRoute.value.ifBlank { "SIN_RUTA" },
+                        day = "",
+                        address = null,
+                        latitude = 0.0,
+                        longitude = 0.0,
+                        status = "active"
+                    )
 
-    private val _isLoadingOpportunities = MutableStateFlow(false)
-    val isLoadingOpportunities: StateFlow<Boolean> = _isLoadingOpportunities.asStateFlow()
+                val (clienteResp, avanceResp) = coroutineScope {
+                    val clienteDeferred = async {
+                        try {
+                            visitaApiService.getVisitaClienteDetalle(clientId)
+                        } catch (e: Exception) {
+                            Log.w("MAP_DETAIL", "Error consultando GET /api/visitas/clientes/$clientId", e)
+                            null
+                        }
+                    }
+                    val avanceDeferred = async {
+                        try {
+                            visitaApiService.getAvanceCliente(clientId)
+                        } catch (e: Exception) {
+                            Log.w("MAP_DETAIL", "Error consultando GET /api/visitas/clientes/$clientId/avance", e)
+                            null
+                        }
+                    }
+                    Pair(clienteDeferred.await(), avanceDeferred.await())
+                }
+
+                var enriched = basePin
+                var anySuccess = false
+
+                val clienteData = if (clienteResp?.isSuccessful == true) clienteResp.body() else null
+                if (clienteData != null) {
+                    enriched = clienteData.mergeInto(enriched)
+                    if (clienteData.hasDoubleVisit()) {
+                        val updatedDoubleIds = sessionPreferences.getDoubleVisitClientIdsDirect() + clientId
+                        sessionPreferences.saveDoubleVisitClientIds(updatedDoubleIds)
+                    }
+                    anySuccess = true
+                }
+
+                val avanceData = if (avanceResp?.isSuccessful == true) avanceResp.body() else null
+                if (avanceData != null) {
+                    enriched = enriched.copy(
+                        clientName = enriched.clientName.ifBlank { avanceData.cliente?.trim().orEmpty() },
+                        day = enriched.day.ifBlank { avanceData.diaVisita?.trim().orEmpty() },
+                        objetivoAlDia = avanceData.objetivoAlDia,
+                        ventaAcumulada = avanceData.ventaAcumulada
+                    )
+                    anySuccess = true
+                }
+
+                if (anySuccess) {
+                    planRuteoDao.insertIfNotExists(listOf(enriched))
+                    _clientDetails.value = _clientDetails.value + (clientId to enriched)
+                    _clientDetailErrorId.value = null
+                    Log.d("MAP_DETAIL", "Detalle puntual cargado para cliente #$clientId: ${enriched.clientName} (${enriched.day})")
+                } else {
+                    _clientDetailErrorId.value = clientId
+                }
+            } catch (e: Exception) {
+                Log.e("MAP_DETAIL", "Excepción cargando detalle bajo demanda del cliente #$clientId", e)
+                _clientDetailErrorId.value = clientId
+            } finally {
+                if (_loadingClientDetailId.value == clientId) {
+                    _loadingClientDetailId.value = null
+                }
+            }
+        }
+    }
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -118,36 +224,47 @@ class MainMapViewModel @Inject constructor(
                 val targetRoute = rutaOpcional ?: sessionPreferences.activeRoute.value.ifBlank { null }
                 val response = visitaApiService.getFronteraRuta(targetRoute)
                 Log.d("FRONTERA_DEBUG", "getFronteraRuta HTTP Code: ${response.code()}")
-                if (response.isSuccessful && response.body() != null) {
-                    val rawJson = response.body()!!.string()
-                    Log.d("FRONTERA_DEBUG", "Frontera JSON recibido: $rawJson")
+                when {
+                    response.code() == 404 -> {
+                        // Ruta sin frontera oficial registrada en dim_fronteras_rutas: manejo silencioso sin dibujar polígono
+                        _routeBoundary.value = null
+                        Log.d("FRONTERA_DEBUG", "Ruta sin frontera oficial (404); no se dibujará polígono en el mapa.")
+                    }
+                    response.isSuccessful && response.body() != null -> {
+                        val rawJson = response.body()!!.string()
+                        Log.d("FRONTERA_DEBUG", "Frontera JSON recibido: $rawJson")
 
-                    val gson = Gson()
-                    val parsedDto = try {
-                        if (rawJson.trim().startsWith("[")) {
-                            val listType = object : com.google.gson.reflect.TypeToken<List<com.alvarosega.trackingventas.data.remote.dto.PuntoDto>>() {}.type
-                            val points: List<com.alvarosega.trackingventas.data.remote.dto.PuntoDto> = gson.fromJson(rawJson, listType) ?: emptyList()
-                            com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto(puntos = points)
-                        } else {
-                            gson.fromJson(rawJson, com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto::class.java)
+                        val gson = Gson()
+                        val parsedDto = try {
+                            if (rawJson.trim().startsWith("[")) {
+                                val listType = object : com.google.gson.reflect.TypeToken<List<com.alvarosega.trackingventas.data.remote.dto.PuntoDto>>() {}.type
+                                val points: List<com.alvarosega.trackingventas.data.remote.dto.PuntoDto> = gson.fromJson(rawJson, listType) ?: emptyList()
+                                com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto(puntos = points)
+                            } else {
+                                gson.fromJson(rawJson, com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto::class.java)
+                            }
+                        } catch (e: Exception) {
+                            Log.e("FRONTERA_DEBUG", "Error parseando JSON de frontera", e)
+                            null
                         }
-                    } catch (e: Exception) {
-                        Log.e("FRONTERA_DEBUG", "Error parseando JSON de frontera", e)
-                        null
-                    }
 
-                    if (parsedDto != null && parsedDto.puntos.isNotEmpty()) {
-                        _routeBoundary.value = parsedDto
-                        Log.d("FRONTERA_DEBUG", "Frontera procesada exitosamente con ${parsedDto.puntos.size} puntos")
-                    } else {
-                        Log.w("FRONTERA_DEBUG", "Frontera vacía o sin puntos válidos en el JSON")
+                        if (parsedDto != null && parsedDto.puntos.size >= 3) {
+                            _routeBoundary.value = parsedDto
+                            Log.d("FRONTERA_DEBUG", "Frontera procesada exitosamente con ${parsedDto.puntos.size} puntos")
+                        } else {
+                            _routeBoundary.value = null
+                            Log.w("FRONTERA_DEBUG", "Frontera vacía o sin suficientes puntos válidos en el JSON")
+                        }
                     }
-                } else {
-                    val err = response.errorBody()?.string()
-                    Log.e("FRONTERA_DEBUG", "Error HTTP ${response.code()} consultando frontera de ruta: $err")
+                    else -> {
+                        _routeBoundary.value = null
+                        val err = response.errorBody()?.string()
+                        Log.w("FRONTERA_DEBUG", "Error HTTP ${response.code()} consultando frontera de ruta: $err")
+                    }
                 }
             } catch (e: Exception) {
-                Log.e("FRONTERA_DEBUG", "Excepcion consultando frontera de ruta", e)
+                _routeBoundary.value = null
+                Log.w("FRONTERA_DEBUG", "Excepción consultando frontera de ruta; se continúa sin polígono", e)
             }
         }
     }
@@ -178,53 +295,37 @@ class MainMapViewModel @Inject constructor(
                 Log.d("WORKDAY_DEBUG", "getWorkdayStatus HTTP Code: ${response.code()}")
                 if (response.isSuccessful && response.body() != null) {
                     val status = response.body()!!
-                    Log.d("WORKDAY_DEBUG", "getWorkdayStatus result: isActive=${status.is_active}, status=${status.status}, limit=${status.limit_time}")
-                    status.limit_time?.let { sessionPreferences.setWorkdayLimitTime(it) }
-                    if (!status.is_active || status.action == "STOP_TRACKING" || status.within_schedule == false) {
-                        sessionPreferences.setOperationState(false)
-                    } else {
-                        sessionPreferences.setOperationState(true)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("WORKDAY_DEBUG", "Excepción verificando estado de jornada en backend", e)
-            }
-        }
-    }
-
-    fun toggleOpportunities() {
-        val nextState = !_showOpportunities.value
-        _showOpportunities.value = nextState
-        Log.d("OPORTUNIDADES_DEBUG", "Toggle oportunidades: $nextState")
-
-        if (nextState) {
-            fetchOpportunities()
-        }
-    }
-
-    private fun fetchOpportunities() {
-        viewModelScope.launch(Dispatchers.IO) {
-            _isLoadingOpportunities.value = true
-            Log.d("OPORTUNIDADES_DEBUG", "Invocando api/oportunidades...")
-            try {
-                val response = visitaApiService.getOportunidades()
-                Log.d("OPORTUNIDADES_DEBUG", "getOportunidades HTTP Code: ${response.code()}")
-                if (response.isSuccessful && response.body() != null) {
-                    val list = response.body()!!.oportunidades
-                    _opportunities.value = list
-                    Log.d("OPORTUNIDADES_DEBUG", "Oportunidades cargadas en memoria: ${list.size}")
+                    Log.d(
+                        "WORKDAY_DEBUG",
+                        "getWorkdayStatus: isActive=${status.isActive}, withinSchedule=${status.withinSchedule}, " +
+                            "isWorkingDay=${status.isWorkingDay}, horario=${status.startTime}-${status.endTime}, " +
+                            "date=${status.workDate}"
+                    )
+                    sessionPreferences.saveWorkdayStatus(status)
                 } else {
-                    val err = response.errorBody()?.string()
-                    Log.e("OPORTUNIDADES_DEBUG", "Fallo HTTP ${response.code()}: $err")
-                    _statusMessage.value = "Sin oportunidades (${response.code()})"
+                    refreshLocalWorkdaySchedule()
                 }
             } catch (e: Exception) {
-                Log.e("OPORTUNIDADES_DEBUG", "Excepcion al consultar oportunidades", e)
-                _statusMessage.value = "Error oportunidades: ${e.localizedMessage ?: "Fallo de red"}"
-            } finally {
-                _isLoadingOpportunities.value = false
+                Log.e("WORKDAY_DEBUG", "Excepción verificando horario laboral en backend; evaluando caché local", e)
+                refreshLocalWorkdaySchedule()
             }
         }
+    }
+
+    /**
+     * Reevalúa localmente la habilitación automática usando start_time / end_time en caché.
+     * Retorna true si hubo un cambio de estado (ej. cruce de hora de inicio o cierre).
+     */
+    fun refreshLocalWorkdaySchedule(): Boolean {
+        val previous = sessionPreferences.isOperationActiveDirect()
+        val evaluated = sessionPreferences.evaluateWorkdayScheduleLocally(
+            serverTimeManager.getSecureCurrentTimeMillis()
+        )
+        if (evaluated != null && evaluated != previous) {
+            sessionPreferences.setOperationState(evaluated)
+            return true
+        }
+        return false
     }
 
     fun forceRefreshGps(onLocationFound: ((Double, Double) -> Unit)? = null) {
@@ -232,7 +333,11 @@ class MainMapViewModel @Inject constructor(
             _isRefreshingGps.value = true
             try {
                 val freshLocation = locationClient.getCurrentLocation()
-                if (freshLocation != null) {
+                val spoofReason = locationClient.consumeLastSpoofingReason()
+                if (spoofReason != null) {
+                    _latestLocation.value = null
+                    _statusMessage.value = "Ubicación simulada o Fake GPS detectado. Acción bloqueada."
+                } else if (freshLocation != null) {
                     _latestLocation.value = LocationPoint(
                         latitude = freshLocation.latitude,
                         longitude = freshLocation.longitude,
@@ -254,98 +359,107 @@ class MainMapViewModel @Inject constructor(
         _selectedFilter.value = filter
     }
 
-    fun syncPlanRuteo() {
-        viewModelScope.launch(Dispatchers.IO) {
-            Log.d("SYNC_DEBUG", "Iniciando syncPlanRuteo()...")
+    fun syncPlanRuteo(
+        showAll: Boolean = _showAllClients.value,
+        clearDetailCache: Boolean = false
+    ) {
+        syncPlanJob?.cancel()
+        syncPlanJob = viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingClients.value = true
+            val todosParam = if (showAll) 1 else null
+            Log.d("SYNC_DEBUG", "Iniciando GET api/plan-ruteo (todos=$todosParam)...")
             try {
-                // 1. Intentar consultar endpoint especializado api/visitas/clientes
-                val responseVisitas = try { visitaApiService.getVisitasClientes() } catch (e: Exception) { null }
-                val dtos = if (responseVisitas?.isSuccessful == true && !responseVisitas.body().isNullOrEmpty()) {
-                    Log.d("SYNC_DEBUG", "Descargado vía api/visitas/clientes: ${responseVisitas.body()!!.size} clientes")
-                    responseVisitas.body()!!
+                var responsePlan: retrofit2.Response<List<PlanRuteoDto>>
+                var dayDtosOptional: retrofit2.Response<List<PlanRuteoDto>>? = null
+
+                if (showAll && (!hasLoadedDayClientIds || clearDetailCache)) {
+                    coroutineScope {
+                        val allDeferred = async { visitaApiService.getPlanRuteo(todos = 1) }
+                        val dayDeferred = async {
+                            try {
+                                visitaApiService.getPlanRuteo(todos = null)
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                        responsePlan = allDeferred.await()
+                        dayDtosOptional = dayDeferred.await()
+                    }
                 } else {
-                    val responsePlan = visitaApiService.getPlanRuteo()
-                    Log.d("SYNC_DEBUG", "Descargado vía api/plan-ruteo HTTP: ${responsePlan.code()}")
-                    if (responsePlan.isSuccessful && responsePlan.body() != null) {
-                        responsePlan.body()!!
-                    } else emptyList()
+                    responsePlan = visitaApiService.getPlanRuteo(todos = todosParam)
                 }
 
-                if (dtos.isNotEmpty()) {
-                    Log.d("SYNC_DEBUG", "Clientes totales procesados del servidor: ${dtos.size}")
-                    val entities = dtos.map { it.toEntity() }
+                if (dayDtosOptional?.isSuccessful == true && dayDtosOptional?.body() != null) {
+                    dayClientIds = dayDtosOptional!!.body()!!.map { it.clienteId.toLong() }.toSet()
+                    hasLoadedDayClientIds = true
+                }
+
+                Log.d("SYNC_DEBUG", "GET api/plan-ruteo?todos=$todosParam HTTP: ${responsePlan.code()}")
+
+                if (responsePlan.isSuccessful && responsePlan.body() != null) {
+                    val dtos = responsePlan.body()!!
+                    val routeName = sessionPreferences.activeRoute.value
+
+                    val doubleVisitIds = dtos.findDoubleVisitClientIds()
+                    sessionPreferences.saveDoubleVisitClientIds(doubleVisitIds)
+                    Log.d("SYNC_DEBUG", "Clientes con doble día de visita (doble_visita=true): ${doubleVisitIds.size}")
+
+                    if (!showAll) {
+                        dayClientIds = dtos.map { it.clienteId.toLong() }.toSet()
+                        hasLoadedDayClientIds = true
+                    }
+
+                    val entities = dtos.map { dto ->
+                        val isToday = !showAll || dayClientIds.contains(dto.clienteId.toLong())
+                        dto.toEntity(route = routeName).copy(
+                            status = if (isToday) "day" else "referencial"
+                        )
+                    }
                     val uniqueEntities = entities.distinctBy { it.clientId }
 
                     val unsyncedVisitedIds = visitaDao.getUnsyncedVisitedClientIds().toSet()
+                    if (clearDetailCache) {
+                        _clientDetails.value = emptyMap()
+                        planRuteoDao.clearPlanRuteo()
+                    }
                     planRuteoDao.refreshPreservingVisited(uniqueEntities, unsyncedVisitedIds)
-                    Log.d("SYNC_DEBUG", "Plan ruteo guardado en Room: ${uniqueEntities.size} clientes")
+                    Log.d("SYNC_DEBUG", "Pines ligeros guardados en Room: ${uniqueEntities.size} (todos=$todosParam, hoy=${dayClientIds.size})")
+
+                    if (uniqueEntities.isEmpty()) {
+                        _statusMessage.value = if (showAll) {
+                            "No se encontraron clientes activos en la ruta"
+                        } else {
+                            "No hay clientes programados para hoy"
+                        }
+                    }
                 } else {
-                    _statusMessage.value = "Sin ruteo descargado del servidor"
+                    Log.e("SYNC_DEBUG", "Error HTTP ${responsePlan.code()} en GET api/plan-ruteo")
+                    _statusMessage.value = "No se pudo cargar el plan de ruteo (${responsePlan.code()})"
                 }
             } catch (e: Exception) {
                 Log.e("SYNC_DEBUG", "Excepción durante syncPlanRuteo", e)
                 _statusMessage.value = "Fallo de red al sincronizar ruteo"
+            } finally {
+                _isLoadingClients.value = false
             }
         }
     }
     fun isGpsEnabled(): Boolean = locationClient.isGpsEnabled()
 
-    fun setOperationState(active: Boolean) {
-        if (active) {
-            viewModelScope.launch(Dispatchers.IO) {
-                try {
-                    val response = authApiService.startWorkday()
-                    Log.d("WORKDAY_DEBUG", "startWorkday HTTP Code: ${response.code()}")
-
-                    if (response.isSuccessful && response.body() != null) {
-                        val body = response.body()!!
-                        body.limit_time?.let { sessionPreferences.setWorkdayLimitTime(it) }
-                        if (body.is_active == false) {
-                            sessionPreferences.setOperationState(false)
-                            _statusMessage.value = body.message ?: "No autorizado para iniciar jornada"
-                        } else {
-                            sessionPreferences.setOperationState(true)
-                            androidx.work.WorkManager.getInstance(context).cancelUniqueWork("TrackingPeriodicSync")
-                            androidx.work.WorkManager.getInstance(context).cancelUniqueWork("TrackingForegroundSync")
-                            _statusMessage.value = body.message ?: "Jornada iniciada correctamente"
-                        }
-                    } else {
-                        sessionPreferences.setOperationState(false)
-                        val errorBody = response.errorBody()?.string() ?: ""
-                        Log.e("WORKDAY_DEBUG", "Fallo HTTP ${response.code()} en startWorkday: $errorBody")
-                        val cleanMsg = try {
-                            val json = com.google.gson.JsonParser.parseString(errorBody).asJsonObject
-                            json.get("message")?.asString ?: "Fuera de horario laboral"
-                        } catch (e: Exception) {
-                            "Fuera de horario laboral configurado"
-                        }
-                        _statusMessage.value = cleanMsg
-                    }
-                } catch (e: Exception) {
-                    sessionPreferences.setOperationState(false)
-                    Log.e("WORKDAY_DEBUG", "Excepción al iniciar jornada en backend", e)
-                    _statusMessage.value = "Error de red al iniciar jornada"
-                }
-            }
-        } else {
-            sessionPreferences.setOperationState(false)
-            viewModelScope.launch(Dispatchers.IO) {
-                try {
-                    val response = authApiService.stopWorkday()
-                    Log.d("WORKDAY_DEBUG", "stopWorkday HTTP Code: ${response.code()}")
-                    _statusMessage.value = "Jornada finalizada"
-                } catch (e: Exception) {
-                    Log.e("WORKDAY_DEBUG", "Excepción al finalizar jornada en backend", e)
-                }
-            }
-        }
-    }
-
-    fun logout() {
-        setOperationState(false)
+    fun logout(onComplete: () -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
-            planRuteoDao.clearPlanRuteo()
-            sessionPreferences.clearSession()
+            try {
+                // Llama a POST /api/logout antes de limpiar el token, detiene WorkManager y borra sesión local
+                authRepository.logout()
+            } finally {
+                try {
+                    planRuteoDao.clearPlanRuteo()
+                } catch (_: Exception) {
+                }
+                withContext(Dispatchers.Main) {
+                    onComplete()
+                }
+            }
         }
     }
 

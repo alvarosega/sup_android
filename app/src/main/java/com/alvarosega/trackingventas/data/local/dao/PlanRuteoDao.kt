@@ -17,6 +17,9 @@ interface PlanRuteoDao {
     @Query("SELECT * FROM plan_ruteo_local")
     fun getPendingClientsByDay(): Flow<List<PlanRuteoEntity>>
 
+    @Query("SELECT * FROM plan_ruteo_local")
+    suspend fun getAllClientsDirect(): List<PlanRuteoEntity>
+
     @Query("SELECT * FROM plan_ruteo_local WHERE clientId = :clientId LIMIT 1")
     suspend fun getClientById(clientId: Long): PlanRuteoEntity?
 
@@ -33,12 +36,25 @@ interface PlanRuteoDao {
     suspend fun clearPlanRuteo()
 
     @Transaction
-    suspend fun refreshPreservingVisited(remotePlanes: List<PlanRuteoEntity>, unsyncedVisitedClientIds: Set<Long> = emptySet()) {
-        val merged = remotePlanes.map { plan ->
-            if (plan.isVisited || unsyncedVisitedClientIds.contains(plan.clientId)) {
-                plan.copy(isVisited = true)
+    suspend fun refreshPreservingVisited(
+        remotePlanes: List<PlanRuteoEntity>,
+        unsyncedVisitedClientIds: Set<Long> = emptySet()
+    ) {
+        val existingById = getAllClientsDirect().associateBy { it.clientId }
+        val merged = remotePlanes.map { pin ->
+            val existing = existingById[pin.clientId]
+            val visited = (existing?.isVisited == true) ||
+                unsyncedVisitedClientIds.contains(pin.clientId)
+            if (existing != null && existing.clientName.isNotBlank()) {
+                existing.copy(
+                    day = pin.day.ifBlank { existing.day },
+                    latitude = pin.latitude,
+                    longitude = pin.longitude,
+                    status = pin.status,
+                    isVisited = visited
+                )
             } else {
-                plan.copy(isVisited = false)
+                pin.copy(isVisited = visited)
             }
         }
         clearPlanRuteo()
