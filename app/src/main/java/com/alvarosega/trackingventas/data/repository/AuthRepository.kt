@@ -8,8 +8,14 @@ import com.alvarosega.trackingventas.data.local.SessionManager
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.dto.LoginRequestDto
+import com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.inject.Inject
 
 class AuthRepository @Inject constructor(
@@ -21,20 +27,27 @@ class AuthRepository @Inject constructor(
 ) {
     companion object {
         private const val TAG = "AUTH_REPO"
+        private const val LOGOUT_NETWORK_TIMEOUT_MS = 5_000L
     }
 
     suspend fun login(usernameInput: String, passwordInput: String): Result<String> {
         val cleanUsername = usernameInput.trim()
-        val cleanPassword = passwordInput.trim()
 
         return try {
-            val response = apiService.login(LoginRequestDto(cleanUsername, cleanPassword))
+            val response = apiService.login(LoginRequestDto(cleanUsername, passwordInput))
 
             if (response.isSuccessful && response.body() != null) {
                 val authData = response.body()!!.data
                 val user = authData.user
-                val userRuta = user.ruta?.ifBlank { user.username } ?: user.username
-                val userRole = user.role?.name ?: "vendedor"
+
+                if (user.isActive == false) {
+                    return Result.failure(
+                        Exception("Tu cuenta se encuentra inactiva. Contacta al administrador.")
+                    )
+                }
+
+                val userRuta = user.ruta?.trim().orEmpty()
+                val userRole = user.role?.name?.ifBlank { "vendedor" } ?: "vendedor"
 
                 sessionManager.saveSession(
                     token = authData.token,
@@ -44,13 +57,13 @@ class AuthRepository @Inject constructor(
                     role = userRole
                 )
 
-                // Guarda la ruta activa para la UI y servicios
-                sessionPreferences.saveUserRoute(userRuta)
+                // Guarda usuario y ruta por separado (sin asumir username == ruta)
+                sessionPreferences.saveSessionUser(username = user.username, route = userRuta)
 
-                // Sincronizar permisos y módulos asignados a esta ruta
+                // Sincronizar permisos y módulos asignados
                 syncAppModules()
 
-                Log.d(TAG, "Login exitoso. User: ${user.username}, Ruta: $userRuta, Role: $userRole")
+                Log.d(TAG, "Login exitoso. User: ${user.username}, Ruta: '$userRuta', Role: $userRole")
                 Result.success(userRole)
             } else {
                 val errorRaw = response.errorBody()?.string() ?: ""
@@ -58,9 +71,21 @@ class AuthRepository @Inject constructor(
                 Log.e(TAG, "Login fallido HTTP ${response.code()}: $cleanError")
                 Result.failure(Exception(cleanError))
             }
+        } catch (e: SocketTimeoutException) {
+            Log.e(TAG, "Timeout en login", e)
+            Result.failure(Exception("Tiempo de espera agotado. Verifica tu conexión e intenta nuevamente."))
+        } catch (e: UnknownHostException) {
+            Log.e(TAG, "Sin conexión en login", e)
+            Result.failure(Exception("Sin conexión a internet. Verifica tus datos móviles o Wi-Fi."))
+        } catch (e: ConnectException) {
+            Log.e(TAG, "No se pudo conectar al servidor en login", e)
+            Result.failure(Exception("No se pudo conectar con el servidor. Intenta nuevamente en unos segundos."))
+        } catch (e: IOException) {
+            Log.e(TAG, "Error de red en login", e)
+            Result.failure(Exception("Error de conexión de red. Verifica tu señal e intenta nuevamente."))
         } catch (e: Exception) {
-            Log.e(TAG, "Excepción en proceso de login", e)
-            Result.failure(Exception(e.localizedMessage ?: "Fallo de conexión a la red"))
+            Log.e(TAG, "Excepción inesperada en login", e)
+            Result.failure(Exception("No se pudo iniciar sesión. Intenta nuevamente."))
         }
     }
 
@@ -84,60 +109,77 @@ class AuthRepository @Inject constructor(
 
     suspend fun logout() {
         try {
-            // Intenta notificar el logout al servidor Laravel
-            apiService.logout()
+            // Best-effort con timeout corto para no bloquear el cierre si no hay buena red
+            withTimeoutOrNull(LOGOUT_NETWORK_TIMEOUT_MS) {
+                val resp = apiService.logout()
+                Log.d(TAG, "POST /api/logout HTTP ${resp.code()}")
+            }
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudo notificar el logout al servidor (posible falta de red)", e)
+            Log.w(TAG, "No se pudo notificar el logout al servidor (posible falta de red o 401)", e)
         } finally {
-            // Cancela tareas en segundo plano de WorkManager
+            // Cancela siempre tareas en segundo plano de WorkManager
             try {
-                val wm = WorkManager.getInstance(context)
-                wm.cancelAllWork()
+                WorkManager.getInstance(context).cancelAllWork()
             } catch (e: Exception) {
                 Log.w(TAG, "Error cancelando workers en logout", e)
             }
 
-            // Limpia sesión y preferencias locales
+            try {
+                LocationAntiSpoofingHelper.resetHistory()
+            } catch (_: Exception) {
+            }
+
+            // Limpia siempre token, módulos y sesión local
+            moduleConfigManager.clearModules()
             sessionManager.clearSession()
             sessionPreferences.clearSession()
         }
     }
 
     private fun parseApiError(rawJson: String, statusCode: Int): String {
+        // 429: Límite de 10 intentos por minuto (throttle:10,1)
+        if (statusCode == 429) {
+            return "Demasiados intentos de inicio de sesión. Espera 1 minuto antes de volver a intentarlo."
+        }
+
         if (rawJson.isBlank()) {
             return when (statusCode) {
-                401 -> "Credenciales incorrectas."
-                422 -> "Datos de ingreso inválidos."
-                else -> "Error en el servidor ($statusCode)."
+                401 -> "Credenciales incorrectas o cuenta inactiva."
+                422 -> "Credenciales incorrectas o usuario inactivo."
+                else -> "Error en el servidor ($statusCode). Intenta nuevamente."
             }
         }
 
         return try {
             val json = JSONObject(rawJson)
 
-            // 1. Extraer del objeto 'errors' (ej: errors.username[0])
+            // 1. Para 422 (y validación general), priorizar errors.username[0]
             if (json.has("errors")) {
                 val errorsObj = json.optJSONObject("errors")
                 if (errorsObj != null) {
+                    val usernameErrors = errorsObj.optJSONArray("username")
+                    if (usernameErrors != null && usernameErrors.length() > 0) {
+                        val firstMsg = usernameErrors.optString(0)
+                        if (firstMsg.isNotBlank()) return firstMsg
+                    }
                     val keys = errorsObj.keys()
-                    if (keys.hasNext()) {
-                        val firstKey = keys.next()
-                        val arr = errorsObj.optJSONArray(firstKey)
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val arr = errorsObj.optJSONArray(key)
                         if (arr != null && arr.length() > 0) {
-                            return arr.getString(0)
+                            val msg = arr.optString(0)
+                            if (msg.isNotBlank()) return msg
                         }
                     }
                 }
             }
 
-            // 2. Extraer del campo 'message'
-            if (json.has("message")) {
-                val msg = json.getString("message")
-                if (msg.isNotBlank()) return msg
-            }
+            // 2. Fallback al campo 'message'
+            val msg = json.optString("message")
+            if (msg.isNotBlank()) return msg
 
             "Credenciales incorrectas o usuario inactivo."
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             "Error de autenticación ($statusCode)."
         }
     }

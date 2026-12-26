@@ -58,6 +58,12 @@ class ModuleConfigManager @Inject constructor(
         Log.d(TAG, "Módulos actualizados localmente: ${newActiveMap.size} activos")
     }
 
+    fun clearModules() {
+        _activeModules.value = emptyMap()
+        moduleConfigsMap = emptyMap()
+        prefs.edit().clear().apply()
+    }
+
     fun isModuleActive(code: String): Boolean {
         val currentMap = _activeModules.value
         if (currentMap.containsKey(code)) {

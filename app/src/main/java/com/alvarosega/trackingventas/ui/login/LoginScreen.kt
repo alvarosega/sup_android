@@ -60,6 +60,10 @@ fun LoginScreen(
     val context = LocalContext.current
     val passwordFocusRequester = remember { FocusRequester() }
 
+    LaunchedEffect(Unit) {
+        viewModel.consumePendingExpiredReason()
+    }
+
     LaunchedEffect(state) {
         if (state is LoginUiState.Success) {
             onLoginSuccess((state as LoginUiState.Success).role)
@@ -73,7 +77,7 @@ fun LoginScreen(
         if (imm != null && windowToken != null) {
             imm.hideSoftInputFromWindow(windowToken, 0)
         }
-        viewModel.login(username.trim(), password.trim())
+        viewModel.login(username.trim(), password)
     }
 
     Box(
@@ -152,7 +156,7 @@ fun LoginScreen(
                 ) {
                     if (username.isEmpty()) {
                         Text(
-                            text = "Ruta / Usuario (ej. TDB 6A)",
+                            text = "Usuario",
                             style = TextStyle(
                                 fontSize = 16.sp,
                                 color = IosLabelSecondary,

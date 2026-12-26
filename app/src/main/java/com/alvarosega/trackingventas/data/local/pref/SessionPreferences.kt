@@ -1,12 +1,18 @@
 package com.alvarosega.trackingventas.data.local.pref
 
 import android.content.Context
+import com.alvarosega.trackingventas.data.remote.WorkdayStatusResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,11 +29,23 @@ class SessionPreferences @Inject constructor(
     private val _activeRoute = MutableStateFlow(getActiveRouteDirect())
     val activeRoute: StateFlow<String> = _activeRoute.asStateFlow()
 
+    private val _username = MutableStateFlow(getUserNameDirect())
+    val username: StateFlow<String> = _username.asStateFlow()
+
     private val _activeDay = MutableStateFlow("Lunes")
     val activeDay: StateFlow<String> = _activeDay.asStateFlow()
 
     private val _rutaAvance = MutableStateFlow(getRutaAvanceDirect())
     val rutaAvance: StateFlow<RutaAvanceResponseDto?> = _rutaAvance.asStateFlow()
+
+    private val _workdayLimitTime = MutableStateFlow(getWorkdayLimitTimeDirect())
+    val workdayLimitTime: StateFlow<String?> = _workdayLimitTime.asStateFlow()
+
+    private val _workdayStatus = MutableStateFlow(getWorkdayStatusDirect())
+    val workdayStatus: StateFlow<WorkdayStatusResponseDto?> = _workdayStatus.asStateFlow()
+
+    private val _doubleVisitClientIds = MutableStateFlow(getDoubleVisitClientIdsDirect())
+    val doubleVisitClientIds: StateFlow<Set<Long>> = _doubleVisitClientIds.asStateFlow()
 
     fun isOperationActiveDirect(): Boolean {
         return prefs.getBoolean(KEY_OPERATION_ACTIVE, false)
@@ -38,10 +56,22 @@ class SessionPreferences @Inject constructor(
     }
 
     fun saveUserRoute(route: String) {
+        val cleanRoute = route.trim()
         prefs.edit()
-            .putString(KEY_ASSIGNED_ROUTE, route)
+            .putString(KEY_ASSIGNED_ROUTE, cleanRoute)
             .commit()
-        _activeRoute.value = route
+        _activeRoute.value = cleanRoute
+    }
+
+    fun saveSessionUser(username: String, route: String) {
+        val cleanUser = username.trim()
+        val cleanRoute = route.trim()
+        prefs.edit()
+            .putString(KEY_USERNAME, cleanUser)
+            .putString(KEY_ASSIGNED_ROUTE, cleanRoute)
+            .commit()
+        _username.value = cleanUser
+        _activeRoute.value = cleanRoute
     }
 
     fun saveRutaAvance(avance: RutaAvanceResponseDto) {
@@ -60,6 +90,66 @@ class SessionPreferences @Inject constructor(
         }
     }
 
+    fun saveWorkdayStatus(status: WorkdayStatusResponseDto) {
+        val active = status.isOperationallyActive()
+        val range = status.formattedScheduleRange()
+        val editor = prefs.edit()
+            .putString(KEY_WORKDAY_STATUS_JSON, gson.toJson(status))
+            .putBoolean(KEY_OPERATION_ACTIVE, active)
+        if (range != null) {
+            editor.putString(KEY_LIMIT_TIME, range)
+        }
+        editor.commit()
+        _workdayStatus.value = status
+        _isOperationActive.value = active
+        if (range != null) {
+            _workdayLimitTime.value = range
+        }
+    }
+
+    fun getWorkdayStatusDirect(): WorkdayStatusResponseDto? {
+        val raw = prefs.getString(KEY_WORKDAY_STATUS_JSON, null) ?: return null
+        return try {
+            gson.fromJson(raw, WorkdayStatusResponseDto::class.java)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Evalúa localmente si la hora actual en Bolivia (America/La_Paz) cae dentro de
+     * start_time..end_time del último GET /api/workday/status recibido.
+     * Retorna null si no existe horario en caché o no se pueden parsear las horas.
+     */
+    fun evaluateWorkdayScheduleLocally(currentTimeMillis: Long): Boolean? {
+        val cached = _workdayStatus.value ?: return null
+        val tz = TimeZone.getTimeZone("America/La_Paz")
+        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = tz
+        }.format(Date(currentTimeMillis))
+
+        // Si el estado en caché corresponde a otro día distinto, deshabilita hasta consultar al servidor
+        if (!cached.workDate.isNullOrBlank() && cached.workDate.trim() != todayStr) {
+            return false
+        }
+
+        if (cached.isWorkingDay == false) {
+            return false
+        }
+
+        val startMinutes = parseTimeToMinutes(cached.startTime)
+        val endMinutes = parseTimeToMinutes(cached.endTime)
+            ?: parseTimeToMinutes(cached.limitTime)
+
+        if (startMinutes == null || endMinutes == null || endMinutes <= startMinutes) {
+            return null
+        }
+
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = currentTimeMillis }
+        val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        return nowMinutes in startMinutes until endMinutes
+    }
+
     fun setOperationState(active: Boolean) {
         prefs.edit()
             .putBoolean(KEY_OPERATION_ACTIVE, active)
@@ -67,20 +157,35 @@ class SessionPreferences @Inject constructor(
         _isOperationActive.value = active
     }
 
+    fun saveDoubleVisitClientIds(ids: Set<Long>) {
+        val stringSet = ids.map { it.toString() }.toSet()
+        prefs.edit().putStringSet(KEY_DOUBLE_VISIT_CLIENT_IDS, stringSet).apply()
+        _doubleVisitClientIds.value = ids
+    }
+
+    fun getDoubleVisitClientIdsDirect(): Set<Long> {
+        val raw = prefs.getStringSet(KEY_DOUBLE_VISIT_CLIENT_IDS, emptySet()) ?: emptySet()
+        return raw.mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
     fun clearSession() {
         prefs.edit()
             .putBoolean(KEY_OPERATION_ACTIVE, false)
             .putString(KEY_ASSIGNED_ROUTE, "")
+            .remove(KEY_USERNAME)
             .remove(KEY_LIMIT_TIME)
+            .remove(KEY_WORKDAY_STATUS_JSON)
             .remove(KEY_RUTA_AVANCE_JSON)
+            .remove(KEY_DOUBLE_VISIT_CLIENT_IDS)
             .commit()
         _isOperationActive.value = false
         _activeRoute.value = ""
+        _username.value = ""
+        _workdayLimitTime.value = null
+        _workdayStatus.value = null
         _rutaAvance.value = null
+        _doubleVisitClientIds.value = emptySet()
     }
-
-    private val _workdayLimitTime = MutableStateFlow(getWorkdayLimitTimeDirect())
-    val workdayLimitTime: StateFlow<String?> = _workdayLimitTime.asStateFlow()
 
     fun setWorkdayLimitTime(timeStr: String?) {
         prefs.edit().putString(KEY_LIMIT_TIME, timeStr).apply()
@@ -92,15 +197,27 @@ class SessionPreferences @Inject constructor(
     }
 
     fun getUserNameDirect(): String {
-        return prefs.getString(KEY_USERNAME, "")?.ifBlank { getActiveRouteDirect() }
-            ?: getActiveRouteDirect()
+        return prefs.getString(KEY_USERNAME, "") ?: ""
     }
 
     companion object {
         private const val KEY_OPERATION_ACTIVE = "key_operation_active"
         private const val KEY_ASSIGNED_ROUTE = "key_assigned_route"
         private const val KEY_LIMIT_TIME = "key_workday_limit_time"
+        private const val KEY_WORKDAY_STATUS_JSON = "key_workday_status_json"
         private const val KEY_USERNAME = "username"
         private const val KEY_RUTA_AVANCE_JSON = "key_ruta_avance_json"
+        private const val KEY_DOUBLE_VISIT_CLIENT_IDS = "key_double_visit_client_ids"
+
+        private val TIME_REGEX = Regex("""(\d{1,2}):(\d{2})""")
+
+        private fun parseTimeToMinutes(raw: String?): Int? {
+            if (raw.isNullOrBlank()) return null
+            val match = TIME_REGEX.find(raw.trim()) ?: return null
+            val hour = match.groupValues[1].toIntOrNull() ?: return null
+            val minute = match.groupValues[2].toIntOrNull() ?: return null
+            if (hour !in 0..23 || minute !in 0..59) return null
+            return hour * 60 + minute
+        }
     }
 }
