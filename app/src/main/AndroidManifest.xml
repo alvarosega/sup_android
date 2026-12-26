@@ -17,6 +17,31 @@
     <!-- Permisos de Notificaciones -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Visibilidad de paquetes conocidos de Fake GPS / Mock Location en Android 11+ (API 30+) -->
+    <queries>
+        <package android:name="com.lexa.fakegps" />
+        <package android:name="com.lexa.fakegpsdonate" />
+        <package android:name="com.theappninjas.fakegps" />
+        <package android:name="com.theappninjas.gpsjoystick" />
+        <package android:name="com.incorporateapps.fakegps.fre" />
+        <package android:name="com.incorporateapps.fakegps" />
+        <package android:name="com.incorporateapps.fakegps_route" />
+        <package android:name="com.fakegps.mock" />
+        <package android:name="com.location.fakegps" />
+        <package android:name="com.ondrik.fakegps" />
+        <package android:name="org.maptask.fakegps" />
+        <package android:name="com.mobi.fake.gps" />
+        <package android:name="com.lbe.parallel" />
+        <package android:name="com.roaming.fakegps" />
+        <package android:name="ru.gavrikov.mocklocations" />
+        <package android:name="com.blogspot.newapphorizons.fakegps" />
+        <package android:name="org.hola.gpslocation" />
+        <package android:name="com.fly.gps" />
+        <package android:name="com.gsmartstudio.fakegps" />
+        <package android:name="com.evezzon.fakegps" />
+        <package android:name="com.pe.fakegpsrun" />
+    </queries>
+
     <application
         android:name=".TrackingApp"
         android:usesCleartextTraffic="true"

@@ -7,6 +7,7 @@ import android.location.LocationManager
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -29,30 +30,59 @@ class DefaultLocationClient(
         private const val MAX_LOCATION_AGE_MS = 30_000L // 30 segundos de antigüedad máxima
     }
 
+    @Volatile
+    private var lastSpoofingReason: String? = null
+
+    override fun consumeLastSpoofingReason(): String? {
+        val reason = lastSpoofingReason
+        lastSpoofingReason = null
+        return reason
+    }
+
     override fun isGpsEnabled(): Boolean {
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
-                locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
     }
 
     @SuppressLint("MissingPermission")
     override suspend fun getCurrentLocation(): Location? = withContext(Dispatchers.IO) {
+        lastSpoofingReason = null
         if (!isGpsEnabled()) return@withContext null
+
+        // 0. Bloqueo temprano antes de encender el chip GPS (ahorra batería y bloquea Fake GPS)
+        val installedFakeApp = LocationAntiSpoofingHelper.findInstalledFakeGpsPackage(context)
+        if (installedFakeApp != null) {
+            lastSpoofingReason = "Aplicación de GPS falso detectada ($installedFakeApp)"
+            Log.w(TAG, "Bloqueo temprano anti-spoofing: $lastSpoofingReason")
+            return@withContext null
+        }
 
         // 1. Obtener la última ubicación de FusedLocation como base inmediata (0 ms de respuesta)
         val lastLoc = getLastKnownLocation()
+        if (lastSpoofingReason != null) return@withContext null
 
-        // Si la última ubicación es fresca (< 15s) y precisa (< 35m), retornarla directamente para AHORRAR BATERÍA
+        // Si la última ubicación es fresca (< 15s) y precisa (<= 35m), retornarla directamente para AHORRAR BATERÍA
         if (lastLoc != null && isLocationFreshAndAccurate(lastLoc, maxAgeMs = 15_000L, maxAccuracyMeters = 35.0f)) {
             Log.d(TAG, "Ahorro de Batería: Usando ubicación en caché fresca y precisa (±${lastLoc.accuracy}m)")
+            LocationAntiSpoofingHelper.recordVerifiedRealLocation(lastLoc)
             return@withContext calibrateGpsTime(lastLoc)
         }
 
-        // 2. Intentar obtener una fijación activa rápida
+        // 2. Intentar obtener una fijación activa rápida (máx. 1 actualización)
         val freshLoc = getActiveGpsLocation()
-        val bestLoc = freshLoc ?: lastLoc
+        if (lastSpoofingReason != null) return@withContext null
 
+        val bestLoc = freshLoc ?: lastLoc
         if (bestLoc != null) {
+            // Barrera final obligatoria anti-spoofing antes de devolver cualquier coordenada
+            val spoofReason = LocationAntiSpoofingHelper.detectSpoofingReason(bestLoc, context)
+            if (spoofReason != null) {
+                lastSpoofingReason = spoofReason
+                Log.w(TAG, "Ubicación rechazada en barrera final: $spoofReason")
+                return@withContext null
+            }
+            LocationAntiSpoofingHelper.recordVerifiedRealLocation(bestLoc)
             Log.d(TAG, "Ubicación obtenida exitosamente: Lat ${bestLoc.latitude}, Lon ${bestLoc.longitude}, ±${bestLoc.accuracy}m")
             return@withContext calibrateGpsTime(bestLoc)
         }
@@ -64,14 +94,21 @@ class DefaultLocationClient(
     private suspend fun getLastKnownLocation(): Location? = suspendCancellableCoroutine { continuation ->
         client.lastLocation
             .addOnSuccessListener { loc ->
-                if (loc != null && !com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.isMockLocation(loc, context)) {
-                    continuation.resume(loc)
+                if (loc != null) {
+                    val spoofReason = LocationAntiSpoofingHelper.detectSpoofingReason(loc, context)
+                    if (spoofReason != null) {
+                        lastSpoofingReason = spoofReason
+                        Log.w(TAG, "lastLocation bloqueada por anti-spoofing: $spoofReason")
+                        if (continuation.isActive) continuation.resume(null)
+                    } else {
+                        if (continuation.isActive) continuation.resume(loc)
+                    }
                 } else {
-                    continuation.resume(null)
+                    if (continuation.isActive) continuation.resume(null)
                 }
             }
-            .addOnFailureListener { continuation.resume(null) }
-            .addOnCanceledListener { continuation.resume(null) }
+            .addOnFailureListener { if (continuation.isActive) continuation.resume(null) }
+            .addOnCanceledListener { if (continuation.isActive) continuation.resume(null) }
     }
 
     @SuppressLint("MissingPermission")
@@ -82,12 +119,22 @@ class DefaultLocationClient(
 
             client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
                 .addOnSuccessListener { loc ->
-                    if (loc != null && isLocationFreshAndAccurate(loc, maxAgeMs = MAX_LOCATION_AGE_MS, maxAccuracyMeters = 50.0f)) {
-                        if (continuation.isActive) continuation.resume(loc)
-                    } else {
-                        // Solicitar actualizaciones activas si getCurrentLocation devolvió una de baja precisión
-                        requestSingleUpdate(continuation)
+                    if (loc != null) {
+                        val spoofReason = LocationAntiSpoofingHelper.detectSpoofingReason(loc, context)
+                        if (spoofReason != null) {
+                            // Bloquear inmediatamente sin caer al fallback requestSingleUpdate
+                            lastSpoofingReason = spoofReason
+                            Log.w(TAG, "getCurrentLocation bloqueada por anti-spoofing: $spoofReason")
+                            if (continuation.isActive) continuation.resume(null)
+                            return@addOnSuccessListener
+                        }
+                        if (isLocationFreshAndAccurate(loc, maxAgeMs = MAX_LOCATION_AGE_MS, maxAccuracyMeters = 50.0f)) {
+                            if (continuation.isActive) continuation.resume(loc)
+                            return@addOnSuccessListener
+                        }
                     }
+                    // Solicitar actualización única si getCurrentLocation devolvió null o baja precisión
+                    requestSingleUpdate(continuation)
                 }
                 .addOnFailureListener {
                     requestSingleUpdate(continuation)
@@ -112,6 +159,15 @@ class DefaultLocationClient(
             override fun onLocationResult(result: LocationResult) {
                 client.removeLocationUpdates(this)
                 val loc = result.lastLocation
+                if (loc != null) {
+                    val spoofReason = LocationAntiSpoofingHelper.detectSpoofingReason(loc, context)
+                    if (spoofReason != null) {
+                        lastSpoofingReason = spoofReason
+                        Log.w(TAG, "requestSingleUpdate bloqueada por anti-spoofing: $spoofReason")
+                        if (continuation.isActive) continuation.resume(null)
+                        return
+                    }
+                }
                 if (continuation.isActive) {
                     continuation.resume(loc)
                 }
@@ -128,15 +184,12 @@ class DefaultLocationClient(
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private suspend fun getFallbackLastLocation(): Location? = suspendCancellableCoroutine { continuation ->
-        client.lastLocation
-            .addOnSuccessListener { loc -> continuation.resume(loc) }
-            .addOnFailureListener { continuation.resume(null) }
-    }
-
     private fun isLocationFreshAndAccurate(location: Location, maxAgeMs: Long, maxAccuracyMeters: Float): Boolean {
-        if (com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.isMockLocation(location, context)) return false
+        val spoofReason = LocationAntiSpoofingHelper.detectSpoofingReason(location, context)
+        if (spoofReason != null) {
+            lastSpoofingReason = spoofReason
+            return false
+        }
         if (location.accuracy > maxAccuracyMeters) return false
         val ageMs = if (location.elapsedRealtimeNanos > 0) {
             (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000
