@@ -122,12 +122,14 @@ fun PedidosRechazadosScreen(
     }
 
     if (showCameraPreview) {
-        val photoFile = remember { viewModel.createPrivatePhotoFile() }
+        val photoFile = remember(showCameraPreview) { viewModel.createPrivatePhotoFile() }
         VisitaCameraPreview(
             targetFile = photoFile,
             onPhotoCaptured = {
-                showCameraPreview = false
-                Toast.makeText(context, "Fotografía de evidencia capturada", Toast.LENGTH_SHORT).show()
+                viewModel.processCapturedPhoto {
+                    showCameraPreview = false
+                    Toast.makeText(context, "Fotografía de evidencia capturada", Toast.LENGTH_SHORT).show()
+                }
             },
             onClose = {
                 showCameraPreview = false

@@ -7,15 +7,8 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import com.alvarosega.trackingventas.data.local.dao.DeviceEventDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
 import com.alvarosega.trackingventas.data.local.dao.SaneamientoDao
-import com.alvarosega.trackingventas.data.local.entity.DeviceEventEntity
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
 import com.alvarosega.trackingventas.data.local.entity.SaneamientoBaseEntity
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
@@ -24,7 +17,7 @@ import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
 import com.alvarosega.trackingventas.util.CatalogoTiposNegocio
 import com.alvarosega.trackingventas.util.ExifMetadataHelper
-import com.alvarosega.trackingventas.worker.SaneamientoSyncWorker
+import com.alvarosega.trackingventas.worker.SyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +75,6 @@ class SaneamientoViewModel @Inject constructor(
     private val locationClient: LocationClient,
     private val planRuteoDao: PlanRuteoDao,
     private val saneamientoDao: SaneamientoDao,
-    private val deviceEventDao: DeviceEventDao,
     private val serverTimeManager: ServerTimeManager,
     private val apiService: VisitaApiService
 ) : ViewModel() {
@@ -252,6 +244,13 @@ class SaneamientoViewModel @Inject constructor(
     fun capturarGpsParaVisita() {
         viewModelScope.launch(Dispatchers.IO) {
             val loc = locationClient.getCurrentLocation()
+            val spoofReason = locationClient.consumeLastSpoofingReason()
+                ?: com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.detectSpoofingReason(loc, context)
+            if (spoofReason != null) {
+                Log.w("SANEAMIENTO_DEBUG", "Captura GPS de visita bloqueada por anti-spoofing: $spoofReason")
+                _errorMessage.value = "Ubicación simulada o Fake GPS detectado. Debe usar su ubicación GPS real."
+                return@launch
+            }
             if (loc != null) {
                 withContext(Dispatchers.Main) {
                     _uiState.value = _uiState.value.copy(
@@ -267,19 +266,15 @@ class SaneamientoViewModel @Inject constructor(
     fun capturarGpsParaAlta() {
         viewModelScope.launch(Dispatchers.IO) {
             val loc = locationClient.getCurrentLocation()
-            if (loc == null) {
-                _errorMessage.value = "No se pudo obtener la señal GPS para el registro."
+            val spoofReason = locationClient.consumeLastSpoofingReason()
+                ?: com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.detectSpoofingReason(loc, context)
+            if (spoofReason != null) {
+                Log.w("SANEAMIENTO_DEBUG", "Intento de alta/edición comercial bloqueado por anti-spoofing: $spoofReason")
+                _errorMessage.value = "Ubicación simulada o Fake GPS detectado. Debe usar su ubicación GPS real."
                 return@launch
             }
-            if (com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.isMockLocation(loc, context)) {
-                deviceEventDao.insertEvent(
-                    DeviceEventEntity(
-                        eventType = "MOCK_LOCATION_SANEAMIENTO_BLOCKED",
-                        details = "Intento de alta/edición comercial con GPS simulado o aplicación Fake GPS",
-                        recordedAt = serverTimeManager.getBoliviaTimestamp()
-                    )
-                )
-                _errorMessage.value = "Ubicación simulada detectada. Debe usar su ubicación GPS real."
+            if (loc == null) {
+                _errorMessage.value = "No se pudo obtener la señal GPS para el registro."
                 return@launch
             }
 
@@ -324,15 +319,20 @@ class SaneamientoViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val file = activePhotoFile
             val loc = _capturedLocation.value
-            if (file != null && loc != null && file.exists()) {
-                val serverTime = serverTimeManager.getSecureCurrentTimeMillis()
-                loc.time = serverTime
-                ExifMetadataHelper.compressAndInjectMetadata(
-                    photoFile = file,
-                    location = loc,
-                    sellerCode = sellerCode,
-                    serverTimeMillis = serverTime
-                )
+            if (file != null && file.exists() && file.length() > 0L) {
+                try {
+                    val serverTime = serverTimeManager.getSecureCurrentTimeMillis()
+                    loc?.time = serverTime
+                    ExifMetadataHelper.compressAndInjectMetadata(
+                        photoFile = file,
+                        location = loc,
+                        sellerCode = sellerCode.ifBlank { sessionPreferences.activeRoute.value },
+                        serverTimeMillis = serverTime
+                    )
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Error procesando foto de saneamiento, aplicando respaldo", e)
+                    ExifMetadataHelper.ensureUploadSize(file)
+                }
             }
             withContext(Dispatchers.Main) {
                 _uiState.value = _uiState.value.copy(photoCaptured = true)
@@ -527,20 +527,8 @@ class SaneamientoViewModel @Inject constructor(
     }
 
     private fun enqueueSyncWorker() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
-        val syncWork = OneTimeWorkRequestBuilder<SaneamientoSyncWorker>()
-            .setConstraints(constraints)
-            .build()
-
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "SaneamientoSyncWorker",
-            ExistingWorkPolicy.REPLACE,
-            syncWork
-        )
-        Log.d(TAG, "WorkManager: Encolado forzado de SaneamientoSyncWorker con REPLACE")
+        SyncScheduler.enqueueSaneamientoSync(context)
+        Log.d(TAG, "WorkManager: Encolado SaneamientoSyncWorker (KEEP + backoff exponencial)")
     }
 
     fun clearError() {

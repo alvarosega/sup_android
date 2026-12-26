@@ -4,9 +4,11 @@ import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkerParameters
 import com.alvarosega.trackingventas.data.local.dao.SaneamientoDao
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
+import com.alvarosega.trackingventas.util.ExifMetadataHelper
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
@@ -19,11 +21,11 @@ import java.util.Locale
 
 @HiltWorker
 class SaneamientoSyncWorker @AssistedInject constructor(
-    @Assisted context: Context,
+    @Assisted private val appContext: Context,
     @Assisted params: WorkerParameters,
     private val saneamientoDao: SaneamientoDao,
     private val apiService: VisitaApiService
-) : CoroutineWorker(context, params) {
+) : CoroutineWorker(appContext, params) {
 
     companion object {
         private const val TAG = "SANEAMIENTO_SYNC_WORKER"
@@ -37,16 +39,20 @@ class SaneamientoSyncWorker @AssistedInject constructor(
         }
 
         Log.d(TAG, "Iniciando sincronización de ${pendientes.size} registros de saneamiento/alta.")
-        var tieneErrores = false
+        SyncUploadCoordinator.applyBatchStartJitter()
 
-        for (item in pendientes) {
+        val batch = pendientes.take(SyncUploadCoordinator.MAX_PHOTO_ITEMS_PER_BATCH)
+        val skippedPermanentIds = mutableSetOf<Long>()
+        var hitTransientError = false
+
+        for (item in batch) {
             try {
                 val file = item.localPhotoPath?.let { File(it) }
 
                 // ALTA exige foto de fachada obligatoria
                 if (item.tipoRegistro == "ALTA" && (file == null || !file.exists())) {
                     Log.e(TAG, "Alta sin archivo de foto local válido para saneamiento ID: ${item.id}")
-                    tieneErrores = true
+                    skippedPermanentIds.add(item.id)
                     continue
                 }
 
@@ -97,32 +103,64 @@ class SaneamientoSyncWorker @AssistedInject constructor(
                 item.longitude?.let { builder.addFormDataPart("longitude", java.math.BigDecimal.valueOf(it).toPlainString()) }
                 item.accuracy?.let { builder.addFormDataPart("accuracy", String.format(Locale.US, "%.2f", it)) }
 
-                // Archivo binario de foto de fachada
+                // Archivo binario de foto de fachada (asegurando compresión previa)
+                var hasPhoto = false
                 if (file != null && file.exists()) {
+                    ExifMetadataHelper.ensureUploadSize(file)
                     val photoBody = file.asRequestBody("image/jpeg".toMediaTypeOrNull())
                     builder.addFormDataPart("photo", file.name, photoBody)
+                    hasPhoto = true
                 }
 
                 val body = builder.build()
-                val response = if (item.tipoRegistro == "EDICION") {
-                    apiService.postEdicion(body)
-                } else {
-                    apiService.postAlta(body)
+                val response = SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = hasPhoto) {
+                    if (item.tipoRegistro == "EDICION") {
+                        apiService.postEdicion(body)
+                    } else {
+                        apiService.postAlta(body)
+                    }
                 }
 
-                if (response.isSuccessful) {
-                    saneamientoDao.markAsSynced(item.id)
-                    Log.d(TAG, "Registro saneamiento/alta ID ${item.id} (${item.tipoRegistro}) sincronizado exitosamente con backend.")
-                } else {
-                    tieneErrores = true
-                    Log.e(TAG, "Error backend al enviar registro saneamiento ID ${item.id}: Code ${response.code()}, Error: ${response.errorBody()?.string()}")
+                val code = response.code()
+                when {
+                    SyncUploadCoordinator.isUnauthorized(code) -> {
+                        Log.w(TAG, "HTTP 401 en SaneamientoSyncWorker: sesión revocada, deteniendo sincronización.")
+                        return@withContext Result.failure()
+                    }
+                    SyncUploadCoordinator.isSuccessOrDuplicate(code) -> {
+                        saneamientoDao.markAsSynced(item.id)
+                        Log.d(TAG, "Registro saneamiento/alta ID ${item.id} (${item.tipoRegistro}) sincronizado exitosamente.")
+                    }
+                    SyncUploadCoordinator.shouldPauseAndRetry(code) -> {
+                        Log.w(TAG, "Servidor ocupado (HTTP $code) en saneamiento ID ${item.id}. Pausando lote.")
+                        SyncUploadCoordinator.coolDownOnServerPressure(code, response.headers()["Retry-After"])
+                        hitTransientError = true
+                        break
+                    }
+                    else -> {
+                        Log.e(TAG, "Error backend al enviar saneamiento ID ${item.id}: Code $code, Error: ${response.errorBody()?.string()}")
+                        skippedPermanentIds.add(item.id)
+                    }
                 }
             } catch (e: Exception) {
-                tieneErrores = true
+                hitTransientError = true
                 Log.e(TAG, "Excepción al sincronizar registro saneamiento ID ${item.id}", e)
+                break
             }
         }
 
-        if (tieneErrores) Result.retry() else Result.success()
+        if (hitTransientError) {
+            return@withContext Result.retry()
+        }
+
+        if (saneamientoDao.getPendingSync().any { it.id !in skippedPermanentIds }) {
+            SyncScheduler.enqueueSaneamientoSync(
+                context = appContext,
+                delaySeconds = SyncUploadCoordinator.NEXT_BATCH_DELAY_SECONDS,
+                policy = ExistingWorkPolicy.APPEND_OR_REPLACE
+            )
+        }
+
+        Result.success()
     }
 }

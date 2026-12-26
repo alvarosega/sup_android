@@ -4,11 +4,6 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.data.local.dao.InventarioClienteDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
@@ -20,7 +15,7 @@ import com.alvarosega.trackingventas.data.remote.dto.InventarioItemPayloadDto
 import com.alvarosega.trackingventas.data.remote.dto.InventarioProductoHistorialDto
 import com.alvarosega.trackingventas.data.remote.dto.ProductoInventarioDto
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
-import com.alvarosega.trackingventas.worker.InventarioSyncWorker
+import com.alvarosega.trackingventas.worker.SyncScheduler
 import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -193,6 +188,13 @@ class InventarioViewModel @Inject constructor(
             _isSaving.value = true
             try {
                 val loc = withContext(Dispatchers.IO) { locationClient.getCurrentLocation() }
+                val spoofReason = locationClient.consumeLastSpoofingReason()
+                    ?: com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.detectSpoofingReason(loc, context)
+                if (spoofReason != null) {
+                    _statusMessage.value = "Ubicación simulada o Fake GPS detectado. Registro bloqueado por seguridad."
+                    return@launch
+                }
+
                 val visitedAt = serverTimeManager.getBoliviaTimestamp()
                 val uuid = UUID.randomUUID().toString()
 
@@ -223,7 +225,7 @@ class InventarioViewModel @Inject constructor(
                     latitude = loc?.latitude,
                     longitude = loc?.longitude,
                     accuracy = loc?.accuracy,
-                    isMockLocation = loc?.isFromMockProvider ?: false,
+                    isMockLocation = com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.isMockFlagSet(loc),
                     comments = if (_comments.value.isBlank()) null else _comments.value.trim(),
                     itemsJson = itemsJson,
                     createdAt = visitedAt,
@@ -248,20 +250,8 @@ class InventarioViewModel @Inject constructor(
     }
 
     private fun enqueueSyncWorker() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
-        val syncWork = OneTimeWorkRequestBuilder<InventarioSyncWorker>()
-            .setConstraints(constraints)
-            .build()
-
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "InventarioSyncWorker",
-            ExistingWorkPolicy.REPLACE,
-            syncWork
-        )
-        Log.d(TAG, "WorkManager: Encolado InventarioSyncWorker")
+        SyncScheduler.enqueueInventarioSync(context)
+        Log.d(TAG, "WorkManager: Encolado InventarioSyncWorker (KEEP + backoff exponencial)")
     }
 
     fun clearStatusMessage() {

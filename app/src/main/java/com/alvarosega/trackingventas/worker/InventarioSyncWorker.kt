@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkerParameters
 import com.alvarosega.trackingventas.data.local.dao.InventarioClienteDao
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
@@ -35,9 +36,13 @@ class InventarioSyncWorker @AssistedInject constructor(
             return@withContext Result.success()
         }
 
-        var tieneErrores = false
+        SyncUploadCoordinator.applyBatchStartJitter()
 
-        for (item in pendientes) {
+        val batch = pendientes.take(SyncUploadCoordinator.MAX_JSON_ITEMS_PER_BATCH)
+        val skippedPermanentIds = mutableSetOf<Long>()
+        var hitTransientError = false
+
+        for (item in batch) {
             try {
                 val clientCode = item.codigoCliente ?: item.clienteId
                 val clientName = item.clienteNombre ?: ""
@@ -47,6 +52,7 @@ class InventarioSyncWorker @AssistedInject constructor(
 
                 if (itemsList.isEmpty()) {
                     Log.e(TAG, "Inventario ID ${item.id} no tiene ítems censados. Se omite.")
+                    skippedPermanentIds.add(item.id)
                     continue
                 }
 
@@ -66,31 +72,60 @@ class InventarioSyncWorker @AssistedInject constructor(
 
                 Log.d(TAG, "Enviando Inventario JSON ID ${item.id} (UUID: ${item.uuid}, Cliente: ${item.clienteId}, Items: ${itemsList.size})")
 
-                val response = apiService.storeInventarioClienteJson(request)
+                val response = SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = false) {
+                    apiService.storeInventarioClienteJson(request)
+                }
 
-                Log.d(TAG, "storeInventarioClienteJson HTTP Status: ${response.code()}")
+                val code = response.code()
+                Log.d(TAG, "storeInventarioClienteJson HTTP Status: $code")
 
-                if (response.isSuccessful || response.code() == 201 || response.code() == 200) {
-                    val body = response.body()
-                    val isSuccess = body?.success == true || body?.idempotent == true
-                    if (isSuccess || response.isSuccessful) {
-                        inventarioClienteDao.markAsSynced(item.id)
-                        Log.d(TAG, "Inventario de PDV local ID ${item.id} (UUID: ${item.uuid}) sincronizado correctamente en Laravel")
-                    } else {
-                        tieneErrores = true
-                        Log.e(TAG, "Respuesta no exitosa de Laravel para inventario ID ${item.id}: ${body?.message}")
+                when {
+                    SyncUploadCoordinator.isUnauthorized(code) -> {
+                        Log.w(TAG, "HTTP 401 en InventarioSyncWorker: sesión revocada, deteniendo sincronización.")
+                        return@withContext Result.failure()
                     }
-                } else {
-                    tieneErrores = true
-                    val errBody = response.errorBody()?.string()
-                    Log.e(TAG, "Error HTTP ${response.code()} sincronizando inventario ID ${item.id}: $errBody")
+                    SyncUploadCoordinator.isSuccessOrDuplicate(code) -> {
+                        val body = response.body()
+                        val isSuccess = body?.success == true || body?.idempotent == true || response.isSuccessful || code == 409
+                        if (isSuccess) {
+                            inventarioClienteDao.markAsSynced(item.id)
+                            Log.d(TAG, "Inventario de PDV local ID ${item.id} sincronizado correctamente")
+                        } else {
+                            Log.e(TAG, "Respuesta no exitosa para inventario ID ${item.id}: ${body?.message}")
+                            skippedPermanentIds.add(item.id)
+                        }
+                    }
+                    SyncUploadCoordinator.shouldPauseAndRetry(code) -> {
+                        Log.w(TAG, "Servidor ocupado (HTTP $code) en inventario ID ${item.id}. Pausando lote.")
+                        SyncUploadCoordinator.coolDownOnServerPressure(code, response.headers()["Retry-After"])
+                        hitTransientError = true
+                        break
+                    }
+                    else -> {
+                        val errBody = response.errorBody()?.string()
+                        Log.e(TAG, "Error HTTP $code sincronizando inventario ID ${item.id} (se continúa): $errBody")
+                        skippedPermanentIds.add(item.id)
+                    }
                 }
             } catch (e: Exception) {
-                tieneErrores = true
+                hitTransientError = true
                 Log.e(TAG, "Excepción al sincronizar inventario de PDV ID ${item.id}", e)
+                break
             }
         }
 
-        if (tieneErrores) Result.retry() else Result.success()
+        if (hitTransientError) {
+            return@withContext Result.retry()
+        }
+
+        if (inventarioClienteDao.getPendingSync().any { it.id !in skippedPermanentIds }) {
+            SyncScheduler.enqueueInventarioSync(
+                context = appContext,
+                delaySeconds = SyncUploadCoordinator.NEXT_BATCH_DELAY_SECONDS,
+                policy = ExistingWorkPolicy.APPEND_OR_REPLACE
+            )
+        }
+
+        Result.success()
     }
 }

@@ -127,6 +127,12 @@ class SanitizationViewModel @Inject constructor(
 
         viewModelScope.launch(Dispatchers.IO) {
             val location = locationClient.getCurrentLocation()
+            val spoofReason = locationClient.consumeLastSpoofingReason()
+                ?: com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.detectSpoofingReason(location, context)
+            if (spoofReason != null) {
+                _statusMessage.value = "Ubicación simulada o Fake GPS detectado. Auditoría bloqueada."
+                return@launch
+            }
             if (location == null) {
                 _statusMessage.value = "Activa el GPS para capturar la ubicación"
                 return@launch

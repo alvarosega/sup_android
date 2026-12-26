@@ -4,9 +4,11 @@ import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkerParameters
 import com.alvarosega.trackingventas.data.local.dao.PedidoRechazadoDao
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
+import com.alvarosega.trackingventas.util.ExifMetadataHelper
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
@@ -35,9 +37,13 @@ class RechazoSyncWorker @AssistedInject constructor(
             return@withContext Result.success()
         }
 
-        var tieneErrores = false
+        SyncUploadCoordinator.applyBatchStartJitter()
 
-        for (item in pendientes) {
+        val batch = pendientes.take(SyncUploadCoordinator.MAX_PHOTO_ITEMS_PER_BATCH)
+        val skippedPermanentIds = mutableSetOf<Long>()
+        var hitTransientError = false
+
+        for (item in batch) {
             try {
                 val builder = MultipartBody.Builder()
                     .setType(MultipartBody.FORM)
@@ -45,7 +51,6 @@ class RechazoSyncWorker @AssistedInject constructor(
                     .addFormDataPart("motivo", item.motivo)
 
                 item.distribuidor?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("distribuidor", it) }
-
                 item.nroPreventa?.takeIf { it.isNotBlank() }?.let { builder.addFormDataPart("nro_preventa", it) }
 
                 if (item.clienteId.isNotBlank()) {
@@ -83,35 +88,66 @@ class RechazoSyncWorker @AssistedInject constructor(
                 builder.addFormDataPart("is_mock", if (item.isMockLocation) "1" else "0")
                 builder.addFormDataPart("is_mock_location", if (item.isMockLocation) "1" else "0")
 
+                var hasPhoto = false
                 item.localPhotoPath?.let { path ->
                     val file = File(path)
                     if (file.exists()) {
+                        ExifMetadataHelper.ensureUploadSize(file)
                         val photoBody = file.asRequestBody("image/jpeg".toMediaTypeOrNull())
                         builder.addFormDataPart("photo", file.name, photoBody)
+                        hasPhoto = true
                     }
                 }
 
-                val response = apiService.storePedidoRechazadoMultipart(builder.build())
+                val response = SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = hasPhoto) {
+                    apiService.storePedidoRechazadoMultipart(builder.build())
+                }
 
-                if (response.isSuccessful) {
-                    pedidoRechazadoDao.markAsSynced(item.id)
-                    Log.d(TAG, "Pedido Rechazado local ID ${item.id} (UUID: ${item.uuid}) sincronizado con éxito")
-
-                    item.localPhotoPath?.let { path ->
-                        val file = File(path)
-                        if (file.exists()) file.delete()
+                val code = response.code()
+                when {
+                    SyncUploadCoordinator.isUnauthorized(code) -> {
+                        Log.w(TAG, "HTTP 401 en RechazoSyncWorker: sesión revocada, deteniendo sincronización.")
+                        return@withContext Result.failure()
                     }
-                } else {
-                    tieneErrores = true
-                    val errBody = response.errorBody()?.string()
-                    Log.e(TAG, "Error HTTP ${response.code()} sincronizando rechazo ID ${item.id}: $errBody")
+                    SyncUploadCoordinator.isSuccessOrDuplicate(code) -> {
+                        pedidoRechazadoDao.markAsSynced(item.id)
+                        Log.d(TAG, "Pedido Rechazado local ID ${item.id} (UUID: ${item.uuid}) sincronizado con éxito")
+                        item.localPhotoPath?.let { path ->
+                            val file = File(path)
+                            if (file.exists()) file.delete()
+                        }
+                    }
+                    SyncUploadCoordinator.shouldPauseAndRetry(code) -> {
+                        Log.w(TAG, "Servidor ocupado (HTTP $code) en rechazo ID ${item.id}. Pausando lote.")
+                        SyncUploadCoordinator.coolDownOnServerPressure(code, response.headers()["Retry-After"])
+                        hitTransientError = true
+                        break
+                    }
+                    else -> {
+                        val errBody = response.errorBody()?.string()
+                        Log.e(TAG, "Error HTTP $code sincronizando rechazo ID ${item.id} (se continúa): $errBody")
+                        skippedPermanentIds.add(item.id)
+                    }
                 }
             } catch (e: Exception) {
-                tieneErrores = true
+                hitTransientError = true
                 Log.e(TAG, "Excepción al sincronizar pedido rechazado ID ${item.id}", e)
+                break
             }
         }
 
-        if (tieneErrores) Result.retry() else Result.success()
+        if (hitTransientError) {
+            return@withContext Result.retry()
+        }
+
+        if (pedidoRechazadoDao.getPendingSync().any { it.id !in skippedPermanentIds }) {
+            SyncScheduler.enqueueRechazoSync(
+                context = appContext,
+                delaySeconds = SyncUploadCoordinator.NEXT_BATCH_DELAY_SECONDS,
+                policy = ExistingWorkPolicy.APPEND_OR_REPLACE
+            )
+        }
+
+        Result.success()
     }
 }

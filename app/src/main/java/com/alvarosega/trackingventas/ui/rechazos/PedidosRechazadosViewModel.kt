@@ -4,11 +4,6 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import com.alvarosega.trackingventas.data.local.dao.PedidoRechazadoDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
 import com.alvarosega.trackingventas.data.local.entity.PedidoRechazadoEntity
@@ -22,7 +17,8 @@ import com.alvarosega.trackingventas.data.remote.dto.PreventaItemDto
 import com.alvarosega.trackingventas.data.remote.dto.PreventaPendienteDto
 import com.alvarosega.trackingventas.data.remote.dto.RechazoItemPayloadDto
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
-import com.alvarosega.trackingventas.worker.RechazoSyncWorker
+import com.alvarosega.trackingventas.util.ExifMetadataHelper
+import com.alvarosega.trackingventas.worker.SyncScheduler
 import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -280,6 +276,19 @@ class PedidosRechazadosViewModel @Inject constructor(
         return photoFile
     }
 
+    fun processCapturedPhoto(onComplete: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val file = _capturedPhotoFile.value
+            if (file != null && file.exists() && file.length() > 0L) {
+                ExifMetadataHelper.ensureUploadSize(file)
+            }
+            withContext(Dispatchers.Main) {
+                _capturedPhotoFile.value = file
+                onComplete()
+            }
+        }
+    }
+
     fun removeCapturedPhoto() {
         _capturedPhotoFile.value?.let { if (it.exists()) it.delete() }
         _capturedPhotoFile.value = null
@@ -294,6 +303,7 @@ class PedidosRechazadosViewModel @Inject constructor(
                         input.copyTo(output)
                     }
                 }
+                ExifMetadataHelper.ensureUploadSize(destinationFile)
                 _capturedPhotoFile.value = destinationFile
             } catch (e: Exception) {
                 Log.e(TAG, "Error guardando foto desde galería", e)
@@ -341,6 +351,13 @@ class PedidosRechazadosViewModel @Inject constructor(
             _isSaving.value = true
             try {
                 val loc = withContext(Dispatchers.IO) { locationClient.getCurrentLocation() }
+                val spoofReason = locationClient.consumeLastSpoofingReason()
+                    ?: com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.detectSpoofingReason(loc, context)
+                if (spoofReason != null) {
+                    _statusMessage.value = "Ubicación simulada o Fake GPS detectado. Registro bloqueado por seguridad."
+                    return@launch
+                }
+
                 val visitedAt = serverTimeManager.getBoliviaTimestamp()
                 val uuid = UUID.randomUUID().toString()
 
@@ -373,7 +390,7 @@ class PedidosRechazadosViewModel @Inject constructor(
                     latitude = loc?.latitude,
                     longitude = loc?.longitude,
                     accuracy = loc?.accuracy,
-                    isMockLocation = loc?.isFromMockProvider ?: false,
+                    isMockLocation = com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.isMockFlagSet(loc),
                     localPhotoPath = _capturedPhotoFile.value?.absolutePath,
                     itemsJson = itemsJson,
                     isSynced = false
@@ -404,20 +421,8 @@ class PedidosRechazadosViewModel @Inject constructor(
     }
 
     private fun enqueueSyncWorker() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
-        val syncWork = OneTimeWorkRequestBuilder<RechazoSyncWorker>()
-            .setConstraints(constraints)
-            .build()
-
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "RechazoSyncWorker",
-            ExistingWorkPolicy.REPLACE,
-            syncWork
-        )
-        Log.d(TAG, "WorkManager: Encolado RechazoSyncWorker")
+        SyncScheduler.enqueueRechazoSync(context)
+        Log.d(TAG, "WorkManager: Encolado RechazoSyncWorker (KEEP + backoff exponencial)")
     }
 
     fun resetForm() {
