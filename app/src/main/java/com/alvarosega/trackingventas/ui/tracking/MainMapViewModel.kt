@@ -159,7 +159,7 @@ class MainMapViewModel @Inject constructor(
                         try {
                             visitaApiService.getAvanceCliente(clientId)
                         } catch (e: Exception) {
-                            Log.w("MAP_DETAIL", "Error consultando GET /api/visitas/clientes/$clientId/avance", e)
+                            Log.w("MAP_DETAIL", "Error consultando GET /api/avance/mensual/clientes/$clientId", e)
                             null
                         }
                     }

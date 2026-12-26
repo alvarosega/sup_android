@@ -176,7 +176,7 @@ fun PizarraScreen(
                 val miRuta = pizarraState?.miRuta
                 val kpis = miRuta?.kpis
 
-                // Fallback visual desde kpi3_objetivo si /api/visitas/ruta/avance devuelve 404
+                // Fallback visual desde kpi3_objetivo si /api/avance/mensual no responde o devuelve 404
                 val effectiveAvance: RutaAvanceResponseDto? = rutaAvance ?: kpis?.kpi3Objetivo?.let { obj ->
                     val mensual = obj.metaMensual ?: 0.0
                     val acumulado = (obj.facturadoPrevio ?: 0.0) + (obj.ventaHoy ?: 0.0)
@@ -477,93 +477,6 @@ fun PizarraScreen(
                         }
                     }
 
-                    // 3. RANKING DE RUTAS VISUAL CON MINI BARRAS
-                    val ranking = pizarraState?.ranking.orEmpty()
-                    if (ranking.isNotEmpty()) {
-                        Text(
-                            text = "RANKING DE RUTAS",
-                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassCard(shape = RoundedCornerShape(18.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ranking.forEach { r ->
-                                val isMe = r.esMiRuta == true
-                                val score = r.scoreTotal ?: 0
-                                val barRatio = (score / 80f).coerceIn(0f, 1f)
-                                val scoreColor = if (r.aprobado == true) IosSystemGreen else if (score > 0) IosSystemBlue else IosLabelSecondary
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isMe) IosColors.SystemBlueLight else Color.Transparent)
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = "#${r.rank ?: 0}",
-                                                style = TextStyle(
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isMe) IosSystemBlue else IosLabelPrimary
-                                                ),
-                                                modifier = Modifier.width(26.dp)
-                                            )
-                                            Text(
-                                                text = "${r.ruta ?: "Ruta"} • ${r.vendedor ?: "Vendedor"}",
-                                                style = TextStyle(
-                                                    fontSize = 12.sp,
-                                                    fontWeight = if (isMe) FontWeight.Bold else FontWeight.Medium,
-                                                    color = IosLabelPrimary
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "$score pts",
-                                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = scoreColor)
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(IosFillQuaternary)
-                                    ) {
-                                        if (barRatio > 0f) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(barRatio)
-                                                    .fillMaxHeight()
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(scoreColor)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
@@ -720,7 +633,7 @@ private fun AvanceRutaCard(
 
         if (showEndpointFallbackNote) {
             Text(
-                text = "Nota: /api/visitas/ruta/avance respondió 404 en el servidor; mostrando meta mensual y acumulado de Pizarra.",
+                text = "Nota: /api/avance/mensual respondió 404 en el servidor; mostrando meta mensual y acumulado de Pizarra.",
                 style = TextStyle(fontSize = 10.sp, color = IosSystemAmber, fontWeight = FontWeight.Medium)
             )
         }

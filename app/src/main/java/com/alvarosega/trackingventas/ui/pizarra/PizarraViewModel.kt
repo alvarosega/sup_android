@@ -73,12 +73,8 @@ class PizarraViewModel @Inject constructor(
     fun fetchRutaAvance() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                var response = apiService.getRutaAvanceAlias()
-                Log.d(TAG, "getRutaAvance (/api/ruta/avance) HTTP Code: ${response.code()}")
-                if (response.code() == 404) {
-                    response = apiService.getRutaAvance()
-                    Log.d(TAG, "getRutaAvance (/api/visitas/ruta/avance) HTTP Code: ${response.code()}")
-                }
+                val response = apiService.getRutaAvance()
+                Log.d(TAG, "GET /api/avance/mensual HTTP Code: ${response.code()}")
                 if (response.isSuccessful && response.body() != null) {
                     _rutaAvanceUnavailable.value = false
                     sessionPreferences.saveRutaAvance(response.body()!!)
@@ -86,33 +82,33 @@ class PizarraViewModel @Inject constructor(
                     _rutaAvanceUnavailable.value = true
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Sin red o error consultando avance de ruta (se mantiene caché offline)", e)
+                Log.e(TAG, "Sin red o error consultando avance mensual de ruta (se mantiene caché offline)", e)
             }
         }
     }
 
-    fun fetchPizarraResumen(fecha: String? = null, ruta: String? = null) {
+    fun fetchPizarraResumen(fecha: String? = null) {
         refreshCurrentTime()
         fetchWorkdaySchedule()
         fetchRutaAvance()
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
             try {
-                val response = apiService.getPizarraResumen(fecha = fecha, ruta = ruta)
-                Log.d(TAG, "getPizarraResumen HTTP Code: ${response.code()}")
+                val response = apiService.getPizarraResumen(fecha = fecha)
+                Log.d(TAG, "GET /api/avance/diario HTTP Code: ${response.code()}")
                 if (response.isSuccessful && response.body() != null) {
                     val body = response.body()!!
                     _pizarraState.value = body
                     _errorMessage.value = null
                     refreshCurrentTime()
-                    Log.d(TAG, "Pizarra cargada exitosamente: Score ${body.miRuta?.scoreTotal} pts")
+                    Log.d(TAG, "Avance diario cargado exitosamente: Score ${body.miRuta?.scoreTotal} pts")
                 } else {
                     val err = response.errorBody()?.string()
-                    Log.e(TAG, "Error HTTP ${response.code()} consultando Pizarra: $err")
+                    Log.e(TAG, "Error HTTP ${response.code()} consultando Avance Diario: $err")
                     _errorMessage.value = "Error al consultar la Pizarra (${response.code()})"
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Excepción consultando Pizarra", e)
+                Log.e(TAG, "Excepción consultando Avance Diario", e)
                 _errorMessage.value = "Error de red al consultar la Pizarra"
             } finally {
                 _isLoading.value = false

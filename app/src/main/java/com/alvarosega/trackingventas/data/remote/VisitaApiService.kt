@@ -23,10 +23,10 @@ interface VisitaApiService {
         @Query("todos") todos: Int? = null
     ): Response<List<PlanRuteoDto>>
 
-    @GET("api/pizarra")
+    @Headers("Accept: application/json")
+    @GET("api/avance/diario")
     suspend fun getPizarraResumen(
-        @Query("fecha") fecha: String? = null,
-        @Query("ruta") ruta: String? = null
+        @Query("fecha") fecha: String? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.PizarraResponseDto>
 
     @Headers("Accept: application/json")
@@ -42,7 +42,7 @@ interface VisitaApiService {
     ): Response<List<com.alvarosega.trackingventas.data.remote.dto.VisitaClienteLigeroDto>>
 
     @Headers("Accept: application/json")
-    @GET("api/visitas/clientes/{clienteId}/avance")
+    @GET("api/avance/mensual/clientes/{clienteId}")
     suspend fun getAvanceCliente(
         @retrofit2.http.Path("clienteId") clienteId: Long,
         @Query("ruta") ruta: String? = null,
@@ -57,11 +57,7 @@ interface VisitaApiService {
     ): Response<com.alvarosega.trackingventas.data.remote.dto.UltimasVisitasResponse>
 
     @Headers("Accept: application/json")
-    @GET("api/ruta/avance")
-    suspend fun getRutaAvanceAlias(): Response<com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto>
-
-    @Headers("Accept: application/json")
-    @GET("api/visitas/ruta/avance")
+    @GET("api/avance/mensual")
     suspend fun getRutaAvance(): Response<com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto>
 
     @Headers("Accept: application/json")
