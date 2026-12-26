@@ -17,6 +17,8 @@ import com.alvarosega.trackingventas.ui.login.LoginScreen
 import com.alvarosega.trackingventas.ui.rechazos.PedidosRechazadosScreen
 import com.alvarosega.trackingventas.ui.pizarra.PizarraScreen
 import com.alvarosega.trackingventas.ui.pizarra.PizarraViewModel
+import com.alvarosega.trackingventas.ui.precios.PrecioProductosScreen
+import com.alvarosega.trackingventas.ui.precios.PrecioProductosViewModel
 import com.alvarosega.trackingventas.ui.rechazos.PedidosRechazadosViewModel
 import com.alvarosega.trackingventas.ui.saneamiento.SaneamientoFormScreen
 import com.alvarosega.trackingventas.ui.saneamiento.SaneamientoViewModel
@@ -31,6 +33,7 @@ object Screen {
     const val VISITA_REGISTRATION = "visita_registration"
     const val SANEAMIENTO_FORM = "saneamiento_form?clientId={clientId}"
     const val PEDIDOS_RECHAZADOS = "pedidos_rechazados"
+    const val PRECIO_PRODUCTOS = "precio_productos"
 }
 
 @Composable
@@ -43,6 +46,18 @@ fun AppNavGraph(
         Screen.HOME
     } else {
         Screen.LOGIN
+    }
+
+    // Redirección global ante HTTP 401 (cuenta inactiva / token revocado)
+    LaunchedEffect(sessionManager) {
+        sessionManager.unauthorizedEvents.collect {
+            if (navController.currentDestination?.route != Screen.LOGIN) {
+                navController.navigate(Screen.LOGIN) {
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        }
     }
 
     NavHost(
@@ -79,10 +94,16 @@ fun AppNavGraph(
                 onNavigateToRechazos = {
                     navController.navigate(Screen.PEDIDOS_RECHAZADOS)
                 },
+                onNavigateToPrecioProductos = {
+                    navController.navigate(Screen.PRECIO_PRODUCTOS)
+                },
                 onLogout = {
-                    sessionManager.clearSession()
+                    if (!sessionManager.getToken().isNullOrBlank()) {
+                        sessionManager.clearSession()
+                    }
                     navController.navigate(Screen.LOGIN) {
-                        popUpTo(Screen.HOME) { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             )
@@ -112,6 +133,16 @@ fun AppNavGraph(
             val rechazosViewModel: PedidosRechazadosViewModel = hiltViewModel()
             PedidosRechazadosScreen(
                 viewModel = rechazosViewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Screen.PRECIO_PRODUCTOS) {
+            val precioProductosViewModel: PrecioProductosViewModel = hiltViewModel()
+            PrecioProductosScreen(
+                viewModel = precioProductosViewModel,
                 onNavigateBack = {
                     navController.popBackStack()
                 }
