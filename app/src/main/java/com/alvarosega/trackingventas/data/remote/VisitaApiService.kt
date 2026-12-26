@@ -42,15 +42,6 @@ interface VisitaApiService {
     ): Response<List<com.alvarosega.trackingventas.data.remote.dto.VisitaClienteLigeroDto>>
 
     @Headers("Accept: application/json")
-    @GET("api/visitas/clientes/{clienteId}/sugerido")
-    suspend fun getSugeridoCliente(
-        @retrofit2.http.Path("clienteId") clienteId: Long,
-        @Query("ruta") ruta: String? = null,
-        @Query("fecha_corte") fechaCorte: String? = null,
-        @Query("kpi") kpi: String? = null
-    ): Response<com.alvarosega.trackingventas.data.remote.dto.SugeridoResponseDto>
-
-    @Headers("Accept: application/json")
     @GET("api/visitas/clientes/{clienteId}/avance")
     suspend fun getAvanceCliente(
         @retrofit2.http.Path("clienteId") clienteId: Long,

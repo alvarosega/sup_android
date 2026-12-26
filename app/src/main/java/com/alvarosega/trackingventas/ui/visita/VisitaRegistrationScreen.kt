@@ -52,11 +52,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
 import com.alvarosega.trackingventas.data.local.entity.VisitaActivityType
 import com.alvarosega.trackingventas.data.remote.dto.ProductoInventarioDto
 import com.alvarosega.trackingventas.data.remote.dto.UltimaVisitaItem
+import com.alvarosega.trackingventas.sugerido.ui.SugeridoViewModel
 import com.alvarosega.trackingventas.ui.camera.VisitaCameraPreview
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
@@ -93,7 +95,8 @@ fun VisitaRegistrationScreen(
     onNavigateBack: () -> Unit,
     onRegisteredSuccessfully: () -> Unit,
     onNavigateToSaneamiento: (Long?) -> Unit,
-    onNavigateToInventario: (Long) -> Unit = {}
+    onNavigateToInventario: (Long) -> Unit = {},
+    sugeridoViewModel: SugeridoViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -110,8 +113,8 @@ fun VisitaRegistrationScreen(
     val stockMap by viewModel.stockMap.collectAsState()
     val isLoadingProductos by viewModel.isLoadingProductos.collectAsState()
 
-    val sugeridoState by viewModel.sugeridoState.collectAsState()
-    val isLoadingSugerido by viewModel.isLoadingSugerido.collectAsState()
+    val sugeridoState by sugeridoViewModel.sugeridoState.collectAsState()
+    val isLoadingSugerido by sugeridoViewModel.isLoadingSugerido.collectAsState()
     val ultimasVisitasState by viewModel.ultimasVisitasState.collectAsState()
     val isLoadingUltimasVisitas by viewModel.isLoadingUltimasVisitas.collectAsState()
     val ultimasVisitasError by viewModel.ultimasVisitasError.collectAsState()
@@ -155,6 +158,21 @@ fun VisitaRegistrationScreen(
             }
             if (productosHistorial.isEmpty()) {
                 viewModel.fetchHistorialProductos(newId)
+            }
+            if (!isInventarioOnlyMode && sugeridoState?.clienteId != newId && !isLoadingSugerido) {
+                sugeridoViewModel.fetchSugeridoCliente(
+                    clienteId = newId,
+                    onLoaded = { body ->
+                        viewModel.applyClienteAvance(
+                            clienteId = newId,
+                            objetivoAlDia = body.objetivoAlDia,
+                            ventaAcumulada = body.ventaAcumulada,
+                            clienteNombre = body.cliente,
+                            diaVisita = body.diaVisita
+                        )
+                    },
+                    onError = { viewModel.fetchAvanceCliente(newId) }
+                )
             }
             if (!isInventarioOnlyMode && ultimasVisitasState?.clienteId?.toLong() != newId && !isLoadingUltimasVisitas) {
                 viewModel.fetchUltimasVisitasCliente(newId)
@@ -203,6 +221,7 @@ fun VisitaRegistrationScreen(
 
     BackHandler {
         if (!isSaving) {
+            sugeridoViewModel.clear()
             viewModel.resetForm()
             onNavigateBack()
         }
@@ -255,6 +274,7 @@ fun VisitaRegistrationScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 if (!isSaving) {
+                                    sugeridoViewModel.clear()
                                     viewModel.resetForm()
                                     onNavigateBack()
                                 }

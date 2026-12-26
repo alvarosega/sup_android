@@ -15,6 +15,7 @@ import com.alvarosega.trackingventas.data.remote.dto.InventarioItemPayloadDto
 import com.alvarosega.trackingventas.data.remote.dto.InventarioProductoHistorialDto
 import com.alvarosega.trackingventas.data.remote.dto.ProductoInventarioDto
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
+import com.alvarosega.trackingventas.sugerido.data.repository.SugeridoRepository
 import com.alvarosega.trackingventas.worker.SyncScheduler
 import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,6 +34,7 @@ class InventarioViewModel @Inject constructor(
     private val inventarioClienteDao: InventarioClienteDao,
     private val planRuteoDao: PlanRuteoDao,
     private val apiService: VisitaApiService,
+    private val sugeridoRepository: SugeridoRepository,
     private val locationClient: LocationClient,
     private val moduleConfigManager: ModuleConfigManager,
     private val serverTimeManager: ServerTimeManager,
@@ -107,21 +109,18 @@ class InventarioViewModel @Inject constructor(
                     }
                 }
 
-                // Fallback adicional: Si tampoco hay historial en ese endpoint, consultar sugeridos del cliente
+                // Fallback adicional: Si tampoco hay historial en ese endpoint, consultar el módulo Sugerido
                 if (rawList.isEmpty()) {
-                    val sugResp = apiService.getSugeridoCliente(clienteId)
-                    if (sugResp.isSuccessful && sugResp.body() != null) {
-                        val sugItems = sugResp.body()!!.sugeridos
-                        rawList = sugItems.mapIndexed { idx, sug ->
-                            ProductoInventarioDto(
-                                productoId = idx + 1L,
-                                codigo = "",
-                                producto = sug.producto,
-                                categoria = sug.estado.ifBlank { "General" },
-                                jerarquia1 = null,
-                                totalComprado = 0
-                            )
-                        }
+                    val sugItems = sugeridoRepository.getSugeridoCliente(clienteId).getOrNull()?.sugeridos.orEmpty()
+                    rawList = sugItems.mapIndexed { idx, sug ->
+                        ProductoInventarioDto(
+                            productoId = idx + 1L,
+                            codigo = "",
+                            producto = sug.producto,
+                            categoria = sug.estado.ifBlank { "General" },
+                            jerarquia1 = null,
+                            totalComprado = 0
+                        )
                     }
                 }
 

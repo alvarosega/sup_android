@@ -6,6 +6,7 @@ import com.alvarosega.trackingventas.data.remote.AuthInterceptor
 import com.alvarosega.trackingventas.data.remote.TimeSyncInterceptor
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.sanitization.data.remote.SanitizationApiService
+import com.alvarosega.trackingventas.sugerido.data.remote.SugeridoApiService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -72,5 +73,11 @@ object NetworkModule {
     @Singleton
     fun provideSanitizationApiService(retrofit: Retrofit): SanitizationApiService {
         return retrofit.create(SanitizationApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideSugeridoApiService(retrofit: Retrofit): SugeridoApiService {
+        return retrofit.create(SugeridoApiService::class.java)
     }
 }

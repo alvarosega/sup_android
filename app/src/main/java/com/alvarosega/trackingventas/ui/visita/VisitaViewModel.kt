@@ -23,6 +23,7 @@ import com.alvarosega.trackingventas.data.remote.dto.InventarioItemPayloadDto
 import com.alvarosega.trackingventas.data.remote.dto.InventarioProductoHistorialDto
 import com.alvarosega.trackingventas.data.remote.dto.ProductoInventarioDto
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
+import com.alvarosega.trackingventas.sugerido.data.repository.SugeridoRepository
 import com.alvarosega.trackingventas.util.ExifMetadataHelper
 import com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper
 import com.alvarosega.trackingventas.worker.SyncScheduler
@@ -64,6 +65,7 @@ class VisitaViewModel @Inject constructor(
     private val visitaDao: VisitaDao,
     private val serverTimeManager: ServerTimeManager,
     private val apiService: VisitaApiService,
+    private val sugeridoRepository: SugeridoRepository,
     private val inventarioClienteDao: InventarioClienteDao,
     private val moduleConfigManager: ModuleConfigManager
 ) : ViewModel() {
@@ -91,12 +93,6 @@ class VisitaViewModel @Inject constructor(
 
     private val _isLoadingProductos = MutableStateFlow(false)
     val isLoadingProductos: StateFlow<Boolean> = _isLoadingProductos.asStateFlow()
-
-    private val _sugeridoState = MutableStateFlow<com.alvarosega.trackingventas.data.remote.dto.SugeridoResponseDto?>(null)
-    val sugeridoState: StateFlow<com.alvarosega.trackingventas.data.remote.dto.SugeridoResponseDto?> = _sugeridoState.asStateFlow()
-
-    private val _isLoadingSugerido = MutableStateFlow(false)
-    val isLoadingSugerido: StateFlow<Boolean> = _isLoadingSugerido.asStateFlow()
 
     private val _ultimasVisitasState = MutableStateFlow<com.alvarosega.trackingventas.data.remote.dto.UltimasVisitasResponse?>(null)
     val ultimasVisitasState: StateFlow<com.alvarosega.trackingventas.data.remote.dto.UltimasVisitasResponse?> = _ultimasVisitasState.asStateFlow()
@@ -135,7 +131,6 @@ class VisitaViewModel @Inject constructor(
     fun startVisitaForClient(client: PlanRuteoEntity, distanceMeters: Float, lat: Double, lon: Double, accuracy: Float) {
         _capturedEvidences.value = emptyList()
         _stockMap.value = emptyMap()
-        _sugeridoState.value = null
         _ultimasVisitasState.value = null
         _ultimasVisitasError.value = false
         activePhotoFile = null
@@ -151,12 +146,10 @@ class VisitaViewModel @Inject constructor(
         if (isModuleActive("inventario_cliente")) {
             fetchHistorialProductos(client.clientId)
         }
-        fetchSugeridoCliente(client.clientId)
         fetchUltimasVisitasCliente(client.clientId)
     }
 
     fun fetchHistorialProductos(clienteId: Long) {
-        fetchSugeridoCliente(clienteId)
         viewModelScope.launch(Dispatchers.IO) {
             _isLoadingProductos.value = true
             try {
@@ -177,21 +170,18 @@ class VisitaViewModel @Inject constructor(
                     }
                 }
 
-                // Fallback adicional: Si tampoco hay historial en ese endpoint, consultar sugeridos del cliente
+                // Fallback adicional: Si tampoco hay historial en ese endpoint, consultar el módulo Sugerido
                 if (rawList.isEmpty()) {
-                    val sugResp = apiService.getSugeridoCliente(clienteId)
-                    if (sugResp.isSuccessful && sugResp.body() != null) {
-                        val sugItems = sugResp.body()!!.sugeridos
-                        rawList = sugItems.mapIndexed { idx, sug ->
-                            ProductoInventarioDto(
-                                productoId = idx + 1L,
-                                codigo = "",
-                                producto = sug.producto,
-                                categoria = sug.estado.ifBlank { "General" },
-                                jerarquia1 = null,
-                                totalComprado = 0
-                            )
-                        }
+                    val sugItems = sugeridoRepository.getSugeridoCliente(clienteId).getOrNull()?.sugeridos.orEmpty()
+                    rawList = sugItems.mapIndexed { idx, sug ->
+                        ProductoInventarioDto(
+                            productoId = idx + 1L,
+                            codigo = "",
+                            producto = sug.producto,
+                            categoria = sug.estado.ifBlank { "General" },
+                            jerarquia1 = null,
+                            totalComprado = 0
+                        )
                     }
                 }
 
@@ -216,35 +206,21 @@ class VisitaViewModel @Inject constructor(
         }
     }
 
-    fun fetchSugeridoCliente(clienteId: Long) {
+    fun applyClienteAvance(
+        clienteId: Long,
+        objetivoAlDia: Double,
+        ventaAcumulada: Double,
+        clienteNombre: String? = null,
+        diaVisita: String? = null
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
-            _isLoadingSugerido.value = true
-            try {
-                val response = apiService.getSugeridoCliente(clienteId)
-                Log.d(TAG, "getSugeridoCliente HTTP Code: ${response.code()}")
-                if (response.isSuccessful && response.body() != null) {
-                    val body = response.body()!!
-                    _sugeridoState.value = body
-                    persistAndEmitClienteAvance(
-                        clienteId = clienteId,
-                        objetivoAlDia = body.objetivoAlDia,
-                        ventaAcumulada = body.ventaAcumulada,
-                        clienteNombre = body.cliente,
-                        diaVisita = body.diaVisita
-                    )
-                    Log.d(TAG, "Sugerido cargado para cliente #$clienteId: Obj=${body.objetivoAlDia}, Acum=${body.ventaAcumulada}")
-                } else {
-                    val err = response.errorBody()?.string()
-                    Log.e(TAG, "Error HTTP ${response.code()} cargando sugerido para cliente #$clienteId: $err")
-                    _sugeridoState.value = null
-                    fetchAvanceCliente(clienteId)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Excepción cargando sugerido de cliente #$clienteId", e)
-                _sugeridoState.value = null
-            } finally {
-                _isLoadingSugerido.value = false
-            }
+            persistAndEmitClienteAvance(
+                clienteId = clienteId,
+                objetivoAlDia = objetivoAlDia,
+                ventaAcumulada = ventaAcumulada,
+                clienteNombre = clienteNombre,
+                diaVisita = diaVisita
+            )
         }
     }
 
