@@ -4,9 +4,11 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
+import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.PizarraResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
+import com.alvarosega.trackingventas.data.time.ServerTimeManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +20,9 @@ import javax.inject.Inject
 @HiltViewModel
 class PizarraViewModel @Inject constructor(
     private val apiService: VisitaApiService,
-    private val sessionPreferences: SessionPreferences
+    private val authApiService: AuthApiService,
+    private val sessionPreferences: SessionPreferences,
+    private val serverTimeManager: ServerTimeManager
 ) : ViewModel() {
 
     companion object {
@@ -29,6 +33,11 @@ class PizarraViewModel @Inject constructor(
     val pizarraState: StateFlow<PizarraResponseDto?> = _pizarraState.asStateFlow()
 
     val rutaAvance: StateFlow<RutaAvanceResponseDto?> = sessionPreferences.rutaAvance
+
+    val workdayLimitTime: StateFlow<String?> = sessionPreferences.workdayLimitTime
+
+    private val _currentTimeMillis = MutableStateFlow(serverTimeManager.getSecureCurrentTimeMillis())
+    val currentTimeMillis: StateFlow<Long> = _currentTimeMillis.asStateFlow()
 
     private val _rutaAvanceUnavailable = MutableStateFlow(false)
     val rutaAvanceUnavailable: StateFlow<Boolean> = _rutaAvanceUnavailable.asStateFlow()
@@ -43,14 +52,32 @@ class PizarraViewModel @Inject constructor(
         fetchPizarraResumen()
     }
 
+    fun refreshCurrentTime() {
+        _currentTimeMillis.value = serverTimeManager.getSecureCurrentTimeMillis()
+    }
+
+    private fun fetchWorkdaySchedule() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val response = authApiService.getWorkdayStatus()
+                if (response.isSuccessful && response.body() != null) {
+                    sessionPreferences.saveWorkdayStatus(response.body()!!)
+                    refreshCurrentTime()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo actualizar horario laboral (se usa valor en caché)", e)
+            }
+        }
+    }
+
     fun fetchRutaAvance() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                var response = apiService.getRutaAvance()
-                Log.d(TAG, "getRutaAvance HTTP Code: ${response.code()}")
+                var response = apiService.getRutaAvanceAlias()
+                Log.d(TAG, "getRutaAvance (/api/ruta/avance) HTTP Code: ${response.code()}")
                 if (response.code() == 404) {
-                    response = apiService.getRutaAvanceAlias()
-                    Log.d(TAG, "getRutaAvanceAlias HTTP Code: ${response.code()}")
+                    response = apiService.getRutaAvance()
+                    Log.d(TAG, "getRutaAvance (/api/visitas/ruta/avance) HTTP Code: ${response.code()}")
                 }
                 if (response.isSuccessful && response.body() != null) {
                     _rutaAvanceUnavailable.value = false
@@ -65,6 +92,8 @@ class PizarraViewModel @Inject constructor(
     }
 
     fun fetchPizarraResumen(fecha: String? = null, ruta: String? = null) {
+        refreshCurrentTime()
+        fetchWorkdaySchedule()
         fetchRutaAvance()
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
@@ -75,6 +104,7 @@ class PizarraViewModel @Inject constructor(
                     val body = response.body()!!
                     _pizarraState.value = body
                     _errorMessage.value = null
+                    refreshCurrentTime()
                     Log.d(TAG, "Pizarra cargada exitosamente: Score ${body.miRuta?.scoreTotal} pts")
                 } else {
                     val err = response.errorBody()?.string()
