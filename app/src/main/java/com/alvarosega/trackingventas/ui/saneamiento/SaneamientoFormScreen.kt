@@ -586,11 +586,18 @@ fun SaneamientoFormScreen(
                                             androidx.compose.ui.viewinterop.AndroidView(
                                                 factory = { ctx ->
                                                     org.osmdroid.views.MapView(ctx).apply {
+                                                        layoutParams = android.view.ViewGroup.LayoutParams(
+                                                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                                        )
+                                                        clipToOutline = true
                                                         setMultiTouchControls(true)
-                                                        setBuiltInZoomControls(false)
+                                                        zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+                                                        isTilesScaledToDpi = true
                                                         controller.setZoom(19.5)
                                                         val startPoint = org.osmdroid.util.GeoPoint(locVisitaLat, locVisitaLon)
                                                         controller.setCenter(startPoint)
+                                                        onResume()
 
                                                         val marker = org.osmdroid.views.overlay.Marker(this).apply {
                                                             position = startPoint
@@ -849,11 +856,18 @@ fun SaneamientoFormScreen(
                                     androidx.compose.ui.viewinterop.AndroidView(
                                         factory = { ctx ->
                                             org.osmdroid.views.MapView(ctx).apply {
+                                                layoutParams = android.view.ViewGroup.LayoutParams(
+                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                                )
+                                                clipToOutline = true
                                                 setMultiTouchControls(true)
-                                                setBuiltInZoomControls(false)
+                                                zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+                                                isTilesScaledToDpi = true
                                                 controller.setZoom(19.5)
                                                 val startPoint = org.osmdroid.util.GeoPoint(loc!!.latitude, loc!!.longitude)
                                                 controller.setCenter(startPoint)
+                                                onResume()
 
                                                 // Marker 1: Ubicación Original de Referencia (Ámbar) en Modo Edición
                                                 if (originalLoc != null) {

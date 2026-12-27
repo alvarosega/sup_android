@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.location.Location
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +36,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -55,6 +60,7 @@ import com.alvarosega.trackingventas.ui.theme.glassFloatingCard
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.FolderOverlay
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -139,20 +145,34 @@ fun EdicionesClientesScreen(
         }
     }
 
-    Box(
+    val diaRowState = rememberLazyListState()
+    LaunchedEffect(uiState.selectedDia) {
+        val targetIndex = uiState.selectedDia?.let { sel ->
+            val idx = EdicionesClientesViewModel.DIAS_SEMANA.indexOfFirst { it.equals(sel, ignoreCase = true) }
+            if (idx >= 0) idx + 1 else 0
+        } ?: 0
+        diaRowState.animateScrollToItem(targetIndex)
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .appGlassBackground()
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // CABECERA + CONTROLES CON FONDO SÓLIDO Y Z-INDEX 10F (evita desfase/desborde visual del MapView)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .appGlassBackground()
+                .glassBar()
+                .statusBarsPadding()
+                .zIndex(10f)
+        ) {
             // TOP BAR
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .glassBar()
+                    .height(54.dp)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -188,12 +208,11 @@ fun EdicionesClientesScreen(
                 }
             }
 
-            // CONTROLES: SELECTOR LISTA / MAPA + FILTROS BACKEND (?dia=, ?solo_con_alertas=1)
+            // CONTROLES: SELECTOR LISTA / MAPA + FILTROS (?dia=Lunes)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassBar()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -233,7 +252,7 @@ fun EdicionesClientesScreen(
                         }
                     }
 
-                    // Filtro backend: ?solo_con_alertas=1
+                    // Filtro local rápido sobre las alertas devueltas por el backend
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -265,8 +284,9 @@ fun EdicionesClientesScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Filtro backend: ?dia=Lunes...
+                // Filtro backend: ?dia=Lunes... (marcado por defecto con el día de visita actual)
                 LazyRow(
+                    state = diaRowState,
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -282,7 +302,7 @@ fun EdicionesClientesScreen(
                     items(EdicionesClientesViewModel.DIAS_SEMANA) { dia ->
                         DiaChip(
                             label = dia,
-                            selected = uiState.selectedDia == dia,
+                            selected = uiState.selectedDia.equals(dia, ignoreCase = true),
                             onClick = { viewModel.setDiaFilter(dia) }
                         )
                     }
@@ -316,13 +336,17 @@ fun EdicionesClientesScreen(
                     )
                 }
             }
+        }
 
-            // CONTENIDO PRINCIPAL: LISTA O MAPA
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
+        // CONTENIDO PRINCIPAL: LISTA O MAPA (restringido a zIndex 0f y clipToBounds estricto)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .zIndex(0f)
+                .clipToBounds()
+                .navigationBarsPadding()
+        ) {
                 when (uiState.viewMode) {
                     EdicionesViewMode.LISTA -> {
                         if (uiState.isLoading && filteredClientes.isEmpty()) {
@@ -379,6 +403,7 @@ fun EdicionesClientesScreen(
                     EdicionesViewMode.MAPA -> {
                         EdicionesClientesMapView(
                             clientes = filteredClientes,
+                            selectedDia = uiState.selectedDia,
                             selectedClient = uiState.selectedClientOnMap,
                             userLat = uiState.userLat,
                             userLon = uiState.userLon,
@@ -390,7 +415,6 @@ fun EdicionesClientesScreen(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -600,6 +624,7 @@ private fun AltaClienteFloatingButton(
 @Composable
 private fun EdicionesClientesMapView(
     clientes: List<ClienteEdicionItemDto>,
+    selectedDia: String?,
     selectedClient: ClienteEdicionItemDto?,
     userLat: Double?,
     userLon: Double?,
@@ -612,12 +637,23 @@ private fun EdicionesClientesMapView(
     val latestClientes by rememberUpdatedState(clientes)
     val markersFolder = remember { FolderOverlay() }
     var showLegend by remember { mutableStateOf(true) }
-    var hasCentered by remember { mutableStateOf(false) }
+    var hasCenteredForDia by remember(selectedDia) { mutableStateOf(false) }
 
     val mapView = remember {
         MapView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+            isTilesScaledToDpi = true
+            minZoomLevel = 4.0
+            maxZoomLevel = 21.0
+            isHorizontalMapRepetitionEnabled = false
+            isVerticalMapRepetitionEnabled = false
+
             val validClients = clientes.filter { it.latitud != 0.0 && it.longitud != 0.0 }
             val startPoint = when {
                 validClients.isNotEmpty() -> GeoPoint(
@@ -662,6 +698,9 @@ private fun EdicionesClientesMapView(
     }
 
     DisposableEffect(lifecycleOwner) {
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            mapView.onResume()
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
@@ -673,10 +712,11 @@ private fun EdicionesClientesMapView(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             mapView.onPause()
+            mapView.onDetach()
         }
     }
 
-    LaunchedEffect(clientes) {
+    LaunchedEffect(clientes, selectedDia) {
         markersFolder.items.clear()
         val valid = clientes.filter { it.latitud != 0.0 && it.longitud != 0.0 }
         valid.forEach { cliente ->
@@ -701,19 +741,43 @@ private fun EdicionesClientesMapView(
             }
             markersFolder.add(marker)
         }
-        if (!hasCentered && valid.isNotEmpty()) {
+        if (!hasCenteredForDia && valid.isNotEmpty()) {
             mapView.controller.setCenter(
                 GeoPoint(valid.map { it.latitud }.average(), valid.map { it.longitud }.average())
             )
-            hasCentered = true
+            hasCenteredForDia = true
         }
         mapView.postInvalidate()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+    ) {
         AndroidView(
-            factory = { mapView },
-            modifier = Modifier.fillMaxSize()
+            factory = { ctx ->
+                (mapView.parent as? ViewGroup)?.removeView(mapView)
+                FrameLayout(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    clipChildren = true
+                    clipToPadding = true
+                    clipToOutline = true
+                    addView(
+                        mapView,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
         )
 
         // Leyenda basada estrictamente en estado_edicion y alertas del backend

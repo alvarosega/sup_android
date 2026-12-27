@@ -3,9 +3,12 @@ package com.alvarosega.trackingventas.ui.saneamiento
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
+import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionItemDto
+import com.alvarosega.trackingventas.data.time.ServerTimeManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +16,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 import javax.inject.Inject
 
 enum class EdicionesViewMode {
@@ -35,10 +42,17 @@ data class EdicionesClientesUiState(
 @HiltViewModel
 class EdicionesClientesViewModel @Inject constructor(
     private val apiService: VisitaApiService,
-    private val locationClient: LocationClient
+    private val locationClient: LocationClient,
+    sessionPreferences: SessionPreferences,
+    serverTimeManager: ServerTimeManager,
+    private val planRuteoDao: PlanRuteoDao
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(EdicionesClientesUiState())
+    private val initialDia: String? =
+        resolveVisitDayFromDate(sessionPreferences.getWorkdayStatusDirect()?.workDate)
+            ?: resolveVisitDayFromDate(serverTimeManager.getBoliviaDate())
+
+    private val _uiState = MutableStateFlow(EdicionesClientesUiState(selectedDia = initialDia))
     val uiState: StateFlow<EdicionesClientesUiState> = _uiState.asStateFlow()
 
     private val _errorMessage = MutableStateFlow<String?>(null)
@@ -49,44 +63,99 @@ class EdicionesClientesViewModel @Inject constructor(
     companion object {
         private const val TAG = "EDICIONES_CLIENTES_VM"
         val DIAS_SEMANA = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado")
+
+        /**
+         * Mapea una fecha YYYY-MM-DD (zona horaria Bolivia) al día de visita hábil (Lunes..Sábado).
+         * Retorna null para Domingo o fecha inválida.
+         */
+        fun resolveVisitDayFromDate(dateStr: String?): String? {
+            if (dateStr.isNullOrBlank()) return null
+            return try {
+                val tz = TimeZone.getTimeZone("America/La_Paz")
+                val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                    isLenient = false
+                    timeZone = tz
+                }
+                val parsed = sdf.parse(dateStr.trim()) ?: return null
+                val cal = Calendar.getInstance(tz).apply { time = parsed }
+                when (cal.get(Calendar.DAY_OF_WEEK)) {
+                    Calendar.MONDAY -> "Lunes"
+                    Calendar.TUESDAY -> "Martes"
+                    Calendar.WEDNESDAY -> "Miércoles"
+                    Calendar.THURSDAY -> "Jueves"
+                    Calendar.FRIDAY -> "Viernes"
+                    Calendar.SATURDAY -> "Sábado"
+                    else -> null
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     init {
-        fetchClientes()
+        initializeDefaultDayAndFetch()
         loadUserLocationSilently()
     }
 
-    fun fetchClientes() {
-        val state = _uiState.value
-        val diaParam = state.selectedDia?.takeIf { it.isNotBlank() }
+    private fun initializeDefaultDayAndFetch() {
+        viewModelScope.launch(Dispatchers.IO) {
+            var targetDia = _uiState.value.selectedDia
+            if (targetDia == null) {
+                // Respaldo (ej. domingo): tomar el día principal cargado en el plan de ruteo del día si existe
+                val localDay = try {
+                    planRuteoDao.getAllClientsDirect()
+                        .asSequence()
+                        .filter { !it.status.equals("referencial", ignoreCase = true) }
+                        .flatMap { it.day.split(",").asSequence() }
+                        .map { it.trim() }
+                        .firstOrNull { day -> DIAS_SEMANA.any { it.equals(day, ignoreCase = true) } }
+                        ?.let { matched -> DIAS_SEMANA.first { it.equals(matched, ignoreCase = true) } }
+                } catch (_: Exception) {
+                    null
+                }
+                if (localDay != null) {
+                    targetDia = localDay
+                    _uiState.value = _uiState.value.copy(selectedDia = localDay)
+                }
+            }
+            fetchClientesInternal(targetDia)
+        }
+    }
 
+    fun fetchClientes() {
+        val diaParam = _uiState.value.selectedDia?.takeIf { it.isNotBlank() }
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch(Dispatchers.IO) {
-            _uiState.value = _uiState.value.copy(isLoading = true)
-            try {
-                // Nivel 2: GET /api/ediciones/clientes (opcional ?dia=Lunes), protegido con ETag / 304
-                val response = apiService.getEdicionesClientes(dia = diaParam)
-                Log.d(TAG, "GET api/ediciones/clientes (dia=$diaParam) HTTP ${response.code()}")
-                if (response.isSuccessful && response.body() != null) {
-                    val list = response.body()!!
-                    val currentSelectedId = _uiState.value.selectedClientOnMap?.clienteId
-                    val refreshedSelected = currentSelectedId?.let { id ->
-                        list.firstOrNull { it.clienteId == id }
-                    }
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        clientes = list,
-                        selectedClientOnMap = refreshedSelected
-                    )
-                } else {
-                    _uiState.value = _uiState.value.copy(isLoading = false)
-                    _errorMessage.value = "No se pudo cargar clientes de edición (${response.code()})"
+            fetchClientesInternal(diaParam)
+        }
+    }
+
+    private suspend fun fetchClientesInternal(diaParam: String?) {
+        _uiState.value = _uiState.value.copy(isLoading = true)
+        try {
+            // Nivel 2: GET /api/ediciones/clientes (opcional ?dia=Lunes), protegido con ETag / 304
+            val response = apiService.getEdicionesClientes(dia = diaParam)
+            Log.d(TAG, "GET api/ediciones/clientes (dia=$diaParam) HTTP ${response.code()}")
+            if (response.isSuccessful && response.body() != null) {
+                val list = response.body()!!
+                val currentSelectedId = _uiState.value.selectedClientOnMap?.clienteId
+                val refreshedSelected = currentSelectedId?.let { id ->
+                    list.firstOrNull { it.clienteId == id }
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Excepción consultando GET /api/ediciones/clientes", e)
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    clientes = list,
+                    selectedClientOnMap = refreshedSelected
+                )
+            } else {
                 _uiState.value = _uiState.value.copy(isLoading = false)
-                _errorMessage.value = "Error de conexión al cargar clientes de edición"
+                _errorMessage.value = "No se pudo cargar clientes de edición (${response.code()})"
             }
+        } catch (e: Exception) {
+            Log.e(TAG, "Excepción consultando GET /api/ediciones/clientes", e)
+            _uiState.value = _uiState.value.copy(isLoading = false)
+            _errorMessage.value = "Error de conexión al cargar clientes de edición"
         }
     }
 

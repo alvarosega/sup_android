@@ -87,6 +87,17 @@ class AltasEdicionesContractTest {
     }
 
     @Test
+    fun resolvesDefaultVisitDayFromServerWorkDate() {
+        assertEquals("Lunes", com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesViewModel.resolveVisitDayFromDate("2026-12-21"))
+        assertEquals("Martes", com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesViewModel.resolveVisitDayFromDate("2026-12-22"))
+        assertEquals("Miércoles", com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesViewModel.resolveVisitDayFromDate("2026-12-23"))
+        assertEquals("Jueves", com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesViewModel.resolveVisitDayFromDate("2026-12-24"))
+        assertEquals("Viernes", com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesViewModel.resolveVisitDayFromDate("2026-12-25"))
+        assertEquals("Sábado", com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesViewModel.resolveVisitDayFromDate("2026-12-26"))
+        assertNull(com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesViewModel.resolveVisitDayFromDate("2026-12-27"))
+    }
+
+    @Test
     fun parsesEdicionesClientesListWithBackendEstadoAndAlertasOnly() {
         val json = """
             [
