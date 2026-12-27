@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -20,9 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +43,7 @@ import com.alvarosega.trackingventas.BuildConfig
 import com.alvarosega.trackingventas.R
 import com.alvarosega.trackingventas.data.local.HomeMenuSection
 import com.alvarosega.trackingventas.data.local.ModuleConfigManager
+import com.alvarosega.trackingventas.ui.avance.AvanceMensualViewModel
 import com.alvarosega.trackingventas.ui.pizarra.PizarraSemaforoCalculator
 import com.alvarosega.trackingventas.ui.pizarra.SemaforoNivel
 import com.alvarosega.trackingventas.ui.theme.IosColors
@@ -57,15 +56,12 @@ import com.alvarosega.trackingventas.ui.theme.NexoGlassActionCapsule
 import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
 import com.alvarosega.trackingventas.ui.theme.NexoGlyph
 import com.alvarosega.trackingventas.ui.theme.NexoOfflineOutboxBanner
-import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
-import com.alvarosega.trackingventas.ui.theme.NexoVectorGlyph
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
-import com.alvarosega.trackingventas.ui.theme.glassCard
-import com.alvarosega.trackingventas.ui.theme.glassPillButton
 import com.alvarosega.trackingventas.ui.theme.tabular
 import com.alvarosega.trackingventas.ui.tracking.MainMapViewModel
 import com.alvarosega.trackingventas.worker.SyncScheduler
 import kotlinx.coroutines.delay
+import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -108,12 +104,12 @@ private fun buildBentoGridRows(sections: List<HomeMenuSection>): List<BentoGridR
     return rows
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onNavigateToMap: () -> Unit,
     onLogout: () -> Unit,
     onNavigateToPizarra: () -> Unit = {},
+    onNavigateToAvanceMensual: () -> Unit = {},
     onNavigateToRechazos: () -> Unit = {},
     onNavigateToAltaCliente: () -> Unit = {},
     onNavigateToEdicionCliente: () -> Unit = {},
@@ -121,7 +117,8 @@ fun HomeScreen(
     onNavigateToPrecioProductos: () -> Unit = {},
     onNavigateToInnovaciones: () -> Unit = {},
     viewModel: MainMapViewModel = hiltViewModel(),
-    pizarraViewModel: com.alvarosega.trackingventas.ui.pizarra.PizarraViewModel = hiltViewModel()
+    pizarraViewModel: com.alvarosega.trackingventas.ui.pizarra.PizarraViewModel = hiltViewModel(),
+    avanceMensualViewModel: AvanceMensualViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val themeController = LocalNexoThemeController.current
@@ -143,6 +140,7 @@ fun HomeScreen(
     val todayScheduledClientsCount by viewModel.todayScheduledClientsCount.collectAsState()
     val pizarraState by pizarraViewModel.pizarraState.collectAsState()
     val pizarraCurrentTimeMillis by pizarraViewModel.currentTimeMillis.collectAsState()
+    val rutaAvance by avanceMensualViewModel.rutaAvance.collectAsState()
 
     val scheduleRange = remember(workdayStatus, workdayLimitTime) {
         workdayStatus?.formattedScheduleRange() ?: workdayLimitTime?.trim()?.takeIf { it.isNotBlank() }
@@ -157,7 +155,6 @@ fun HomeScreen(
 
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showPendingSyncDialog by remember { mutableStateOf(false) }
-    var showAltasSheet by remember { mutableStateOf(false) }
     var isLoggingOut by remember { mutableStateOf(false) }
     var pendingLocationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -175,6 +172,7 @@ fun HomeScreen(
                 viewModel.fetchEdicionesResumen()
                 viewModel.fetchPedidosRechazadosResumen()
                 pizarraViewModel.fetchPizarraResumen()
+                avanceMensualViewModel.fetchAvanceMensual()
                 SyncScheduler.enqueueAllPendingSyncs(context)
             }
         }
@@ -269,13 +267,76 @@ fun HomeScreen(
         else -> null
     }
 
-    val isAltasActive = remember(activeModules) {
-        viewModel.isModuleActive(ModuleConfigManager.CODE_ALTAS)
-    }
     val isEdicionesActive = remember(activeModules) {
         viewModel.isModuleActive(ModuleConfigManager.CODE_EDICIONES)
     }
     val bentoRows = remember(homeMenuSections) { buildBentoGridRows(homeMenuSections) }
+    val edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0
+
+    val handleVisitasClick: () -> Unit = {
+        if (!isOperationActive) {
+            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+        } else {
+            runWithLocationPermission {
+                if (!viewModel.isGpsEnabled()) {
+                    Toast.makeText(
+                        context,
+                        "El GPS está desactivado. Actívalo para acceder al Plan de Rutas.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    return@runWithLocationPermission
+                }
+                onNavigateToMap()
+            }
+        }
+    }
+
+    val handlePizarraClick: () -> Unit = {
+        if (!isOperationActive) {
+            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+        } else {
+            onNavigateToPizarra()
+        }
+    }
+
+    val handleAltaClienteClick: () -> Unit = {
+        if (!isOperationActive) {
+            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+        } else {
+            runWithLocationPermission {
+                if (!viewModel.isGpsEnabled()) {
+                    Toast.makeText(
+                        context,
+                        "El GPS está desactivado. Actívalo para registrar Altas.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    return@runWithLocationPermission
+                }
+                onNavigateToAltaCliente()
+            }
+        }
+    }
+
+    val handleEdicionClienteClick: () -> Unit = {
+        if (!isOperationActive) {
+            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+        } else {
+            runWithLocationPermission {
+                if (!viewModel.isGpsEnabled()) {
+                    Toast.makeText(
+                        context,
+                        "El GPS está desactivado. Actívalo para editar Clientes.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    return@runWithLocationPermission
+                }
+                onNavigateToEdicionCliente()
+            }
+        }
+    }
 
     val displaySeller = remember(userName, activeRoute) {
         when {
@@ -338,6 +399,7 @@ fun HomeScreen(
                     onSyncClick = {
                         viewModel.runMorningSync(forceRefresh = true)
                         pizarraViewModel.fetchPizarraResumen()
+                        avanceMensualViewModel.fetchAvanceMensual()
                         Toast.makeText(
                             context,
                             "Actualizando día y verificando pendientes...",
@@ -434,40 +496,15 @@ fun HomeScreen(
                                 todayScheduledClientsCount = todayScheduledClientsCount,
                                 semaforoBorderColor = semaforoBorderColor,
                                 pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
-                                edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
+                                rutaAvancePct = rutaAvance?.pctAvance,
+                                edicionesAlertas = edicionesAlertas,
                                 pendingRechazosCount = pendingRechazosCount,
-                                onVisitasClick = {
-                                    if (!isOperationActive) {
-                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                        return@RenderHomeBentoTile
-                                    }
-                                    runWithLocationPermission {
-                                        if (!viewModel.isGpsEnabled()) {
-                                            Toast.makeText(
-                                                context,
-                                                "El GPS está desactivado. Actívalo para acceder al Plan de Rutas.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                            return@runWithLocationPermission
-                                        }
-                                        onNavigateToMap()
-                                    }
-                                },
-                                onPizarraClick = {
-                                    if (!isOperationActive) {
-                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        onNavigateToPizarra()
-                                    }
-                                },
-                                onAltasClick = {
-                                    if (!isOperationActive) {
-                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        showAltasSheet = true
-                                    }
-                                },
+                                onVisitasClick = handleVisitasClick,
+                                onPizarraClick = handlePizarraClick,
+                                onAvanceMensualClick = onNavigateToAvanceMensual,
+                                onAltaClienteClick = handleAltaClienteClick,
+                                onEdicionClienteClick = handleEdicionClienteClick,
+                                onHistorialAltasClick = onNavigateToHistorialAltas,
                                 onRechazosClick = onNavigateToRechazos,
                                 onPreciosClick = onNavigateToPrecioProductos,
                                 onInnovacionesClick = onNavigateToInnovaciones
@@ -485,23 +522,15 @@ fun HomeScreen(
                                 todayScheduledClientsCount = todayScheduledClientsCount,
                                 semaforoBorderColor = semaforoBorderColor,
                                 pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
-                                edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
+                                rutaAvancePct = rutaAvance?.pctAvance,
+                                edicionesAlertas = edicionesAlertas,
                                 pendingRechazosCount = pendingRechazosCount,
-                                onVisitasClick = {},
-                                onPizarraClick = {
-                                    if (!isOperationActive) {
-                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        onNavigateToPizarra()
-                                    }
-                                },
-                                onAltasClick = {
-                                    if (!isOperationActive) {
-                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        showAltasSheet = true
-                                    }
-                                },
+                                onVisitasClick = handleVisitasClick,
+                                onPizarraClick = handlePizarraClick,
+                                onAvanceMensualClick = onNavigateToAvanceMensual,
+                                onAltaClienteClick = handleAltaClienteClick,
+                                onEdicionClienteClick = handleEdicionClienteClick,
+                                onHistorialAltasClick = onNavigateToHistorialAltas,
                                 onRechazosClick = onNavigateToRechazos,
                                 onPreciosClick = onNavigateToPrecioProductos,
                                 onInnovacionesClick = onNavigateToInnovaciones
@@ -528,23 +557,15 @@ fun HomeScreen(
                                     todayScheduledClientsCount = todayScheduledClientsCount,
                                     semaforoBorderColor = semaforoBorderColor,
                                     pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
-                                    edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
+                                    rutaAvancePct = rutaAvance?.pctAvance,
+                                    edicionesAlertas = edicionesAlertas,
                                     pendingRechazosCount = pendingRechazosCount,
-                                    onVisitasClick = {},
-                                    onPizarraClick = {
-                                        if (!isOperationActive) {
-                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            onNavigateToPizarra()
-                                        }
-                                    },
-                                    onAltasClick = {
-                                        if (!isOperationActive) {
-                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            showAltasSheet = true
-                                        }
-                                    },
+                                    onVisitasClick = handleVisitasClick,
+                                    onPizarraClick = handlePizarraClick,
+                                    onAvanceMensualClick = onNavigateToAvanceMensual,
+                                    onAltaClienteClick = handleAltaClienteClick,
+                                    onEdicionClienteClick = handleEdicionClienteClick,
+                                    onHistorialAltasClick = onNavigateToHistorialAltas,
                                     onRechazosClick = onNavigateToRechazos,
                                     onPreciosClick = onNavigateToPrecioProductos,
                                     onInnovacionesClick = onNavigateToInnovaciones
@@ -563,23 +584,15 @@ fun HomeScreen(
                                     todayScheduledClientsCount = todayScheduledClientsCount,
                                     semaforoBorderColor = semaforoBorderColor,
                                     pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
-                                    edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
+                                    rutaAvancePct = rutaAvance?.pctAvance,
+                                    edicionesAlertas = edicionesAlertas,
                                     pendingRechazosCount = pendingRechazosCount,
-                                    onVisitasClick = {},
-                                    onPizarraClick = {
-                                        if (!isOperationActive) {
-                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            onNavigateToPizarra()
-                                        }
-                                    },
-                                    onAltasClick = {
-                                        if (!isOperationActive) {
-                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            showAltasSheet = true
-                                        }
-                                    },
+                                    onVisitasClick = handleVisitasClick,
+                                    onPizarraClick = handlePizarraClick,
+                                    onAvanceMensualClick = onNavigateToAvanceMensual,
+                                    onAltaClienteClick = handleAltaClienteClick,
+                                    onEdicionClienteClick = handleEdicionClienteClick,
+                                    onHistorialAltasClick = onNavigateToHistorialAltas,
                                     onRechazosClick = onNavigateToRechazos,
                                     onPreciosClick = onNavigateToPrecioProductos,
                                     onInnovacionesClick = onNavigateToInnovaciones
@@ -619,123 +632,6 @@ fun HomeScreen(
                     ).tabular(),
                     textAlign = TextAlign.Center
                 )
-            }
-        }
-
-        // Bottom Sheet Liquid Glass para sub-acciones de Alta / Edición de Clientes
-        if (showAltasSheet) {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            val alertasEdicion = edicionesResumen?.totalConAlertas ?: 0
-
-            ModalBottomSheet(
-                onDismissRequest = { showAltasSheet = false },
-                sheetState = sheetState,
-                containerColor = IosColors.DialogGlassSurface,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                dragHandle = {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 12.dp, bottom = 6.dp)
-                            .width(36.dp)
-                            .height(3.5.dp)
-                            .clip(CircleShape)
-                            .background(IosColors.LabelTertiary.copy(alpha = 0.30f))
-                    )
-                }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Alta Cliente",
-                        style = TextStyle(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = IosColors.LabelPrimary,
-                            letterSpacing = (-0.25).sp
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    if (isAltasActive) {
-                        AltasSheetActionButton(
-                            title = "Registrar Alta",
-                            subtitle = "Nuevo cliente con GPS y fachada",
-                            glyph = NexoGlyph.ADD_CLIENT,
-                            accentColor = IosColors.SystemPurple,
-                            onClick = {
-                                showAltasSheet = false
-                                runWithLocationPermission {
-                                    if (!viewModel.isGpsEnabled()) {
-                                        Toast.makeText(
-                                            context,
-                                            "El GPS está desactivado. Actívalo para registrar Altas.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                        return@runWithLocationPermission
-                                    }
-                                    onNavigateToAltaCliente()
-                                }
-                            }
-                        )
-                    }
-
-                    if (isEdicionesActive) {
-                        AltasSheetActionButton(
-                            title = "Edición Cliente",
-                            subtitle = if (alertasEdicion > 0) {
-                                "$alertasEdicion cliente(s) con alertas"
-                            } else {
-                                "Actualizar datos, GPS o foto"
-                            },
-                            glyph = NexoGlyph.EDIT_CLIENT,
-                            accentColor = IosColors.SystemAmber,
-                            badgeText = if (alertasEdicion > 0) "$alertasEdicion" else null,
-                            onClick = {
-                                showAltasSheet = false
-                                runWithLocationPermission {
-                                    if (!viewModel.isGpsEnabled()) {
-                                        Toast.makeText(
-                                            context,
-                                            "El GPS está desactivado. Actívalo para editar Clientes.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                        return@runWithLocationPermission
-                                    }
-                                    onNavigateToEdicionCliente()
-                                }
-                            }
-                        )
-                    }
-
-                    AltasSheetActionButton(
-                        title = "Histórico Altas / Ediciones",
-                        subtitle = "Estado de solicitudes enviadas",
-                        glyph = NexoGlyph.HISTORY,
-                        accentColor = IosColors.SystemBlue,
-                        onClick = {
-                            showAltasSheet = false
-                            onNavigateToHistorialAltas()
-                        }
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    NexoGlassButton(
-                        text = "Cerrar",
-                        onClick = { showAltasSheet = false },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
             }
         }
 
@@ -831,11 +727,15 @@ private fun RenderHomeBentoTile(
     todayScheduledClientsCount: Int,
     semaforoBorderColor: Color?,
     pizarraScoreTotal: Int?,
+    rutaAvancePct: Double?,
     edicionesAlertas: Int,
     pendingRechazosCount: Int,
     onVisitasClick: () -> Unit,
     onPizarraClick: () -> Unit,
-    onAltasClick: () -> Unit,
+    onAvanceMensualClick: () -> Unit,
+    onAltaClienteClick: () -> Unit,
+    onEdicionClienteClick: () -> Unit,
+    onHistorialAltasClick: () -> Unit,
     onRechazosClick: () -> Unit,
     onPreciosClick: () -> Unit,
     onInnovacionesClick: () -> Unit,
@@ -886,7 +786,7 @@ private fun RenderHomeBentoTile(
             }
         }
 
-        HomeMenuSection.PIZARRA_AVANCE -> {
+        HomeMenuSection.PIZARRA -> {
             val scoreColor = semaforoBorderColor ?: IosColors.SystemBlue
             NexoBentoTile(
                 title = "Pizarra",
@@ -903,17 +803,65 @@ private fun RenderHomeBentoTile(
             )
         }
 
-        HomeMenuSection.ALTAS_EDICIONES -> {
+        HomeMenuSection.AVANCE_MENSUAL -> {
+            val avanceColor = when {
+                rutaAvancePct == null -> IosColors.SystemBlue
+                rutaAvancePct >= 100.0 -> IosColors.SystemGreen
+                rutaAvancePct >= 50.0 -> IosColors.SystemAmber
+                else -> IosColors.SystemRed
+            }
+            val pctBadge = rutaAvancePct?.let {
+                String.format(Locale.US, "%.0f%%", it)
+            }
+            NexoBentoTile(
+                title = "Avance Mensual",
+                glyph = NexoGlyph.AVANCE_MENSUAL,
+                accentColor = avanceColor,
+                badgeText = pctBadge,
+                badgeColor = avanceColor,
+                badgeFilled = false,
+                isLocked = false,
+                isWide = isWide,
+                onClick = onAvanceMensualClick,
+                modifier = modifier
+            )
+        }
+
+        HomeMenuSection.ALTAS -> {
             NexoBentoTile(
                 title = "Alta Cliente",
-                glyph = NexoGlyph.ALTAS,
+                glyph = NexoGlyph.ADD_CLIENT,
                 accentColor = IosColors.SystemPurple,
+                isLocked = !isOperationActive,
+                isWide = isWide,
+                onClick = onAltaClienteClick,
+                modifier = modifier
+            )
+        }
+
+        HomeMenuSection.EDICIONES -> {
+            NexoBentoTile(
+                title = "Edición Cliente",
+                glyph = NexoGlyph.EDIT_CLIENT,
+                accentColor = IosColors.SystemAmber,
                 badgeText = if (edicionesAlertas > 0) "$edicionesAlertas" else null,
                 badgeColor = IosColors.SystemAmber,
                 badgeFilled = true,
                 isLocked = !isOperationActive,
                 isWide = isWide,
-                onClick = onAltasClick,
+                onClick = onEdicionClienteClick,
+                modifier = modifier
+            )
+        }
+
+        HomeMenuSection.HISTORIAL_ALTAS -> {
+            NexoBentoTile(
+                title = "Histórico",
+                glyph = NexoGlyph.HISTORY,
+                accentColor = IosColors.SystemBlue,
+                isLocked = false,
+                isWide = isWide,
+                onClick = onHistorialAltasClick,
                 modifier = modifier
             )
         }
@@ -955,78 +903,6 @@ private fun RenderHomeBentoTile(
                 onClick = onInnovacionesClick,
                 modifier = modifier
             )
-        }
-    }
-}
-
-@Composable
-private fun AltasSheetActionButton(
-    title: String,
-    subtitle: String,
-    glyph: NexoGlyph,
-    accentColor: Color,
-    onClick: () -> Unit,
-    badgeText: String? = null
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        NexoVectorGlyph(
-            glyph = glyph,
-            tint = accentColor,
-            modifier = Modifier.size(22.dp)
-        )
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                style = TextStyle(
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = IosColors.LabelPrimary
-                )
-            )
-            Text(
-                text = subtitle,
-                style = TextStyle(
-                    fontSize = 11.5.sp,
-                    color = IosColors.LabelTertiary
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        if (!badgeText.isNullOrBlank()) {
-            NexoStatusPill(
-                text = badgeText,
-                accentColor = accentColor,
-                showDot = false,
-                filled = true
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .glassPillButton(shape = CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = IosColors.LabelSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
         }
     }
 }

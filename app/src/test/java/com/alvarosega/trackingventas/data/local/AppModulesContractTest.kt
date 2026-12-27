@@ -44,10 +44,13 @@ class AppModulesContractTest {
                 { "id": 4, "code": "innovaciones", "name": "Innovaciones", "is_active": true, "order": 1, "config": {} },
                 { "id": 3, "code": "precios", "name": "Precios", "is_active": true, "order": 2, "config": {} },
                 { "id": 1, "code": "visitas", "name": "Visitas", "is_active": true, "order": 3, "config": {} },
-                { "id": 2, "code": "avance_mensual", "name": "Avance Mensual", "is_active": false, "order": 4, "config": {} },
-                { "id": 5, "code": "sugerido", "name": "Sugerido", "is_active": true, "order": 5, "config": {} },
-                { "id": 6, "code": "pedidos_rechazados", "name": "Rechazos", "is_active": false, "order": 6, "config": {} },
-                { "id": 7, "code": "altas", "name": "Altas", "is_active": true, "order": 7, "config": {} }
+                { "id": 20, "code": "pizarra", "name": "Pizarra", "is_active": true, "order": 4, "config": {} },
+                { "id": 2, "code": "avance_mensual", "name": "Avance Mensual", "is_active": false, "order": 5, "config": {} },
+                { "id": 5, "code": "sugerido", "name": "Sugerido", "is_active": true, "order": 6, "config": {} },
+                { "id": 6, "code": "pedidos_rechazados", "name": "Rechazos", "is_active": false, "order": 7, "config": {} },
+                { "id": 7, "code": "altas", "name": "Altas", "is_active": true, "order": 8, "config": {} },
+                { "id": 8, "code": "ediciones", "name": "Ediciones", "is_active": false, "order": 9, "config": {} },
+                { "id": 9, "code": "historial_altas", "name": "Histórico", "is_active": true, "order": 10, "config": {} }
               ]
             }
         """.trimIndent()
@@ -69,41 +72,56 @@ class AppModulesContractTest {
 
         // Orden exacto por `order`
         assertEquals(
-            listOf("innovaciones", "precios", "visitas", "avance_mensual", "sugerido", "pedidos_rechazados", "altas"),
+            listOf(
+                "innovaciones",
+                "precios",
+                "visitas",
+                "pizarra",
+                "avance_mensual",
+                "sugerido",
+                "pedidos_rechazados",
+                "altas",
+                "ediciones",
+                "historial_altas"
+            ),
             sanitized.map { it.code }
         )
 
-        // Menú principal oculta inactivos (`avance_mensual`, `pedidos_rechazados`) y respeta `order`
+        // Menú principal separa Pizarra vs Avance Mensual y Altas vs Ediciones vs Histórico
         val menuSections = ModuleConfigManager.resolveHomeMenuSections(parsed.data)
         assertEquals(
             listOf(
                 HomeMenuSection.INNOVACIONES,
                 HomeMenuSection.PRECIOS,
                 HomeMenuSection.VISITAS,
-                HomeMenuSection.ALTAS_EDICIONES
+                HomeMenuSection.PIZARRA,
+                HomeMenuSection.ALTAS,
+                HomeMenuSection.HISTORIAL_ALTAS
             ),
             menuSections
         )
     }
 
     @Test
-    fun `resolveHomeMenuSections muestra todos los modulos activos ordenados y oculta inactivos`() {
+    fun `resolveHomeMenuSections separa Pizarra, Avance Mensual, Altas, Ediciones e Historico de forma independiente`() {
         val modules = listOf(
             ModuleItemDto(id = 1, code = "precios", name = "Precios", isActive = true, order = 1),
             ModuleItemDto(id = 2, code = "visitas", name = "Visitas", isActive = true, order = 2),
-            ModuleItemDto(id = 3, code = "avance_mensual", name = "Avance", isActive = true, order = 3),
-            ModuleItemDto(id = 4, code = "innovaciones", name = "Innovaciones", isActive = false, order = 4),
-            ModuleItemDto(id = 5, code = "pedidos_rechazados", name = "Rechazos", isActive = true, order = 5),
-            ModuleItemDto(id = 6, code = "altas", name = "Altas", isActive = false, order = 6),
-            ModuleItemDto(id = 7, code = "ediciones", name = "Ediciones", isActive = false, order = 7)
+            ModuleItemDto(id = 3, code = "avance_diario", name = "Pizarra", isActive = false, order = 3),
+            ModuleItemDto(id = 4, code = "avance_mensual", name = "Avance Mensual", isActive = true, order = 4),
+            ModuleItemDto(id = 5, code = "innovaciones", name = "Innovaciones", isActive = false, order = 5),
+            ModuleItemDto(id = 6, code = "pedidos_rechazados", name = "Rechazos", isActive = true, order = 6),
+            ModuleItemDto(id = 7, code = "altas", name = "Altas", isActive = false, order = 7),
+            ModuleItemDto(id = 8, code = "ediciones", name = "Ediciones", isActive = false, order = 8)
         )
 
         val sections = ModuleConfigManager.resolveHomeMenuSections(modules)
+        // Pizarra desactivada pero Avance Mensual activo; Altas y Ediciones desactivados -> Histórico también se oculta
         assertEquals(
             listOf(
                 HomeMenuSection.PRECIOS,
                 HomeMenuSection.VISITAS,
-                HomeMenuSection.PIZARRA_AVANCE,
+                HomeMenuSection.AVANCE_MENSUAL,
                 HomeMenuSection.PEDIDOS_RECHAZADOS
             ),
             sections

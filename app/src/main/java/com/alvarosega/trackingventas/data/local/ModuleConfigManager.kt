@@ -23,18 +23,14 @@ enum class HomeMenuSection(
     val matchingCodes: Set<String>
 ) {
     VISITAS(1, setOf(ModuleConfigManager.CODE_VISITAS, ModuleConfigManager.CODE_RUTEO)),
-    PIZARRA_AVANCE(
-        2,
-        setOf(
-            ModuleConfigManager.CODE_AVANCE_MENSUAL,
-            ModuleConfigManager.CODE_PIZARRA,
-            ModuleConfigManager.CODE_AVANCE_DIARIO
-        )
-    ),
-    ALTAS_EDICIONES(3, setOf(ModuleConfigManager.CODE_ALTAS, ModuleConfigManager.CODE_EDICIONES)),
-    PEDIDOS_RECHAZADOS(4, setOf(ModuleConfigManager.CODE_PEDIDOS_RECHAZADOS)),
-    PRECIOS(5, setOf(ModuleConfigManager.CODE_PRECIOS)),
-    INNOVACIONES(6, setOf(ModuleConfigManager.CODE_INNOVACIONES))
+    PIZARRA(2, setOf(ModuleConfigManager.CODE_PIZARRA, ModuleConfigManager.CODE_AVANCE_DIARIO)),
+    AVANCE_MENSUAL(3, setOf(ModuleConfigManager.CODE_AVANCE_MENSUAL)),
+    ALTAS(4, setOf(ModuleConfigManager.CODE_ALTAS)),
+    EDICIONES(5, setOf(ModuleConfigManager.CODE_EDICIONES)),
+    HISTORIAL_ALTAS(6, setOf(ModuleConfigManager.CODE_HISTORIAL_ALTAS, ModuleConfigManager.CODE_HISTORIAL)),
+    PEDIDOS_RECHAZADOS(7, setOf(ModuleConfigManager.CODE_PEDIDOS_RECHAZADOS)),
+    PRECIOS(8, setOf(ModuleConfigManager.CODE_PRECIOS)),
+    INNOVACIONES(9, setOf(ModuleConfigManager.CODE_INNOVACIONES))
 }
 
 @Singleton
@@ -52,6 +48,8 @@ class ModuleConfigManager @Inject constructor(
         const val CODE_RUTEO = "ruteo"
         const val CODE_ALTAS = "altas"
         const val CODE_EDICIONES = "ediciones"
+        const val CODE_HISTORIAL_ALTAS = "historial_altas"
+        const val CODE_HISTORIAL = "historial"
         const val CODE_PEDIDOS_RECHAZADOS = "pedidos_rechazados"
         const val CODE_INVENTARIO_CLIENTE = "inventario_cliente"
         const val CODE_SUGERIDO = "sugerido"
@@ -78,12 +76,15 @@ class ModuleConfigManager @Inject constructor(
         val DEFAULT_CORE_MODULES = setOf(
             CODE_VISITAS,
             CODE_RUTEO,
+            CODE_PIZARRA,
+            CODE_AVANCE_DIARIO,
+            CODE_AVANCE_MENSUAL,
             CODE_ALTAS,
             CODE_EDICIONES,
+            CODE_HISTORIAL_ALTAS,
             CODE_PEDIDOS_RECHAZADOS,
             CODE_INVENTARIO_CLIENTE,
             CODE_SUGERIDO,
-            CODE_AVANCE_MENSUAL,
             CODE_PRECIOS,
             CODE_INNOVACIONES
         )
@@ -143,6 +144,14 @@ class ModuleConfigManager @Inject constructor(
                             ?: matched.mapNotNull { it.order }.minOrNull()
                             ?: section.defaultOrder
                         ScoredSection(section, order)
+                    }
+                } else if (section == HomeMenuSection.HISTORIAL_ALTAS) {
+                    // Si el backend no declara explícitamente `historial_altas`, depende de `altas` o `ediciones`
+                    val related = listOfNotNull(byCode[CODE_ALTAS], byCode[CODE_EDICIONES])
+                    if (related.isNotEmpty() && related.none { it.isActive }) {
+                        null
+                    } else {
+                        ScoredSection(section, section.defaultOrder + 100)
                     }
                 } else {
                     // Código aún no presente en respuesta del servidor -> mantener fallback por defecto

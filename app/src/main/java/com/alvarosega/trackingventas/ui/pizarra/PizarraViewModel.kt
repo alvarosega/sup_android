@@ -8,7 +8,6 @@ import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.PizarraResponseDto
-import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +17,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * ViewModel exclusivo para la Pizarra de Avance Diario (`GET /api/avance/diario`).
+ * El Avance Mensual (`GET /api/avance/mensual`) vive en su propio módulo independiente (`AvanceMensualViewModel`).
+ */
 @HiltViewModel
 class PizarraViewModel @Inject constructor(
     private val apiService: VisitaApiService,
@@ -34,15 +37,10 @@ class PizarraViewModel @Inject constructor(
     private val _pizarraState = MutableStateFlow<PizarraResponseDto?>(null)
     val pizarraState: StateFlow<PizarraResponseDto?> = _pizarraState.asStateFlow()
 
-    val rutaAvance: StateFlow<RutaAvanceResponseDto?> = sessionPreferences.rutaAvance
-
     val workdayLimitTime: StateFlow<String?> = sessionPreferences.workdayLimitTime
 
     private val _currentTimeMillis = MutableStateFlow(serverTimeManager.getSecureCurrentTimeMillis())
     val currentTimeMillis: StateFlow<Long> = _currentTimeMillis.asStateFlow()
-
-    private val _rutaAvanceUnavailable = MutableStateFlow(false)
-    val rutaAvanceUnavailable: StateFlow<Boolean> = _rutaAvanceUnavailable.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -76,36 +74,14 @@ class PizarraViewModel @Inject constructor(
         }
     }
 
-    fun fetchRutaAvance() {
-        if (!moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_AVANCE_MENSUAL)) {
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val response = apiService.getRutaAvance()
-                Log.d(TAG, "GET /api/avance/mensual HTTP Code: ${response.code()}")
-                if (response.isSuccessful && response.body() != null) {
-                    _rutaAvanceUnavailable.value = false
-                    sessionPreferences.saveRutaAvance(response.body()!!)
-                } else if (response.code() == 404) {
-                    _rutaAvanceUnavailable.value = true
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Sin red o error consultando avance mensual de ruta (se mantiene caché offline)", e)
-            }
-        }
-    }
-
     fun fetchPizarraResumen(fecha: String? = null) {
-        if (!moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_AVANCE_MENSUAL) &&
-            !moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_PIZARRA) &&
+        if (!moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_PIZARRA) &&
             !moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_AVANCE_DIARIO)
         ) {
             return
         }
         refreshCurrentTime()
         fetchWorkdaySchedule()
-        fetchRutaAvance()
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
             try {

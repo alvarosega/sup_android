@@ -53,6 +53,7 @@ import kotlin.math.sin
 enum class NexoGlyph {
     VISITAS,
     PIZARRA,
+    AVANCE_MENSUAL,
     ALTAS,
     RECHAZOS,
     PRECIOS,
@@ -132,6 +133,29 @@ fun NexoVectorGlyph(
                     size = Size(w * 0.14f, h * 0.59f),
                     cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
                     style = stroke
+                )
+            }
+
+            NexoGlyph.AVANCE_MENSUAL -> {
+                val trend = Path().apply {
+                    moveTo(w * 0.16f, h * 0.72f)
+                    lineTo(w * 0.40f, h * 0.48f)
+                    lineTo(w * 0.56f, h * 0.60f)
+                    lineTo(w * 0.84f, h * 0.26f)
+                }
+                drawPath(path = trend, color = tint, style = stroke)
+                val arrow = Path().apply {
+                    moveTo(w * 0.66f, h * 0.26f)
+                    lineTo(w * 0.84f, h * 0.26f)
+                    lineTo(w * 0.84f, h * 0.44f)
+                }
+                drawPath(path = arrow, color = tint, style = stroke)
+                drawLine(
+                    color = tint.copy(alpha = 0.55f),
+                    start = Offset(w * 0.14f, h * 0.84f),
+                    end = Offset(w * 0.86f, h * 0.84f),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
                 )
             }
 

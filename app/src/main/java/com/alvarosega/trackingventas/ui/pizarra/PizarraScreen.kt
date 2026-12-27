@@ -31,11 +31,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alvarosega.trackingventas.R
-import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassBar
@@ -96,8 +94,6 @@ fun PizarraScreen(
     val appContext = context.applicationContext
 
     val pizarraState by viewModel.pizarraState.collectAsState()
-    val rutaAvance by viewModel.rutaAvance.collectAsState()
-    val rutaAvanceUnavailable by viewModel.rutaAvanceUnavailable.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMsg by viewModel.errorMessage.collectAsState()
 
@@ -161,7 +157,7 @@ fun PizarraScreen(
                 }
             }
 
-            if (isLoading && pizarraState == null && rutaAvance == null) {
+            if (isLoading && pizarraState == null) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -171,27 +167,12 @@ fun PizarraScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = IosSystemBlue)
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Cargando Pizarra Unilever...", fontSize = 14.sp, color = IosLabelSecondary)
+                        Text("Cargando Pizarra diaria...", fontSize = 14.sp, color = IosLabelSecondary)
                     }
                 }
             } else {
                 val miRuta = pizarraState?.miRuta
                 val kpis = miRuta?.kpis
-
-                // Fallback visual desde kpi3_objetivo si /api/avance/mensual no responde o devuelve 404
-                val effectiveAvance: RutaAvanceResponseDto? = rutaAvance ?: kpis?.kpi3Objetivo?.let { obj ->
-                    val mensual = obj.metaMensual ?: 0.0
-                    val acumulado = (obj.facturadoPrevio ?: 0.0) + (obj.ventaHoy ?: 0.0)
-                    val pctFallback = if (mensual > 0.0) (acumulado / mensual) * 100.0 else 0.0
-                    RutaAvanceResponseDto(
-                        ruta = "",
-                        fechaCorte = "",
-                        objetivoMensual = mensual,
-                        objetivoAlDia = 0.0,
-                        ventaAcumulada = acumulado,
-                        pctAvance = pctFallback
-                    )
-                }
 
                 Column(
                     modifier = Modifier
@@ -200,16 +181,7 @@ fun PizarraScreen(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // 1. AVANCE DE RUTA (DIRECTO, SIN RUTA/DÍA/CANAL)
-                    if (effectiveAvance != null) {
-                        AvanceRutaCard(
-                            avance = effectiveAvance,
-                            isFromEndpoint = rutaAvance != null,
-                            showEndpointFallbackNote = rutaAvance == null && rutaAvanceUnavailable
-                        )
-                    }
-
-                    // 2. INDICADORES DE DESEMPEÑO (8 TARJETAS CON TÍTULOS LOCALES EN strings.xml)
+                    // INDICADORES DE DESEMPEÑO DIARIO (8 TARJETAS CON TÍTULOS LOCALES EN strings.xml)
                     if (kpis != null) {
                         val kpi1Title = stringResource(R.string.kpi1_horario_title)
                         val kpi2Title = stringResource(R.string.kpi2_visitas_title)
@@ -491,259 +463,6 @@ fun PizarraScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
-        }
-    }
-}
-
-/**
- * Tarjeta visual principal de Avance de Ruta: Arco radial 270° + Barra Bullet comparativa
- * (Avance acumulado vs Objetivo a la fecha sobre el Objetivo mensual).
- */
-@Composable
-private fun AvanceRutaCard(
-    avance: RutaAvanceResponseDto,
-    isFromEndpoint: Boolean,
-    showEndpointFallbackNote: Boolean
-) {
-    val pctColor = when {
-        !isFromEndpoint && avance.objetivoMensual <= 0.0 -> IosLabelSecondary
-        isFromEndpoint && avance.objetivoAlDia <= 0.0 -> IosLabelSecondary
-        avance.pctAvance >= 100.0 -> IosSystemGreen
-        avance.pctAvance >= 50.0 -> IosSystemAmber
-        else -> IosSystemRed
-    }
-    val arcRatio = (avance.pctAvance / 100.0).toFloat().coerceIn(0f, 1f)
-    val ventaVsMes = if (avance.objetivoMensual > 0.0) {
-        (avance.ventaAcumulada / avance.objetivoMensual).toFloat().coerceIn(0f, 1f)
-    } else 0f
-    val diaVsMes = if (isFromEndpoint && avance.objetivoMensual > 0.0) {
-        (avance.objetivoAlDia / avance.objetivoMensual).toFloat().coerceIn(0f, 1f)
-    } else null
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(22.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "AVANCE DE RUTA",
-                style = TextStyle(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = IosLabelSecondary,
-                    letterSpacing = 0.6.sp
-                )
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(pctColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = if (avance.pctAvance >= 100.0) "EN META" else String.format(Locale.US, "%.1f%%", avance.pctAvance),
-                    style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = pctColor)
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Arco radial de 270° con gradiente
-            AvanceArcGauge(
-                progress = arcRatio,
-                color = pctColor,
-                centerText = String.format(Locale.US, "%.1f%%", avance.pctAvance),
-                subText = if (isFromEndpoint) "al día" else "mensual",
-                size = 88.dp
-            )
-
-            // Barra Bullet comparativa + valores clave
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Barra comparativa única: Acumulado vs pin de Objetivo al día sobre Objetivo mensual
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(14.dp)
-                ) {
-                    val barH = 8.dp.toPx()
-                    val yTop = (size.height - barH) / 2f
-                    val radius = CornerRadius(barH / 2f, barH / 2f)
-
-                    // Fondo = 100% Objetivo mensual
-                    drawRoundRect(
-                        color = IosFillQuaternary,
-                        topLeft = Offset(0f, yTop),
-                        size = Size(size.width, barH),
-                        cornerRadius = radius
-                    )
-
-                    // Avance acumulado
-                    val fillW = (size.width * ventaVsMes).coerceAtLeast(if (ventaVsMes > 0f) barH else 0f)
-                    if (fillW > 0f) {
-                        drawRoundRect(
-                            brush = Brush.horizontalGradient(
-                                listOf(IosSystemBlue.copy(alpha = 0.78f), IosSystemBlue)
-                            ),
-                            topLeft = Offset(0f, yTop),
-                            size = Size(fillW.coerceAtMost(size.width), barH),
-                            cornerRadius = radius
-                        )
-                    }
-
-                    // Pin vertical del Objetivo a la fecha
-                    if (diaVsMes != null && diaVsMes > 0f) {
-                        val pinX = (size.width * diaVsMes).coerceIn(3.dp.toPx(), size.width - 3.dp.toPx())
-                        drawLine(
-                            color = IosSystemAmber,
-                            start = Offset(pinX, 0f),
-                            end = Offset(pinX, size.height),
-                            strokeWidth = 2.5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                }
-
-                AvanceLegendRow(
-                    dotColor = IosLabelSecondary.copy(alpha = 0.45f),
-                    label = "Obj. mensual",
-                    value = "Bs. ${String.format(Locale.US, "%,.2f", avance.objetivoMensual)}",
-                    valueColor = IosLabelPrimary
-                )
-                AvanceLegendRow(
-                    dotColor = IosSystemAmber,
-                    label = "Obj. a la fecha",
-                    value = if (isFromEndpoint) {
-                        "Bs. ${String.format(Locale.US, "%,.2f", avance.objetivoAlDia)}"
-                    } else {
-                        "Pendiente API"
-                    },
-                    valueColor = if (isFromEndpoint) IosLabelPrimary else IosSystemAmber
-                )
-                AvanceLegendRow(
-                    dotColor = IosSystemBlue,
-                    label = "Avance",
-                    value = "Bs. ${String.format(Locale.US, "%,.2f", avance.ventaAcumulada)}",
-                    valueColor = IosSystemBlue
-                )
-            }
-        }
-
-        if (showEndpointFallbackNote) {
-            Text(
-                text = "Nota: /api/avance/mensual respondió 404 en el servidor; mostrando meta mensual y acumulado de Pizarra.",
-                style = TextStyle(fontSize = 10.sp, color = IosSystemAmber, fontWeight = FontWeight.Medium)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AvanceLegendRow(
-    dotColor: Color,
-    label: String,
-    value: String,
-    valueColor: Color
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Text(
-                text = label,
-                style = TextStyle(fontSize = 10.sp, color = IosLabelSecondary)
-            )
-        }
-        Text(
-            text = value,
-            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = valueColor)
-        )
-    }
-}
-
-@Composable
-private fun AvanceArcGauge(
-    progress: Float,
-    color: Color,
-    centerText: String,
-    subText: String,
-    size: Dp = 88.dp
-) {
-    Box(
-        modifier = Modifier.size(size),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = 8.dp.toPx()
-            val inset = strokePx / 2f
-            val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
-            val topLeft = Offset(inset, inset)
-
-            // Pista 270°
-            drawArc(
-                color = color.copy(alpha = 0.15f),
-                startAngle = 135f,
-                sweepAngle = 270f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-
-            // Avance
-            val sweep = progress.coerceIn(0f, 1f) * 270f
-            if (sweep > 0f) {
-                drawArc(
-                    brush = Brush.sweepGradient(
-                        0.0f to color.copy(alpha = 0.72f),
-                        0.5f to color,
-                        1.0f to color
-                    ),
-                    startAngle = 135f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-            }
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = centerText,
-                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = IosLabelPrimary),
-                maxLines = 1
-            )
-            Text(
-                text = subText,
-                style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary),
-                maxLines = 1
-            )
         }
     }
 }

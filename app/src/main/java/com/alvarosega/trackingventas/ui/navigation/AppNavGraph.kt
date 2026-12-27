@@ -20,6 +20,8 @@ import androidx.navigation.navArgument
 import com.alvarosega.trackingventas.data.local.SessionManager
 import com.alvarosega.trackingventas.innovaciones.ui.InnovacionesScreen
 import com.alvarosega.trackingventas.innovaciones.ui.InnovacionesViewModel
+import com.alvarosega.trackingventas.ui.avance.AvanceMensualScreen
+import com.alvarosega.trackingventas.ui.avance.AvanceMensualViewModel
 import com.alvarosega.trackingventas.ui.home.HomeScreen
 import com.alvarosega.trackingventas.ui.login.LoginScreen
 import com.alvarosega.trackingventas.ui.rechazos.PedidosRechazadosScreen
@@ -38,6 +40,8 @@ object Screen {
     const val LOGIN = "login"
     const val HOME = "home"
     const val MAP = "map?mode={mode}"
+    const val PIZARRA = "pizarra_screen"
+    const val AVANCE_MENSUAL = "avance_mensual"
     const val EDICIONES_CLIENTES = "ediciones_clientes"
     const val VISITA_REGISTRATION = "visita_registration"
     const val SANEAMIENTO_FORM = "saneamiento_form?clientId={clientId}"
@@ -121,7 +125,10 @@ fun AppNavGraph(
                     navController.navigate(Screen.EDICIONES_CLIENTES)
                 },
                 onNavigateToPizarra = {
-                    navController.navigate("pizarra_screen")
+                    navController.navigate(Screen.PIZARRA)
+                },
+                onNavigateToAvanceMensual = {
+                    navController.navigate(Screen.AVANCE_MENSUAL)
                 },
                 onNavigateToAltaCliente = {
                     navController.navigate("saneamiento_form")
@@ -176,10 +183,20 @@ fun AppNavGraph(
             )
         }
 
-        composable("pizarra_screen") {
+        composable(Screen.PIZARRA) {
             val pizarraViewModel: PizarraViewModel = hiltViewModel()
             PizarraScreen(
                 viewModel = pizarraViewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Screen.AVANCE_MENSUAL) {
+            val avanceMensualViewModel: AvanceMensualViewModel = hiltViewModel()
+            AvanceMensualScreen(
+                viewModel = avanceMensualViewModel,
                 onNavigateBack = {
                     navController.popBackStack()
                 }
