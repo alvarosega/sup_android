@@ -12,6 +12,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.alvarosega.trackingventas.data.local.SessionManager
+import com.alvarosega.trackingventas.innovaciones.ui.InnovacionesScreen
+import com.alvarosega.trackingventas.innovaciones.ui.InnovacionesViewModel
 import com.alvarosega.trackingventas.ui.home.HomeScreen
 import com.alvarosega.trackingventas.ui.login.LoginScreen
 import com.alvarosega.trackingventas.ui.rechazos.PedidosRechazadosScreen
@@ -35,6 +37,7 @@ object Screen {
     const val SANEAMIENTO_FORM = "saneamiento_form?clientId={clientId}"
     const val PEDIDOS_RECHAZADOS = "pedidos_rechazados"
     const val PRECIO_PRODUCTOS = "precio_productos"
+    const val INNOVACIONES = "innovaciones"
 }
 
 @Composable
@@ -100,6 +103,9 @@ fun AppNavGraph(
                 onNavigateToPrecioProductos = {
                     navController.navigate(Screen.PRECIO_PRODUCTOS)
                 },
+                onNavigateToInnovaciones = {
+                    navController.navigate(Screen.INNOVACIONES)
+                },
                 onLogout = {
                     if (!sessionManager.getToken().isNullOrBlank()) {
                         sessionManager.clearSession()
@@ -162,6 +168,16 @@ fun AppNavGraph(
             val precioProductosViewModel: PrecioProductosViewModel = hiltViewModel()
             PrecioProductosScreen(
                 viewModel = precioProductosViewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Screen.INNOVACIONES) {
+            val innovacionesViewModel: InnovacionesViewModel = hiltViewModel()
+            InnovacionesScreen(
+                viewModel = innovacionesViewModel,
                 onNavigateBack = {
                     navController.popBackStack()
                 }

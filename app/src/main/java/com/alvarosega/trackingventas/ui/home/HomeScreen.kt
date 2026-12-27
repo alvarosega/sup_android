@@ -68,6 +68,7 @@ fun HomeScreen(
     onNavigateToEdicionCliente: () -> Unit = {},
     onNavigateToHistorialAltas: () -> Unit = {},
     onNavigateToPrecioProductos: () -> Unit = {},
+    onNavigateToInnovaciones: () -> Unit = {},
     viewModel: MainMapViewModel = hiltViewModel(),
     pizarraViewModel: com.alvarosega.trackingventas.ui.pizarra.PizarraViewModel = hiltViewModel()
 ) {
@@ -789,6 +790,47 @@ fun HomeScreen(
                         letterSpacing = (-0.2).sp
                     )
                 )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Botón Glass Translúcido: Innovaciones (lanzamientos del mes + Visor 3D)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 58.dp)
+                    .glassCard(shape = RoundedCornerShape(18.dp))
+                    .clickable { onNavigateToInnovaciones() }
+                    .padding(horizontal = 20.dp, vertical = 17.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Innovaciones",
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = IosLabelPrimary,
+                        letterSpacing = (-0.2).sp
+                    )
+                )
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(IosColors.SystemBlueLight)
+                        .border(0.6.dp, IosSystemBlue.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "3D",
+                        color = IosSystemBlue,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(28.dp))
