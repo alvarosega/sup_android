@@ -45,10 +45,10 @@ import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
 import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
 
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemAmber = IosColors.SystemAmber
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
+private val IosSystemBlue get() = IosColors.SystemBlue
+private val IosSystemAmber get() = IosColors.SystemAmber
+private val IosLabelPrimary get() = IosColors.LabelPrimary
+private val IosLabelSecondary get() = IosColors.LabelSecondary
 
 @Composable
 fun InnovacionesScreen(

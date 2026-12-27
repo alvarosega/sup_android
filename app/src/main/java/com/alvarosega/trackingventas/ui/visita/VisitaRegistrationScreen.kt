@@ -74,18 +74,18 @@ private data class EventoTimelineData(
 )
 
 // Tokens Glass Sobrio
-private val IosCardSurface = IosColors.CardSurface
-private val IosBorderSeparator = IosColors.BorderSeparator
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemBlueLight = IosColors.SystemBlueLight
-private val IosSystemGreen = IosColors.SystemGreen
-private val IosSystemGreenLight = IosColors.SystemGreenLight
-private val IosSystemRed = IosColors.SystemRed
-private val IosSystemAmber = IosColors.SystemAmber
-private val IosSystemPurple = IosColors.SystemPurple
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
-private val IosFillQuaternary = IosColors.FillQuaternary
+private val IosCardSurface get() = IosColors.CardSurface
+private val IosBorderSeparator get() = IosColors.BorderSeparator
+private val IosSystemBlue get() = IosColors.SystemBlue
+private val IosSystemBlueLight get() = IosColors.SystemBlueLight
+private val IosSystemGreen get() = IosColors.SystemGreen
+private val IosSystemGreenLight get() = IosColors.SystemGreenLight
+private val IosSystemRed get() = IosColors.SystemRed
+private val IosSystemAmber get() = IosColors.SystemAmber
+private val IosSystemPurple get() = IosColors.SystemPurple
+private val IosLabelPrimary get() = IosColors.LabelPrimary
+private val IosLabelSecondary get() = IosColors.LabelSecondary
+private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 @Composable
 fun VisitaRegistrationScreen(

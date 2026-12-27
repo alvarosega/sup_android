@@ -67,21 +67,21 @@ import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import java.util.Locale
 
-private val EdCardSurface = IosColors.CardSurface
-private val EdBorderSeparator = IosColors.BorderSeparator
-private val EdSystemBlue = IosColors.SystemBlue
-private val EdSystemBlueLight = IosColors.SystemBlueLight
-private val EdSystemGreen = IosColors.SystemGreen
-private val EdSystemGreenLight = IosColors.SystemGreenLight
-private val EdSystemRed = IosColors.SystemRed
-private val EdSystemRedLight = IosColors.SystemRedLight
-private val EdSystemAmber = IosColors.SystemAmber
-private val EdSystemAmberLight = IosColors.SystemAmberLight
-private val EdSystemPurple = IosColors.SystemPurple
-private val EdSystemPurpleLight = Color(0x1F5856D6)
-private val EdLabelPrimary = IosColors.LabelPrimary
-private val EdLabelSecondary = IosColors.LabelSecondary
-private val EdFillQuaternary = IosColors.FillQuaternary
+private val EdCardSurface get() = IosColors.CardSurface
+private val EdBorderSeparator get() = IosColors.BorderSeparator
+private val EdSystemBlue get() = IosColors.SystemBlue
+private val EdSystemBlueLight get() = IosColors.SystemBlueLight
+private val EdSystemGreen get() = IosColors.SystemGreen
+private val EdSystemGreenLight get() = IosColors.SystemGreenLight
+private val EdSystemRed get() = IosColors.SystemRed
+private val EdSystemRedLight get() = IosColors.SystemRedLight
+private val EdSystemAmber get() = IosColors.SystemAmber
+private val EdSystemAmberLight get() = IosColors.SystemAmberLight
+private val EdSystemPurple get() = IosColors.SystemPurple
+private val EdSystemPurpleLight get() = IosColors.SystemPurpleLight
+private val EdLabelPrimary get() = IosColors.LabelPrimary
+private val EdLabelSecondary get() = IosColors.LabelSecondary
+private val EdFillQuaternary get() = IosColors.FillQuaternary
 
 @Composable
 fun EdicionesClientesScreen(

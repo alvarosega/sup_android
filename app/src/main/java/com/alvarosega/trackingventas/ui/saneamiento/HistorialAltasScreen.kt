@@ -39,18 +39,18 @@ import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
 import java.util.Locale
 
-private val IosCardSurface = IosColors.CardSurface
-private val IosBorderSeparator = IosColors.BorderSeparator
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemGreen = IosColors.SystemGreen
-private val IosSystemRed = IosColors.SystemRed
-private val IosSystemAmber = IosColors.SystemAmber
-private val IosAmberBackground = IosColors.SystemAmberLight
-private val IosGreenBackground = IosColors.SystemGreenLight
-private val IosRedBackground = IosColors.SystemRedLight
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
-private val IosFillQuaternary = IosColors.FillQuaternary
+private val IosCardSurface get() = IosColors.CardSurface
+private val IosBorderSeparator get() = IosColors.BorderSeparator
+private val IosSystemBlue get() = IosColors.SystemBlue
+private val IosSystemGreen get() = IosColors.SystemGreen
+private val IosSystemRed get() = IosColors.SystemRed
+private val IosSystemAmber get() = IosColors.SystemAmber
+private val IosAmberBackground get() = IosColors.SystemAmberLight
+private val IosGreenBackground get() = IosColors.SystemGreenLight
+private val IosRedBackground get() = IosColors.SystemRedLight
+private val IosLabelPrimary get() = IosColors.LabelPrimary
+private val IosLabelSecondary get() = IosColors.LabelSecondary
+private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

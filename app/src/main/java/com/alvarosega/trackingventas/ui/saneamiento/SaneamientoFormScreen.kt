@@ -51,19 +51,19 @@ import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
 import com.alvarosega.trackingventas.util.CatalogoTiposNegocio
 
-private val IosCardSurface = IosColors.CardSurface
-private val IosBorderSeparator = IosColors.BorderSeparator
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemGreen = IosColors.SystemGreen
-private val IosSystemRed = IosColors.SystemRed
-private val IosSystemAmber = IosColors.SystemAmber
-private val IosAmberBackground = IosColors.SystemAmberLight
-private val IosAmberSurfaceTint = Color(0x38A66008)
-private val IosGreenBackground = IosColors.SystemGreenLight
-private val IosSystemPurple = IosColors.SystemPurple
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
-private val IosFillQuaternary = IosColors.FillQuaternary
+private val IosCardSurface get() = IosColors.CardSurface
+private val IosBorderSeparator get() = IosColors.BorderSeparator
+private val IosSystemBlue get() = IosColors.SystemBlue
+private val IosSystemGreen get() = IosColors.SystemGreen
+private val IosSystemRed get() = IosColors.SystemRed
+private val IosSystemAmber get() = IosColors.SystemAmber
+private val IosAmberBackground get() = IosColors.SystemAmberLight
+private val IosAmberSurfaceTint get() = IosColors.SystemAmberLight
+private val IosGreenBackground get() = IosColors.SystemGreenLight
+private val IosSystemPurple get() = IosColors.SystemPurple
+private val IosLabelPrimary get() = IosColors.LabelPrimary
+private val IosLabelSecondary get() = IosColors.LabelSecondary
+private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 @Composable
 fun SaneamientoFormScreen(

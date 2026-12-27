@@ -83,14 +83,14 @@ import org.osmdroid.views.overlay.Polygon
 private const val PROXIMITY_RADIUS_METERS = 150.0f
 
 // Tokens Glass Sobrio
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemGreen = IosColors.SystemGreen
-private val IosSystemRed = IosColors.SystemRed
-private val IosSystemAmber = IosColors.SystemAmber
-private val IosSystemPurple = IosColors.SystemPurple
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
-private val IosFillQuaternary = IosColors.FillQuaternary
+private val IosSystemBlue get() = IosColors.SystemBlue
+private val IosSystemGreen get() = IosColors.SystemGreen
+private val IosSystemRed get() = IosColors.SystemRed
+private val IosSystemAmber get() = IosColors.SystemAmber
+private val IosSystemPurple get() = IosColors.SystemPurple
+private val IosLabelPrimary get() = IosColors.LabelPrimary
+private val IosLabelSecondary get() = IosColors.LabelSecondary
+private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 enum class StoreMarkerStatus {
     VISITED_OK,

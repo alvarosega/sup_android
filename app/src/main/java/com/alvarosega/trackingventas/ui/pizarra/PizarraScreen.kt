@@ -46,13 +46,13 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemGreen = IosColors.SystemGreen
-private val IosSystemRed = IosColors.SystemRed
-private val IosSystemAmber = IosColors.SystemAmber
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
-private val IosFillQuaternary = IosColors.FillQuaternary
+private val IosSystemBlue get() = IosColors.SystemBlue
+private val IosSystemGreen get() = IosColors.SystemGreen
+private val IosSystemRed get() = IosColors.SystemRed
+private val IosSystemAmber get() = IosColors.SystemAmber
+private val IosLabelPrimary get() = IosColors.LabelPrimary
+private val IosLabelSecondary get() = IosColors.LabelSecondary
+private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 private enum class KpiChartStyle {
     ANALOG_CLOCK,

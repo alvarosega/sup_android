@@ -32,13 +32,13 @@ import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
 
 // Tokens Glass Sobrio
-private val IosCardSurface = IosColors.CardSurface
-private val IosBorderSeparator = IosColors.BorderSeparator
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemGreen = IosColors.SystemGreen
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
-private val IosFillQuaternary = IosColors.FillQuaternary
+private val IosCardSurface get() = IosColors.CardSurface
+private val IosBorderSeparator get() = IosColors.BorderSeparator
+private val IosSystemBlue get() = IosColors.SystemBlue
+private val IosSystemGreen get() = IosColors.SystemGreen
+private val IosLabelPrimary get() = IosColors.LabelPrimary
+private val IosLabelSecondary get() = IosColors.LabelSecondary
+private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 @Composable
 fun InventarioScreen(

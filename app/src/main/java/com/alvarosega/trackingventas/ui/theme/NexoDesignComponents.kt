@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -31,7 +30,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -46,9 +44,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Iconografía vectorial minimalista propia de NEXO by TDB (trazo uniforme 2dp, sin peso extra de APK).
+ * Iconografía vectorial minimalista propia de NEXO by TDB (trazos limpios, sin peso extra en APK).
  */
 enum class NexoGlyph {
     VISITAS,
@@ -61,7 +61,9 @@ enum class NexoGlyph {
     EYE_CLOSED,
     ADD_CLIENT,
     EDIT_CLIENT,
-    HISTORY
+    HISTORY,
+    SUN,
+    MOON
 }
 
 @Composable
@@ -73,40 +75,38 @@ fun NexoVectorGlyph(
     Canvas(modifier = modifier.defaultMinSize(22.dp)) {
         val w = size.width
         val h = size.height
-        val strokePx = (w * 0.095f).coerceAtLeast(1.8.dp.toPx())
+        val strokePx = (w * 0.088f).coerceAtLeast(1.7.dp.toPx())
         val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
         when (glyph) {
             NexoGlyph.VISITAS -> {
-                // Pin de mapa con punto interior y arco de ruta inferior
                 val pinPath = Path().apply {
                     moveTo(w * 0.50f, h * 0.80f)
-                    cubicTo(w * 0.50f, h * 0.80f, w * 0.20f, h * 0.56f, w * 0.20f, h * 0.37f)
-                    cubicTo(w * 0.20f, h * 0.20f, w * 0.33f, h * 0.10f, w * 0.50f, h * 0.10f)
-                    cubicTo(w * 0.67f, h * 0.10f, w * 0.80f, h * 0.20f, w * 0.80f, h * 0.37f)
-                    cubicTo(w * 0.80f, h * 0.56f, w * 0.50f, h * 0.80f, w * 0.50f, h * 0.80f)
+                    cubicTo(w * 0.50f, h * 0.80f, w * 0.21f, h * 0.56f, w * 0.21f, h * 0.37f)
+                    cubicTo(w * 0.21f, h * 0.20f, w * 0.34f, h * 0.11f, w * 0.50f, h * 0.11f)
+                    cubicTo(w * 0.66f, h * 0.11f, w * 0.79f, h * 0.20f, w * 0.79f, h * 0.37f)
+                    cubicTo(w * 0.79f, h * 0.56f, w * 0.50f, h * 0.80f, w * 0.50f, h * 0.80f)
                     close()
                 }
                 drawPath(path = pinPath, color = tint, style = stroke)
                 drawCircle(
                     color = tint,
-                    radius = w * 0.10f,
+                    radius = w * 0.095f,
                     center = Offset(w * 0.50f, h * 0.37f),
                     style = stroke
                 )
                 drawLine(
-                    color = tint.copy(alpha = 0.72f),
-                    start = Offset(w * 0.24f, h * 0.90f),
-                    end = Offset(w * 0.76f, h * 0.90f),
+                    color = tint.copy(alpha = 0.65f),
+                    start = Offset(w * 0.26f, h * 0.90f),
+                    end = Offset(w * 0.74f, h * 0.90f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
             }
 
             NexoGlyph.PIZARRA -> {
-                // Barras ascendentes de KPI + línea base
                 drawLine(
-                    color = tint,
+                    color = tint.copy(alpha = 0.75f),
                     start = Offset(w * 0.14f, h * 0.86f),
                     end = Offset(w * 0.86f, h * 0.86f),
                     strokeWidth = strokePx,
@@ -115,137 +115,132 @@ fun NexoVectorGlyph(
                 drawRoundRect(
                     color = tint,
                     topLeft = Offset(w * 0.20f, h * 0.54f),
-                    size = Size(w * 0.14f, h * 0.24f),
+                    size = Size(w * 0.14f, h * 0.23f),
                     cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
                     style = stroke
                 )
                 drawRoundRect(
                     color = tint,
                     topLeft = Offset(w * 0.43f, h * 0.36f),
-                    size = Size(w * 0.14f, h * 0.42f),
+                    size = Size(w * 0.14f, h * 0.41f),
                     cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
                     style = stroke
                 )
                 drawRoundRect(
                     color = tint,
                     topLeft = Offset(w * 0.66f, h * 0.18f),
-                    size = Size(w * 0.14f, h * 0.60f),
+                    size = Size(w * 0.14f, h * 0.59f),
                     cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
                     style = stroke
                 )
             }
 
             NexoGlyph.ALTAS -> {
-                // Tienda / cliente + signo "+"
                 val awningPath = Path().apply {
-                    moveTo(w * 0.14f, h * 0.38f)
-                    lineTo(w * 0.22f, h * 0.18f)
-                    lineTo(w * 0.78f, h * 0.18f)
-                    lineTo(w * 0.86f, h * 0.38f)
+                    moveTo(w * 0.15f, h * 0.38f)
+                    lineTo(w * 0.23f, h * 0.18f)
+                    lineTo(w * 0.77f, h * 0.18f)
+                    lineTo(w * 0.85f, h * 0.38f)
                     close()
                 }
                 drawPath(awningPath, color = tint, style = stroke)
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.20f, h * 0.38f),
-                    end = Offset(w * 0.20f, h * 0.82f),
+                    start = Offset(w * 0.21f, h * 0.38f),
+                    end = Offset(w * 0.21f, h * 0.82f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.20f, h * 0.82f),
-                    end = Offset(w * 0.56f, h * 0.82f),
+                    start = Offset(w * 0.21f, h * 0.82f),
+                    end = Offset(w * 0.54f, h * 0.82f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.80f, h * 0.38f),
-                    end = Offset(w * 0.80f, h * 0.52f),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
-                )
-                // Signo "+" inferior derecho
-                drawLine(
-                    color = tint,
-                    start = Offset(w * 0.74f, h * 0.62f),
-                    end = Offset(w * 0.74f, h * 0.88f),
+                    start = Offset(w * 0.79f, h * 0.38f),
+                    end = Offset(w * 0.79f, h * 0.52f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.61f, h * 0.75f),
-                    end = Offset(w * 0.87f, h * 0.75f),
+                    start = Offset(w * 0.74f, h * 0.63f),
+                    end = Offset(w * 0.74f, h * 0.87f),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(w * 0.62f, h * 0.75f),
+                    end = Offset(w * 0.86f, h * 0.75f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
             }
 
             NexoGlyph.RECHAZOS -> {
-                // Caja / paquete con alerta de exclamación
                 drawRoundRect(
                     color = tint,
-                    topLeft = Offset(w * 0.16f, h * 0.20f),
-                    size = Size(w * 0.68f, h * 0.64f),
+                    topLeft = Offset(w * 0.17f, h * 0.20f),
+                    size = Size(w * 0.66f, h * 0.62f),
                     cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
                     style = stroke
                 )
                 drawLine(
                     color = tint,
                     start = Offset(w * 0.50f, h * 0.34f),
-                    end = Offset(w * 0.50f, h * 0.55f),
+                    end = Offset(w * 0.50f, h * 0.54f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
                 drawCircle(
                     color = tint,
-                    radius = strokePx * 0.62f,
-                    center = Offset(w * 0.50f, h * 0.69f)
+                    radius = strokePx * 0.60f,
+                    center = Offset(w * 0.50f, h * 0.68f)
                 )
             }
 
             NexoGlyph.PRECIOS -> {
-                // Etiqueta comercial de precio con perforación
                 val tagPath = Path().apply {
-                    moveTo(w * 0.16f, h * 0.16f)
-                    lineTo(w * 0.52f, h * 0.16f)
-                    lineTo(w * 0.86f, h * 0.50f)
-                    lineTo(w * 0.50f, h * 0.86f)
-                    lineTo(w * 0.16f, h * 0.52f)
+                    moveTo(w * 0.17f, h * 0.17f)
+                    lineTo(w * 0.52f, h * 0.17f)
+                    lineTo(w * 0.85f, h * 0.50f)
+                    lineTo(w * 0.50f, h * 0.85f)
+                    lineTo(w * 0.17f, h * 0.52f)
                     close()
                 }
                 drawPath(tagPath, color = tint, style = stroke)
                 drawCircle(
                     color = tint,
-                    radius = w * 0.065f,
-                    center = Offset(w * 0.34f, h * 0.34f)
+                    radius = w * 0.06f,
+                    center = Offset(w * 0.35f, h * 0.35f)
                 )
             }
 
             NexoGlyph.INNOVACIONES -> {
-                // Cubo 3D isométrico (refleja catálogo 3D .glb y lanzamientos)
                 val hex = Path().apply {
-                    moveTo(w * 0.50f, h * 0.12f)
-                    lineTo(w * 0.84f, h * 0.30f)
-                    lineTo(w * 0.84f, h * 0.70f)
-                    lineTo(w * 0.50f, h * 0.88f)
-                    lineTo(w * 0.16f, h * 0.70f)
-                    lineTo(w * 0.16f, h * 0.30f)
+                    moveTo(w * 0.50f, h * 0.13f)
+                    lineTo(w * 0.83f, h * 0.31f)
+                    lineTo(w * 0.83f, h * 0.69f)
+                    lineTo(w * 0.50f, h * 0.87f)
+                    lineTo(w * 0.17f, h * 0.69f)
+                    lineTo(w * 0.17f, h * 0.31f)
                     close()
                 }
                 drawPath(hex, color = tint, style = stroke)
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.16f, h * 0.30f),
+                    start = Offset(w * 0.17f, h * 0.31f),
                     end = Offset(w * 0.50f, h * 0.50f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.84f, h * 0.30f),
+                    start = Offset(w * 0.83f, h * 0.31f),
                     end = Offset(w * 0.50f, h * 0.50f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
@@ -253,7 +248,7 @@ fun NexoVectorGlyph(
                 drawLine(
                     color = tint,
                     start = Offset(w * 0.50f, h * 0.50f),
-                    end = Offset(w * 0.50f, h * 0.88f),
+                    end = Offset(w * 0.50f, h * 0.87f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
@@ -262,14 +257,14 @@ fun NexoVectorGlyph(
             NexoGlyph.EYE_OPEN -> {
                 val eyePath = Path().apply {
                     moveTo(w * 0.10f, h * 0.50f)
-                    cubicTo(w * 0.25f, h * 0.24f, w * 0.75f, h * 0.24f, w * 0.90f, h * 0.50f)
-                    cubicTo(w * 0.75f, h * 0.76f, w * 0.25f, h * 0.76f, w * 0.10f, h * 0.50f)
+                    cubicTo(w * 0.25f, h * 0.25f, w * 0.75f, h * 0.25f, w * 0.90f, h * 0.50f)
+                    cubicTo(w * 0.75f, h * 0.75f, w * 0.25f, h * 0.75f, w * 0.10f, h * 0.50f)
                     close()
                 }
                 drawPath(eyePath, color = tint, style = stroke)
                 drawCircle(
                     color = tint,
-                    radius = w * 0.12f,
+                    radius = w * 0.11f,
                     center = Offset(w * 0.50f, h * 0.50f),
                     style = stroke
                 )
@@ -278,11 +273,11 @@ fun NexoVectorGlyph(
             NexoGlyph.EYE_CLOSED -> {
                 val eyePath = Path().apply {
                     moveTo(w * 0.10f, h * 0.50f)
-                    cubicTo(w * 0.25f, h * 0.24f, w * 0.75f, h * 0.24f, w * 0.90f, h * 0.50f)
-                    cubicTo(w * 0.75f, h * 0.76f, w * 0.25f, h * 0.76f, w * 0.10f, h * 0.50f)
+                    cubicTo(w * 0.25f, h * 0.25f, w * 0.75f, h * 0.25f, w * 0.90f, h * 0.50f)
+                    cubicTo(w * 0.75f, h * 0.75f, w * 0.25f, h * 0.75f, w * 0.10f, h * 0.50f)
                     close()
                 }
-                drawPath(eyePath, color = tint.copy(alpha = 0.75f), style = stroke)
+                drawPath(eyePath, color = tint.copy(alpha = 0.65f), style = stroke)
                 drawLine(
                     color = tint,
                     start = Offset(w * 0.18f, h * 0.82f),
@@ -301,15 +296,15 @@ fun NexoVectorGlyph(
                 )
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.50f, h * 0.34f),
-                    end = Offset(w * 0.50f, h * 0.66f),
+                    start = Offset(w * 0.50f, h * 0.35f),
+                    end = Offset(w * 0.50f, h * 0.65f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.34f, h * 0.50f),
-                    end = Offset(w * 0.66f, h * 0.50f),
+                    start = Offset(w * 0.35f, h * 0.50f),
+                    end = Offset(w * 0.65f, h * 0.50f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
@@ -330,13 +325,13 @@ fun NexoVectorGlyph(
             NexoGlyph.HISTORY -> {
                 drawCircle(
                     color = tint,
-                    radius = w * 0.35f,
+                    radius = w * 0.34f,
                     center = Offset(w * 0.50f, h * 0.50f),
                     style = stroke
                 )
                 drawLine(
                     color = tint,
-                    start = Offset(w * 0.50f, h * 0.30f),
+                    start = Offset(w * 0.50f, h * 0.31f),
                     end = Offset(w * 0.50f, h * 0.52f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
@@ -344,58 +339,109 @@ fun NexoVectorGlyph(
                 drawLine(
                     color = tint,
                     start = Offset(w * 0.50f, h * 0.52f),
-                    end = Offset(w * 0.66f, h * 0.60f),
+                    end = Offset(w * 0.65f, h * 0.60f),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
+            }
+
+            NexoGlyph.SUN -> {
+                val c = Offset(w * 0.50f, h * 0.50f)
+                drawCircle(
+                    color = tint,
+                    radius = w * 0.20f,
+                    center = c,
+                    style = stroke
+                )
+                val innerR = w * 0.32f
+                val outerR = w * 0.42f
+                for (i in 0 until 8) {
+                    val rad = Math.toRadians(i * 45.0)
+                    val dx = cos(rad).toFloat()
+                    val dy = sin(rad).toFloat()
+                    drawLine(
+                        color = tint,
+                        start = Offset(c.x + dx * innerR, c.y + dy * innerR),
+                        end = Offset(c.x + dx * outerR, c.y + dy * outerR),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            NexoGlyph.MOON -> {
+                val moonPath = Path().apply {
+                    moveTo(w * 0.60f, h * 0.16f)
+                    cubicTo(w * 0.34f, h * 0.18f, w * 0.17f, h * 0.40f, w * 0.22f, h * 0.64f)
+                    cubicTo(w * 0.27f, h * 0.84f, w * 0.50f, h * 0.92f, w * 0.72f, h * 0.80f)
+                    cubicTo(w * 0.77f, h * 0.77f, w * 0.81f, h * 0.73f, w * 0.84f, h * 0.68f)
+                    cubicTo(w * 0.64f, h * 0.70f, w * 0.48f, h * 0.56f, w * 0.48f, h * 0.38f)
+                    cubicTo(w * 0.48f, h * 0.29f, w * 0.53f, h * 0.21f, w * 0.60f, h * 0.16f)
+                    close()
+                }
+                drawPath(path = moonPath, color = tint, style = stroke)
             }
         }
     }
 }
 
 /**
- * Marca oficial "NEXO by TDB" con tipografía arquitectónica y píldora cristalina.
+ * Marca minimalista "NEXO by TDB" sin cajas ni ruido visual.
  */
 @Composable
 fun NexoBrandMark(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)
-    ) {
-        Text(
-            text = "NEXO",
-            style = TextStyle(
-                fontSize = if (compact) 23.sp else 34.sp,
-                fontWeight = FontWeight.Black,
-                color = IosColors.LabelPrimary,
-                letterSpacing = if (compact) 3.2.sp else 5.2.sp
-            )
-        )
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(IosColors.SystemBlue.copy(alpha = 0.12f))
-                .border(
-                    width = 0.8.dp,
-                    color = IosColors.SystemBlue.copy(alpha = 0.30f),
-                    shape = RoundedCornerShape(50)
+    if (compact) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = "NEXO",
+                    style = TextStyle(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black,
+                        color = IosColors.LabelPrimary,
+                        letterSpacing = 3.sp
+                    )
                 )
-                .padding(
-                    horizontal = if (compact) 8.dp else 10.dp,
-                    vertical = if (compact) 3.dp else 4.dp
+                Text(
+                    text = "by TDB",
+                    modifier = Modifier.padding(bottom = 2.dp),
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = IosColors.LabelTertiary,
+                        letterSpacing = 0.4.sp
+                    )
                 )
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Text(
+                text = "NEXO",
+                style = TextStyle(
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Black,
+                    color = IosColors.LabelPrimary,
+                    letterSpacing = 6.sp
+                )
+            )
             Text(
                 text = "by TDB",
                 style = TextStyle(
-                    fontSize = if (compact) 10.5.sp else 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = IosColors.SystemBlueDark,
-                    letterSpacing = 0.6.sp
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = IosColors.LabelTertiary,
+                    letterSpacing = 2.2.sp
                 )
             )
         }
@@ -403,7 +449,137 @@ fun NexoBrandMark(
 }
 
 /**
- * Botón circular Liquid Glass con micro-escala táctil y soporte de carga.
+ * Botón circular Liquid Glass minimalista para alternar Modo Claro / Modo Oscuro.
+ */
+@Composable
+fun NexoThemeToggleButton(
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp
+) {
+    val controller = LocalNexoThemeController.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 600f),
+        label = "theme_toggle_scale"
+    )
+
+    Box(
+        modifier = modifier
+            .scale(scale)
+            .size(size)
+            .glassCard(shape = CircleShape, elevation = 4.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = controller.onToggleDark
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        NexoVectorGlyph(
+            glyph = if (controller.isDark) NexoGlyph.SUN else NexoGlyph.MOON,
+            tint = if (controller.isDark) Color(0xFFFFD36E) else IosColors.LabelPrimary,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/**
+ * Cápsula flotante Liquid Glass (estilo barra de controles iOS 26) que agrupa acciones
+ * rápidas con separadores finos y sin multiplicar tarjetas en la cabecera.
+ */
+@Composable
+fun NexoGlassActionCapsule(
+    isDark: Boolean,
+    isSyncing: Boolean,
+    onToggleTheme: () -> Unit,
+    onSyncClick: () -> Unit,
+    onLogoutClick: () -> Unit,
+    syncIcon: ImageVector,
+    logoutIcon: ImageVector,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .height(42.dp)
+            .glassCard(shape = RoundedCornerShape(50), elevation = 5.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Alternar Modo Oscuro / Claro
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onToggleTheme),
+            contentAlignment = Alignment.Center
+        ) {
+            NexoVectorGlyph(
+                glyph = if (isDark) NexoGlyph.SUN else NexoGlyph.MOON,
+                tint = if (isDark) Color(0xFFFFD36E) else IosColors.LabelPrimary,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .width(0.6.dp)
+                .height(16.dp)
+                .background(IosColors.BorderSubtle)
+        )
+
+        // Actualizar día
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(enabled = !isSyncing, onClick = onSyncClick),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isSyncing) {
+                CircularProgressIndicator(
+                    color = IosColors.SystemBlue,
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Icon(
+                    imageVector = syncIcon,
+                    contentDescription = "Actualizar día",
+                    tint = IosColors.LabelPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .width(0.6.dp)
+                .height(16.dp)
+                .background(IosColors.BorderSubtle)
+        )
+
+        // Cerrar Sesión
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onLogoutClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = logoutIcon,
+                contentDescription = "Cerrar Sesión",
+                tint = IosColors.SystemRed.copy(alpha = 0.88f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Botón circular Liquid Glass con micro-escala táctil.
  */
 @Composable
 fun NexoGlassCircleButton(
@@ -412,14 +588,14 @@ fun NexoGlassCircleButton(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 42.dp,
+    size: Dp = 40.dp,
     enabled: Boolean = true,
     isLoading: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.93f else 1f,
+        targetValue = if (isPressed && enabled) 0.92f else 1f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 600f),
         label = "glass_circle_scale"
     )
@@ -440,40 +616,38 @@ fun NexoGlassCircleButton(
         if (isLoading) {
             CircularProgressIndicator(
                 color = tint,
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.2.dp
+                modifier = Modifier.size(17.dp),
+                strokeWidth = 2.dp
             )
         } else {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
     }
 }
 
 /**
- * Píldora semántica de estado o métrica (números tabulares integrados).
+ * Píldora minimalista de métrica o estado (cifras tabulares).
  */
 @Composable
 fun NexoStatusPill(
     text: String,
     accentColor: Color,
     modifier: Modifier = Modifier,
-    showDot: Boolean = true,
+    showDot: Boolean = false,
     filled: Boolean = false
 ) {
-    val containerColor = if (filled) accentColor else accentColor.copy(alpha = 0.13f)
+    val containerColor = if (filled) accentColor else accentColor.copy(alpha = if (IosColors.isDark) 0.20f else 0.12f)
     val contentColor = if (filled) Color.White else accentColor
-    val borderColor = if (filled) Color(0x66FFFFFF) else accentColor.copy(alpha = 0.30f)
 
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(containerColor)
-            .border(0.75.dp, borderColor, RoundedCornerShape(50))
             .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -481,7 +655,7 @@ fun NexoStatusPill(
         if (showDot) {
             Box(
                 modifier = Modifier
-                    .size(6.5.dp)
+                    .size(6.dp)
                     .background(contentColor, CircleShape)
             )
         }
@@ -489,7 +663,7 @@ fun NexoStatusPill(
             text = text,
             style = TextStyle(
                 fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = contentColor
             ).tabular(),
             maxLines = 1,
@@ -499,7 +673,7 @@ fun NexoStatusPill(
 }
 
 /**
- * Botón CTA principal Liquid Glass Refinado con degradado vivo y feedback táctil.
+ * Botón CTA principal Liquid Glass.
  */
 @Composable
 fun NexoPrimaryButton(
@@ -508,8 +682,8 @@ fun NexoPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isLoading: Boolean = false,
-    accentStart: Color = Color(0xFF1A8CFF),
-    accentEnd: Color = Color(0xFF005ED1),
+    accentStart: Color = if (IosColors.isDark) Color(0xFF3395FF) else Color(0xFF0E7BFF),
+    accentEnd: Color = if (IosColors.isDark) Color(0xFF1560D4) else Color(0xFF0052C2),
     leadingIcon: ImageVector? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -520,14 +694,14 @@ fun NexoPrimaryButton(
         label = "primary_btn_scale"
     )
 
-    val effectiveStart = if (enabled) accentStart else accentStart.copy(alpha = 0.48f)
-    val effectiveEnd = if (enabled) accentEnd else accentEnd.copy(alpha = 0.48f)
+    val effectiveStart = if (enabled) accentStart else accentStart.copy(alpha = 0.45f)
+    val effectiveEnd = if (enabled) accentEnd else accentEnd.copy(alpha = 0.45f)
 
     Box(
         modifier = modifier
             .scale(scale)
             .fillMaxWidth()
-            .height(54.dp)
+            .height(52.dp)
             .glassTintedButton(
                 accentStart = effectiveStart,
                 accentEnd = effectiveEnd,
@@ -544,8 +718,8 @@ fun NexoPrimaryButton(
         if (isLoading) {
             CircularProgressIndicator(
                 color = Color.White,
-                strokeWidth = 2.4.dp,
-                modifier = Modifier.size(22.dp)
+                strokeWidth = 2.2.dp,
+                modifier = Modifier.size(20.dp)
             )
         } else {
             Row(
@@ -557,14 +731,14 @@ fun NexoPrimaryButton(
                         imageVector = leadingIcon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Text(
                     text = text,
                     style = TextStyle(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                         letterSpacing = 0.1.sp
                     )
@@ -575,7 +749,7 @@ fun NexoPrimaryButton(
 }
 
 /**
- * Campo de texto esmerilado de alto contraste con icono guía y halo al enfocar.
+ * Campo de texto cristalino minimalista adaptable a Modo Claro y Modo Oscuro.
  */
 @Composable
 fun NexoGlassInputField(
@@ -590,17 +764,30 @@ fun NexoGlassInputField(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val dark = IosColors.isDark
     val shape = RoundedCornerShape(15.dp)
+
+    val containerBg = when {
+        dark && isFocused -> Color(0x26FFFFFF)
+        dark -> Color(0x14FFFFFF)
+        isFocused -> Color(0xDEFFFFFF)
+        else -> Color(0x8CFFFFFF)
+    }
+    val borderColor = when {
+        isFocused -> IosColors.SystemBlue.copy(alpha = 0.85f)
+        dark -> Color(0x24FFFFFF)
+        else -> Color(0xB8FFFFFF)
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(52.dp)
             .clip(shape)
-            .background(if (isFocused) Color(0xEBFFFFFF) else Color(0xB8FFFFFF))
+            .background(containerBg)
             .border(
-                width = if (isFocused) 1.4.dp else 0.9.dp,
-                color = if (isFocused) IosColors.SystemBlue else Color(0xCCFFFFFF),
+                width = if (isFocused) 1.2.dp else 0.8.dp,
+                color = borderColor,
                 shape = shape
             )
             .padding(horizontal = 14.dp),
@@ -610,7 +797,7 @@ fun NexoGlassInputField(
             imageVector = leadingIcon,
             contentDescription = null,
             tint = if (isFocused) IosColors.SystemBlue else IosColors.LabelTertiary,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(19.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Box(
@@ -621,7 +808,7 @@ fun NexoGlassInputField(
                 Text(
                     text = placeholder,
                     style = TextStyle(
-                        fontSize = 15.5.sp,
+                        fontSize = 15.sp,
                         color = IosColors.LabelTertiary,
                         fontWeight = FontWeight.Normal
                     )
@@ -634,8 +821,8 @@ fun NexoGlassInputField(
                 visualTransformation = visualTransformation,
                 cursorBrush = SolidColor(IosColors.SystemBlue),
                 textStyle = TextStyle(
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
                     color = IosColors.LabelPrimary
                 ),
                 keyboardOptions = keyboardOptions,
@@ -646,14 +833,14 @@ fun NexoGlassInputField(
             )
         }
         if (trailingContent != null) {
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             trailingContent()
         }
     }
 }
 
 /**
- * Banner interactivo de cola segura offline (Outbox 1 por 1).
+ * Banner minimalista de cola segura offline (Outbox 1 por 1), adaptable a Claro/Oscuro.
  */
 @Composable
 fun NexoOfflineOutboxBanner(
@@ -665,28 +852,29 @@ fun NexoOfflineOutboxBanner(
 ) {
     val hasValidationErrors = failedValidationCount > 0
     val accentColor = if (hasValidationErrors) IosColors.SystemRed else IosColors.SystemAmber
-    val bgBrush = if (hasValidationErrors) {
-        Brush.linearGradient(listOf(Color(0xEBFFF0F0), Color(0xD9FFE4E4)))
-    } else {
-        Brush.linearGradient(listOf(Color(0xEBFFF8EB), Color(0xD9FFEFD6)))
-    }
     val labelText = when {
         pendingOutboxCount > 0 && failedValidationCount > 0 ->
             "$pendingOutboxCount pendientes · $failedValidationCount error"
-        pendingOutboxCount == 1 -> "1 pendiente por subir"
-        pendingOutboxCount > 1 -> "$pendingOutboxCount pendientes por subir"
-        failedValidationCount == 1 -> "1 registro con error de validación"
-        else -> "$failedValidationCount registros con error de validación"
+        pendingOutboxCount == 1 -> "1 registro pendiente"
+        pendingOutboxCount > 1 -> "$pendingOutboxCount registros pendientes"
+        failedValidationCount == 1 -> "1 error de validación"
+        else -> "$failedValidationCount errores de validación"
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(bgBrush)
-            .border(1.dp, accentColor.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
+            .glassCard(
+                shape = RoundedCornerShape(20.dp),
+                elevation = 4.dp
+            )
+            .border(
+                width = 1.dp,
+                color = accentColor.copy(alpha = 0.42f),
+                shape = RoundedCornerShape(20.dp)
+            )
             .clickable { onOpenDetails() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -697,35 +885,25 @@ fun NexoOfflineOutboxBanner(
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(accentColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
+                    .size(8.dp)
+                    .background(accentColor, CircleShape)
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = labelText,
                     style = TextStyle(
                         fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor
+                        fontWeight = FontWeight.SemiBold,
+                        color = IosColors.LabelPrimary
                     ).tabular(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Toca para ver detalle · Cola segura 1 a 1",
+                    text = "Cola segura 1 a 1 · Toca para detalle",
                     style = TextStyle(
                         fontSize = 11.5.sp,
-                        color = IosColors.LabelSecondary
+                        color = IosColors.LabelTertiary
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -737,19 +915,19 @@ fun NexoOfflineOutboxBanner(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(11.dp))
-                .background(IosColors.SystemBlue)
+                .clip(RoundedCornerShape(50))
+                .background(accentColor.copy(alpha = if (IosColors.isDark) 0.24f else 0.14f))
                 .clickable {
                     if (pendingOutboxCount > 0) onSyncNow() else onOpenDetails()
                 }
-                .padding(horizontal = 11.dp, vertical = 7.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(
                 text = if (pendingOutboxCount > 0) "Sincronizar" else "Revisar",
                 style = TextStyle(
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentColor
                 )
             )
         }
@@ -757,7 +935,7 @@ fun NexoOfflineOutboxBanner(
 }
 
 /**
- * Tarjeta Hero Bento de ancho completo para el módulo principal destacado (p. ej. Visitas).
+ * Tarjeta Hero Bento Liquid Glass: translucidez pura con halo refractivo sutil (sin bloque opaco).
  */
 @Composable
 fun NexoBentoHeroTile(
@@ -767,9 +945,7 @@ fun NexoBentoHeroTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badgeText: String? = null,
-    isLocked: Boolean = false,
-    accentStart: Color = Color(0xFF0E80FF),
-    accentEnd: Color = Color(0xFF004EC4)
+    isLocked: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -779,18 +955,21 @@ fun NexoBentoHeroTile(
         label = "bento_hero_scale"
     )
 
-    val titleColor = if (isLocked) IosColors.LabelSecondary else Color.White
-    val subtitleColor = if (isLocked) IosColors.LabelTertiary else Color.White.copy(alpha = 0.86f)
-    val iconContainerBg = if (isLocked) Color(0x66FFFFFF) else Color(0x33FFFFFF)
-    val iconTint = if (isLocked) IosColors.LabelSecondary else Color.White
+    val dark = IosColors.isDark
+    val effectiveAccent = if (isLocked) IosColors.LabelTertiary else IosColors.SystemBlue
+    val lensBg = if (isLocked) {
+        if (dark) Color(0x12FFFFFF) else Color(0x4DFFFFFF)
+    } else {
+        effectiveAccent.copy(alpha = if (dark) 0.20f else 0.11f)
+    }
 
     Row(
         modifier = modifier
             .scale(scale)
             .fillMaxWidth()
             .glassHeroCard(
-                accentStart = accentStart,
-                accentEnd = accentEnd,
+                accentStart = IosColors.SystemBlue,
+                accentEnd = IosColors.SystemIndigo,
                 isLocked = isLocked
             )
             .clickable(
@@ -798,32 +977,32 @@ fun NexoBentoHeroTile(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 18.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(15.dp)
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(17.dp))
-                .background(iconContainerBg)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(lensBg)
                 .border(
-                    width = 0.9.dp,
-                    color = if (isLocked) Color(0x70FFFFFF) else Color(0x75FFFFFF),
-                    shape = RoundedCornerShape(17.dp)
+                    width = 0.8.dp,
+                    color = if (isLocked) IosColors.BorderSubtle else effectiveAccent.copy(alpha = 0.28f),
+                    shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
         ) {
             NexoVectorGlyph(
                 glyph = glyph,
-                tint = iconTint,
-                modifier = Modifier.size(28.dp)
+                tint = effectiveAccent,
+                modifier = Modifier.size(24.dp)
             )
         }
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -832,69 +1011,46 @@ fun NexoBentoHeroTile(
                 Text(
                     text = title,
                     style = TextStyle(
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = titleColor,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isLocked) IosColors.LabelSecondary else IosColors.LabelPrimary,
                         letterSpacing = (-0.3).sp
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!badgeText.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isLocked) Color(0x330F172A) else Color(0x30FFFFFF))
-                            .border(
-                                0.7.dp,
-                                if (isLocked) Color(0x330F172A) else Color(0x66FFFFFF),
-                                RoundedCornerShape(50)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = TextStyle(
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = titleColor
-                            ).tabular(),
-                            maxLines = 1
-                        )
-                    }
+                    NexoStatusPill(
+                        text = badgeText,
+                        accentColor = effectiveAccent,
+                        showDot = false
+                    )
                 }
             }
             Text(
                 text = subtitle,
                 style = TextStyle(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = subtitleColor
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = IosColors.LabelSecondary
                 ),
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(if (isLocked) Color(0x47FFFFFF) else Color(0x2BFFFFFF)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = if (isLocked) Icons.Default.Lock else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(if (isLocked) 17.dp else 22.dp)
-            )
-        }
+        Icon(
+            imageVector = if (isLocked) Icons.Default.Lock else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = IosColors.LabelTertiary,
+            modifier = Modifier.size(if (isLocked) 16.dp else 20.dp)
+        )
     }
 }
 
 /**
- * Tarjeta modular Bento Grid (funciona tanto en celda 2-columnas como en banner ancho automático).
+ * Celda modular Bento Grid ultra-minimalista: cristal puro, lente circular delicado,
+ * tipografía limpia y acento cromático solo donde comunica significado.
  */
 @Composable
 fun NexoBentoTile(
@@ -919,7 +1075,13 @@ fun NexoBentoTile(
         label = "bento_tile_scale"
     )
 
-    val effectiveAccent = if (isLocked) IosColors.LabelTertiary else accentColor
+    val dark = IosColors.isDark
+    val effectiveIconTint = if (isLocked) IosColors.LabelTertiary else accentColor
+    val lensBg = if (isLocked) {
+        if (dark) Color(0x10FFFFFF) else Color(0x45FFFFFF)
+    } else {
+        if (dark) Color(0x1AFFFFFF) else Color(0x80FFFFFF)
+    }
 
     if (isWide) {
         Row(
@@ -936,36 +1098,36 @@ fun NexoBentoTile(
                     indication = null,
                     onClick = onClick
                 )
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 17.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(effectiveAccent.copy(alpha = 0.14f))
-                    .border(0.8.dp, effectiveAccent.copy(alpha = 0.28f), RoundedCornerShape(15.dp)),
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(lensBg)
+                    .border(0.75.dp, IosColors.BorderSeparator, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 NexoVectorGlyph(
                     glyph = glyph,
-                    tint = effectiveAccent,
-                    modifier = Modifier.size(23.dp)
+                    tint = effectiveIconTint,
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = title,
                     style = TextStyle(
                         fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = if (isLocked) IosColors.LabelSecondary else IosColors.LabelPrimary,
-                        letterSpacing = (-0.2).sp
+                        letterSpacing = (-0.25).sp
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -974,8 +1136,8 @@ fun NexoBentoTile(
                     text = subtitle,
                     style = TextStyle(
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = IosColors.LabelSecondary
+                        fontWeight = FontWeight.Normal,
+                        color = IosColors.LabelTertiary
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -987,7 +1149,7 @@ fun NexoBentoTile(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = IosColors.LabelTertiary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             } else if (!badgeText.isNullOrBlank()) {
                 NexoStatusPill(
@@ -1001,7 +1163,7 @@ fun NexoBentoTile(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = IosColors.LabelTertiary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
@@ -1009,7 +1171,7 @@ fun NexoBentoTile(
         Column(
             modifier = modifier
                 .scale(scale)
-                .defaultMinSize(minHeight = 148.dp)
+                .defaultMinSize(minHeight = 142.dp)
                 .glassBentoCard(
                     accentColor = accentColor,
                     isLocked = isLocked,
@@ -1020,45 +1182,36 @@ fun NexoBentoTile(
                     indication = null,
                     onClick = onClick
                 )
-                .padding(15.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Fila superior: ícono cristalino + insignia o candado
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(effectiveAccent.copy(alpha = 0.14f))
-                        .border(0.8.dp, effectiveAccent.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(lensBg)
+                        .border(0.75.dp, IosColors.BorderSeparator, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     NexoVectorGlyph(
                         glyph = glyph,
-                        tint = effectiveAccent,
-                        modifier = Modifier.size(22.dp)
+                        tint = effectiveIconTint,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
                 if (isLocked) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x66FFFFFF)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = IosColors.LabelTertiary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = IosColors.LabelTertiary.copy(alpha = 0.8f),
+                        modifier = Modifier.size(15.dp)
+                    )
                 } else if (!badgeText.isNullOrBlank()) {
                     NexoStatusPill(
                         text = badgeText,
@@ -1069,15 +1222,14 @@ fun NexoBentoTile(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Bloque inferior: título + subtítulo de contexto
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
                     style = TextStyle(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = if (isLocked) IosColors.LabelSecondary else IosColors.LabelPrimary,
                         letterSpacing = (-0.25).sp,
                         lineHeight = 19.sp
@@ -1089,7 +1241,7 @@ fun NexoBentoTile(
                     text = subtitle,
                     style = TextStyle(
                         fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         color = IosColors.LabelTertiary,
                         lineHeight = 15.sp
                     ),
@@ -1135,7 +1287,7 @@ fun NexoTopBar(
                 text = title,
                 style = TextStyle(
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = IosColors.LabelPrimary,
                     letterSpacing = (-0.3).sp
                 ),
@@ -1147,8 +1299,8 @@ fun NexoTopBar(
                     text = subtitle,
                     style = TextStyle(
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = IosColors.LabelSecondary
+                        fontWeight = FontWeight.Normal,
+                        color = IosColors.LabelTertiary
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

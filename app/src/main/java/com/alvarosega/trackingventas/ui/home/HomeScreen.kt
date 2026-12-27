@@ -47,10 +47,11 @@ import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.ui.pizarra.PizarraSemaforoCalculator
 import com.alvarosega.trackingventas.ui.pizarra.SemaforoNivel
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.LocalNexoThemeController
 import com.alvarosega.trackingventas.ui.theme.NexoBentoHeroTile
 import com.alvarosega.trackingventas.ui.theme.NexoBentoTile
 import com.alvarosega.trackingventas.ui.theme.NexoBrandMark
-import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassActionCapsule
 import com.alvarosega.trackingventas.ui.theme.NexoGlyph
 import com.alvarosega.trackingventas.ui.theme.NexoOfflineOutboxBanner
 import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
@@ -64,8 +65,8 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Representación de filas del Bento Grid que conserva estrictamente el orden dinámico
- * entregado por `GET /api/app/modulos` sin dejar huecos ni celdas huérfanas.
+ * Filas dinámicas del Bento Grid que preservan estrictamente `order` e `is_active`
+ * de `GET /api/app/modulos` sin dejar huecos ni celdas huérfanas.
  */
 private sealed interface BentoGridRow {
     data class Hero(val section: HomeMenuSection) : BentoGridRow
@@ -119,6 +120,7 @@ fun HomeScreen(
     pizarraViewModel: com.alvarosega.trackingventas.ui.pizarra.PizarraViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val themeController = LocalNexoThemeController.current
     val isOperationActive by viewModel.isOperationActive.collectAsState()
     val userName by viewModel.userName.collectAsState()
     val activeRoute by viewModel.activeRoute.collectAsState()
@@ -271,9 +273,20 @@ fun HomeScreen(
 
     val displaySeller = remember(userName, activeRoute) {
         when {
+            userName.isNotBlank() && activeRoute.isNotBlank() && userName != activeRoute ->
+                "$userName · $activeRoute"
             userName.isNotBlank() -> userName
             activeRoute.isNotBlank() -> activeRoute
-            else -> "VENDEDOR"
+            else -> "Vendedor"
+        }
+    }
+
+    val workdayShortText = remember(isOperationActive, scheduleRange, workdayStatus) {
+        when {
+            isOperationActive && !scheduleRange.isNullOrBlank() -> scheduleRange
+            isOperationActive -> "En horario"
+            workdayStatus?.isWorkingDay == false -> "No laboral"
+            else -> "Fuera de horario"
         }
     }
 
@@ -288,11 +301,11 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 20.dp)
         ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Cabecera NEXO by TDB + acciones rápidas de sincronización y cierre de sesión
+            // 1. Cabecera minimalista: marca limpia + cápsula flotante Liquid Glass (Tema · Sync · Salir)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -300,154 +313,93 @@ fun HomeScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Box(
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_tdb_logo),
+                        contentDescription = "Logo NEXO by TDB",
                         modifier = Modifier
-                            .size(40.dp)
-                            .glassCard(shape = RoundedCornerShape(13.dp), elevation = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_tdb_logo),
-                            contentDescription = "Logo NEXO by TDB",
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                        )
-                    }
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
                     NexoBrandMark(compact = true)
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    NexoGlassCircleButton(
-                        onClick = {
-                            viewModel.runMorningSync(forceRefresh = true)
-                            pizarraViewModel.fetchPizarraResumen()
-                            Toast.makeText(
-                                context,
-                                "Actualizando día y verificando pendientes...",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        contentDescription = "Actualizar día",
-                        icon = Icons.Default.Refresh,
-                        tint = IosColors.SystemBlue,
-                        enabled = !isMorningSyncRunning,
-                        isLoading = isMorningSyncRunning
-                    )
-
-                    NexoGlassCircleButton(
-                        onClick = { showLogoutDialog = true },
-                        contentDescription = "Cerrar Sesión",
-                        icon = Icons.AutoMirrored.Filled.ExitToApp,
-                        tint = IosColors.SystemRed
-                    )
-                }
+                NexoGlassActionCapsule(
+                    isDark = themeController.isDark,
+                    isSyncing = isMorningSyncRunning,
+                    onToggleTheme = themeController.onToggleDark,
+                    onSyncClick = {
+                        viewModel.runMorningSync(forceRefresh = true)
+                        pizarraViewModel.fetchPizarraResumen()
+                        Toast.makeText(
+                            context,
+                            "Actualizando día y verificando pendientes...",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onLogoutClick = { showLogoutDialog = true },
+                    syncIcon = Icons.Default.Refresh,
+                    logoutIcon = Icons.AutoMirrored.Filled.ExitToApp
+                )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // 2. Tarjeta resumen de vendedor, ruta y jornada laboral del día
-            Column(
+            // 2. Línea silenciosa de identidad y horario (sin tarjeta redundante: el Bento Grid domina)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassCard(shape = RoundedCornerShape(22.dp), elevation = 6.dp)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .background(
-                                    if (isOperationActive) IosColors.SystemGreen else IosColors.SystemAmber,
-                                    CircleShape
-                                )
-                        )
-                        Text(
-                            text = displaySeller,
-                            style = TextStyle(
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = IosColors.LabelPrimary,
-                                letterSpacing = (-0.15).sp
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (activeRoute.isNotBlank() && activeRoute != displaySeller) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        NexoStatusPill(
-                            text = activeRoute,
-                            accentColor = IosColors.SystemBlue,
-                            showDot = false
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.8.dp)
-                        .background(IosColors.BorderSubtle.copy(alpha = 0.45f))
+                Text(
+                    text = displaySeller,
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = IosColors.LabelPrimary,
+                        letterSpacing = (-0.15).sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
+                Spacer(modifier = Modifier.width(10.dp))
+
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val workdayText = when {
-                        isOperationActive && !scheduleRange.isNullOrBlank() -> "En horario · $scheduleRange"
-                        isOperationActive -> "En horario laboral"
-                        workdayStatus?.isWorkingDay == false -> "Día no laboral"
-                        else -> "Fuera de horario laboral"
-                    }
-                    val workdayColor = when {
-                        isOperationActive -> IosColors.SystemGreen
-                        workdayStatus != null -> IosColors.SystemAmber
-                        else -> IosColors.LabelSecondary
-                    }
-
-                    NexoStatusPill(
-                        text = workdayText,
-                        accentColor = workdayColor,
-                        showDot = true
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(
+                                when {
+                                    isOperationActive -> IosColors.SystemGreen
+                                    workdayStatus != null -> IosColors.SystemAmber
+                                    else -> IosColors.LabelTertiary
+                                },
+                                CircleShape
+                            )
                     )
-
-                    if (!isOperationActive && workdayStatus?.isWorkingDay != false && !scheduleRange.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = scheduleRange,
-                            style = TextStyle(
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = IosColors.LabelTertiary
-                            ).tabular(),
-                            maxLines = 1
-                        )
-                    }
+                    Text(
+                        text = workdayShortText,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = IosColors.LabelSecondary
+                        ).tabular(),
+                        maxLines = 1
+                    )
                 }
             }
 
-            // 3. Banner de cola segura offline (si existen registros pendientes o con error 422)
+            // 3. Banner de cola segura offline (solo aparece si hay pendientes o error 422)
             if (pendingOutboxCount > 0 || failedValidationCount > 0) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 NexoOfflineOutboxBanner(
                     pendingOutboxCount = pendingOutboxCount,
                     failedValidationCount = failedValidationCount,
@@ -458,10 +410,10 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 4. Bento Grid Dinámico (respeta estrictamente `is_active` y `order` del backend)
+            // 4. Bento Grid Liquid Glass (orden y visibilidad estrictos de GET /api/app/modulos)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
                 bentoRows.forEach { row ->
                     when (row) {
@@ -553,7 +505,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(IntrinsicSize.Max),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(13.dp)
                             ) {
                                 RenderHomeBentoTile(
                                     section = row.left,
@@ -628,42 +580,32 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(30.dp))
 
-            // 5. Pie de marca NEXO by TDB
+            // 5. Pie minimalista
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 20.dp),
+                    .padding(bottom = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = "NEXO by TDB · MARHDIMACEA",
                     style = TextStyle(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = IosColors.LabelPrimary.copy(alpha = 0.78f),
-                        letterSpacing = 1.6.sp
-                    ),
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "© Álvaro Sega · @alvarosega",
-                    style = TextStyle(
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = IosColors.LabelPrimary.copy(alpha = 0.62f),
-                        letterSpacing = 0.2.sp
+                        color = IosColors.LabelTertiary,
+                        letterSpacing = 1.4.sp
                     ),
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    text = "© Álvaro Sega · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     style = TextStyle(
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = IosColors.LabelTertiary
+                        fontWeight = FontWeight.Normal,
+                        color = IosColors.LabelTertiary.copy(alpha = 0.78f)
                     ).tabular(),
                     textAlign = TextAlign.Center
                 )
@@ -684,7 +626,7 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .padding(top = 12.dp, bottom = 6.dp)
-                            .width(42.dp)
+                            .width(38.dp)
                             .height(4.dp)
                             .clip(CircleShape)
                             .background(IosColors.LabelTertiary.copy(alpha = 0.35f))
@@ -699,7 +641,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Alta y Edición de Clientes",
+                        text = "Alta Cliente",
                         style = TextStyle(
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
@@ -707,20 +649,13 @@ fun HomeScreen(
                             letterSpacing = (-0.3).sp
                         )
                     )
-                    Text(
-                        text = "Selecciona la gestión que deseas realizar en campo",
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            color = IosColors.LabelSecondary
-                        )
-                    )
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
 
                     if (isAltasActive) {
                         AltasSheetActionCard(
                             title = "Registrar Alta",
-                            subtitle = "Crear cliente nuevo con geolocalización y fachada",
+                            subtitle = "Nuevo cliente con GPS y fachada",
                             glyph = NexoGlyph.ADD_CLIENT,
                             accentColor = IosColors.SystemPurple,
                             onClick = {
@@ -745,9 +680,9 @@ fun HomeScreen(
                         AltasSheetActionCard(
                             title = "Edición Cliente",
                             subtitle = if (alertasEdicion > 0) {
-                                "$alertasEdicion cliente(s) con datos por actualizar"
+                                "$alertasEdicion cliente(s) con alertas"
                             } else {
-                                "Actualizar ubicación, teléfono o fotografía"
+                                "Actualizar datos, GPS o fotografía"
                             },
                             glyph = NexoGlyph.EDIT_CLIENT,
                             accentColor = IosColors.SystemAmber,
@@ -772,7 +707,7 @@ fun HomeScreen(
 
                     AltasSheetActionCard(
                         title = "Histórico Altas / Ediciones",
-                        subtitle = "Consultar solicitudes enviadas y su estado",
+                        subtitle = "Estado de solicitudes enviadas",
                         glyph = NexoGlyph.HISTORY,
                         accentColor = IosColors.SystemBlue,
                         onClick = {
@@ -786,7 +721,7 @@ fun HomeScreen(
             }
         }
 
-        // Modal "Pendientes de sincronizar" (PENDING + FAILED_VALIDATION 422)
+        // Modal "Pendientes de sincronizar"
         if (showPendingSyncDialog) {
             PendingSyncDialog(
                 items = activeOutboxItems,
@@ -807,7 +742,7 @@ fun HomeScreen(
                         text = "Cerrar Sesión",
                         style = TextStyle(
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = IosColors.LabelPrimary
                         )
                     )
@@ -839,7 +774,7 @@ fun HomeScreen(
                         Text(
                             text = if (isLoggingOut) "Cerrando..." else "Cerrar Sesión",
                             color = IosColors.SystemRed,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 },
@@ -851,7 +786,7 @@ fun HomeScreen(
                         Text(
                             text = "Cancelar",
                             color = IosColors.SystemBlue,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 },
@@ -888,7 +823,7 @@ private fun RenderHomeBentoTile(
                 NexoBentoHeroTile(
                     title = "Visitas",
                     subtitle = if (isOperationActive) {
-                        "Plan de rutas, mapa GPS y registro en punto de venta"
+                        "Mapa GPS y registro en ruta"
                     } else {
                         outOfScheduleMessage
                     },
@@ -901,7 +836,7 @@ private fun RenderHomeBentoTile(
             } else {
                 NexoBentoTile(
                     title = "Visitas",
-                    subtitle = if (isOperationActive) "Mapa y ruta diaria" else "Fuera de horario",
+                    subtitle = if (isOperationActive) "Mapa y ruta" else "Fuera de horario",
                     glyph = NexoGlyph.VISITAS,
                     accentColor = IosColors.SystemBlue,
                     isLocked = !isOperationActive,
@@ -915,11 +850,11 @@ private fun RenderHomeBentoTile(
         HomeMenuSection.PIZARRA_AVANCE -> {
             val scoreColor = semaforoBorderColor ?: IosColors.SystemBlue
             NexoBentoTile(
-                title = "Pizarra Unilever",
-                subtitle = if (isOperationActive) "Avance y KPIs del día" else "Fuera de horario",
+                title = "Pizarra",
+                subtitle = if (isOperationActive) "Avance Unilever" else "Fuera de horario",
                 glyph = NexoGlyph.PIZARRA,
                 accentColor = scoreColor,
-                badgeText = if (isOperationActive && pizarraScoreTotal != null) "$pizarraScoreTotal / 80" else null,
+                badgeText = if (isOperationActive && pizarraScoreTotal != null) "$pizarraScoreTotal/80" else null,
                 badgeColor = scoreColor,
                 badgeFilled = false,
                 highlightBorderColor = semaforoBorderColor,
@@ -933,12 +868,12 @@ private fun RenderHomeBentoTile(
         HomeMenuSection.ALTAS_EDICIONES -> {
             NexoBentoTile(
                 title = "Alta Cliente",
-                subtitle = if (isOperationActive) "Altas, edición e histórico" else "Fuera de horario",
+                subtitle = if (isOperationActive) "Altas y edición" else "Fuera de horario",
                 glyph = NexoGlyph.ALTAS,
                 accentColor = IosColors.SystemPurple,
-                badgeText = if (edicionesAlertas > 0) "$edicionesAlertas alertas" else null,
+                badgeText = if (edicionesAlertas > 0) "$edicionesAlertas" else null,
                 badgeColor = IosColors.SystemAmber,
-                badgeFilled = false,
+                badgeFilled = true,
                 isLocked = !isOperationActive,
                 isWide = isWide,
                 onClick = onAltasClick,
@@ -948,8 +883,8 @@ private fun RenderHomeBentoTile(
 
         HomeMenuSection.PEDIDOS_RECHAZADOS -> {
             NexoBentoTile(
-                title = "Pedidos Rechazados",
-                subtitle = if (pendingRechazosCount > 0) "Pendientes por gestionar" else "Sin pendientes hoy",
+                title = "Rechazos",
+                subtitle = if (pendingRechazosCount > 0) "Por gestionar" else "Al día",
                 glyph = NexoGlyph.RECHAZOS,
                 accentColor = IosColors.SystemRed,
                 badgeText = if (pendingRechazosCount > 0) "$pendingRechazosCount" else null,
@@ -964,8 +899,8 @@ private fun RenderHomeBentoTile(
 
         HomeMenuSection.PRECIOS -> {
             NexoBentoTile(
-                title = "Precio Productos",
-                subtitle = "Lista y marcaje vigente",
+                title = "Precios",
+                subtitle = "Lista y marcaje",
                 glyph = NexoGlyph.PRECIOS,
                 accentColor = IosColors.SystemTeal,
                 isLocked = false,
@@ -978,12 +913,9 @@ private fun RenderHomeBentoTile(
         HomeMenuSection.INNOVACIONES -> {
             NexoBentoTile(
                 title = "Innovaciones",
-                subtitle = "Lanzamientos del mes y visor 3D",
+                subtitle = "Lanzamientos y visor 3D",
                 glyph = NexoGlyph.INNOVACIONES,
                 accentColor = IosColors.SystemIndigo,
-                badgeText = if (isWide) "3D · Foto" else null,
-                badgeColor = IosColors.SystemIndigo,
-                badgeFilled = false,
                 isLocked = false,
                 isWide = isWide,
                 onClick = onInnovacionesClick,
@@ -1005,24 +937,24 @@ private fun AltasSheetActionCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(18.dp), elevation = 3.dp)
+            .glassCard(shape = RoundedCornerShape(20.dp), elevation = 2.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(accentColor.copy(alpha = 0.14f))
-                .border(0.8.dp, accentColor.copy(alpha = 0.28f), RoundedCornerShape(13.dp)),
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(accentColor.copy(alpha = if (IosColors.isDark) 0.20f else 0.12f))
+                .border(0.75.dp, IosColors.BorderSeparator, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             NexoVectorGlyph(
                 glyph = glyph,
                 tint = accentColor,
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
 
@@ -1034,7 +966,7 @@ private fun AltasSheetActionCard(
                 text = title,
                 style = TextStyle(
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = IosColors.LabelPrimary
                 )
             )
@@ -1042,9 +974,9 @@ private fun AltasSheetActionCard(
                 text = subtitle,
                 style = TextStyle(
                     fontSize = 12.sp,
-                    color = IosColors.LabelSecondary
+                    color = IosColors.LabelTertiary
                 ),
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -1061,7 +993,7 @@ private fun AltasSheetActionCard(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = IosColors.LabelTertiary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
     }

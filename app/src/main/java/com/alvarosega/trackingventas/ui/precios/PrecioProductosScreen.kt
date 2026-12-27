@@ -42,10 +42,10 @@ import com.alvarosega.trackingventas.ui.theme.glassCard
 import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
 import java.util.Locale
 
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
-private val IosFillQuaternary = IosColors.FillQuaternary
+private val IosSystemBlue get() = IosColors.SystemBlue
+private val IosLabelPrimary get() = IosColors.LabelPrimary
+private val IosLabelSecondary get() = IosColors.LabelSecondary
+private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 @Composable
 fun PrecioProductosScreen(
