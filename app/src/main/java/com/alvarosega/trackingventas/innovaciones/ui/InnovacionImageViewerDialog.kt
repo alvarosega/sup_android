@@ -48,6 +48,7 @@ import com.alvarosega.trackingventas.ui.theme.glassBar
 fun InnovacionImageViewerDialog(
     item: InnovacionDto,
     is3dCached: Boolean,
+    wifiNotice: String? = null,
     onDismiss: () -> Unit,
     onOpen3d: (() -> Unit)? = null
 ) {
@@ -143,6 +144,24 @@ fun InnovacionImageViewerDialog(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+            }
+
+            if (!wifiNotice.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF2B2210))
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                ) {
+                    Text(
+                        text = wifiNotice,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFFFD580)
+                        )
+                    )
                 }
             }
 

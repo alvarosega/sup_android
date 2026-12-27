@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alvarosega.trackingventas.data.local.dao.ProductoPrecioDao
+import com.alvarosega.trackingventas.data.local.entity.ProductoPrecioEntity
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.ProductoPrecioItem
@@ -28,7 +30,8 @@ import javax.inject.Inject
 class PrecioProductosViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val apiService: VisitaApiService,
-    private val sessionPreferences: SessionPreferences
+    private val sessionPreferences: SessionPreferences,
+    private val productoPrecioDao: ProductoPrecioDao
 ) : ViewModel() {
 
     companion object {
@@ -144,7 +147,6 @@ class PrecioProductosViewModel @Inject constructor(
         )
 
     init {
-        // Limpiar archivo legado manual si existiera (la caché HTTP ETag/304 vive en OkHttp)
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 File(context.filesDir, LEGACY_CACHE_FILE).takeIf { it.exists() }?.delete()
@@ -172,12 +174,13 @@ class PrecioProductosViewModel @Inject constructor(
     }
 
     /**
-     * Descarga el catálogo completo una sola vez en la sesión (o al presionar Actualizar),
-     * aprovechando ETag / 304 Not Modified de OkHttp en GET /api/productos/precios.
+     * Offline-first: carga primero desde memoria / Room (`producto_precio_local`) con 0 bytes de red.
+     * Solo consulta `GET /api/productos/precios?solo_con_precio=1` (ETag / 304) si no hay caché
+     * o si el vendedor presiona Actualizar.
      */
     fun loadCatalogo(forceRefresh: Boolean = false) {
         val cached = sessionPreferences.getProductosPreciosCache()
-        if (!forceRefresh && cached != null) {
+        if (!forceRefresh && cached != null && cached.isNotEmpty()) {
             _catalog.value = cached
             _errorMessage.value = null
             return
@@ -186,6 +189,27 @@ class PrecioProductosViewModel @Inject constructor(
         if (loadJob?.isActive == true && !forceRefresh) return
         loadJob?.cancel()
         loadJob = viewModelScope.launch(Dispatchers.IO) {
+            // 1. Lectura instantánea desde Room para operación 100% offline
+            if (_catalog.value.isEmpty()) {
+                val roomItems = productoPrecioDao.getAll().map {
+                    ProductoPrecioItem(
+                        producto = it.producto,
+                        categoria = it.categoria,
+                        codigoBarra = it.codigoBarra,
+                        precioLista = it.precioLista,
+                        precioMarcaje = it.precioMarcaje
+                    )
+                }
+                if (roomItems.isNotEmpty()) {
+                    sessionPreferences.saveProductosPrecios(roomItems)
+                    _catalog.value = roomItems
+                    if (!forceRefresh) {
+                        _errorMessage.value = null
+                        return@launch
+                    }
+                }
+            }
+
             val hasExistingData = _catalog.value.isNotEmpty()
             if (hasExistingData) {
                 _isRefreshing.value = true
@@ -195,20 +219,35 @@ class PrecioProductosViewModel @Inject constructor(
             _errorMessage.value = null
 
             try {
-                val response = apiService.getProductosPrecios()
+                val response = apiService.getProductosPrecios(soloConPrecio = 1)
                 Log.d(TAG, "getProductosPrecios HTTP ${response.code()} (raw=${response.raw().networkResponse?.code})")
                 if (response.isSuccessful && response.body() != null) {
                     val list = response.body()!!.productos
+                    productoPrecioDao.replaceAll(
+                        list.map {
+                            ProductoPrecioEntity(
+                                producto = it.producto,
+                                categoria = it.categoria,
+                                codigoBarra = it.codigoBarra,
+                                precioLista = it.precioLista,
+                                precioMarcaje = it.precioMarcaje
+                            )
+                        }
+                    )
                     sessionPreferences.saveProductosPrecios(list)
                     _catalog.value = list
                 } else {
                     val err = response.errorBody()?.string()
                     Log.w(TAG, "Error HTTP ${response.code()} cargando catálogo de precios: $err")
-                    _errorMessage.value = "No se pudo actualizar los precios (HTTP ${response.code()})"
+                    if (_catalog.value.isEmpty()) {
+                        _errorMessage.value = "No se pudo actualizar los precios (HTTP ${response.code()})"
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Error de red cargando catálogo de precios", e)
-                _errorMessage.value = "Sin conexión a internet para actualizar precios"
+                if (_catalog.value.isEmpty()) {
+                    _errorMessage.value = "Sin conexión a internet para actualizar precios"
+                }
             } finally {
                 _isLoading.value = false
                 _isRefreshing.value = false

@@ -73,8 +73,12 @@ fun InnovacionesScreen(
     val errorMessage by viewModel.errorMessage.collectAsState()
     val cachedModelIds by viewModel.cachedModelIds.collectAsState()
     val downloadingModels by viewModel.downloadingModels.collectAsState()
+    val uncached3dCount by viewModel.uncached3dCount.collectAsState()
+    val isBatchPrefetching by viewModel.isBatchPrefetching.collectAsState()
+    val batchPrefetchStatus by viewModel.batchPrefetchStatus.collectAsState()
     val active3dViewer by viewModel.active3dViewer.collectAsState()
     val activeImageViewer by viewModel.activeImageViewer.collectAsState()
+    val imageViewerWifiNotice by viewModel.imageViewerWifiNotice.collectAsState()
     val statusToast by viewModel.statusToast.collectAsState()
 
     LaunchedEffect(statusToast) {
@@ -103,6 +107,7 @@ fun InnovacionesScreen(
         InnovacionImageViewerDialog(
             item = item,
             is3dCached = cachedModelIds.contains(item.id),
+            wifiNotice = imageViewerWifiNotice,
             onDismiss = { viewModel.closeImageViewer() },
             onOpen3d = if (item.hasValid3dModel) {
                 {
@@ -277,6 +282,63 @@ fun InnovacionesScreen(
                             selected = selectedMarca == marca,
                             onClick = { viewModel.selectMarca(marca) }
                         )
+                    }
+                }
+            }
+
+            // Botón dedicado para descargar modelos 3D pendientes SOLO con WiFi
+            if (uncached3dCount > 0 || isBatchPrefetching) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(IosColors.SystemBlueLight)
+                        .border(0.8.dp, IosSystemBlue.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                        .clickable(enabled = !isBatchPrefetching) { viewModel.downloadAll3dOnWifi() }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isBatchPrefetching) {
+                                batchPrefetchStatus ?: "Descargando modelos 3D con WiFi..."
+                            } else {
+                                "Descargar modelos 3D con WiFi ($uncached3dCount)"
+                            },
+                            style = TextStyle(
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IosSystemBlue
+                            )
+                        )
+                        Text(
+                            text = "Nunca usa datos móviles · Quedan disponibles 100% offline",
+                            style = TextStyle(fontSize = 11.sp, color = IosLabelSecondary)
+                        )
+                    }
+                    if (isBatchPrefetching) {
+                        CircularProgressIndicator(
+                            color = IosSystemBlue,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(IosSystemBlue)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "Solo WiFi",
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -730,8 +792,8 @@ private fun InnovacionCard(
                     ) {
                         val buttonText = when {
                             is3dCached -> "Ver en 3D (Offline)"
-                            sizeText.isNotEmpty() -> "Ver en 3D · $sizeText"
-                            else -> "Ver en 3D"
+                            sizeText.isNotEmpty() -> "Ver en 3D (WiFi · $sizeText)"
+                            else -> "Ver en 3D (Solo WiFi)"
                         }
                         Text(
                             text = buttonText,

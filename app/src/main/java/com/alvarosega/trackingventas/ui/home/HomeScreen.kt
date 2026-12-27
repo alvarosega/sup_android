@@ -81,6 +81,10 @@ fun HomeScreen(
     val pendingRechazosCount by viewModel.pendingRechazosCount.collectAsState()
     val activeModules by viewModel.activeModules.collectAsState()
     val edicionesResumen by viewModel.edicionesResumen.collectAsState()
+    val pendingOutboxCount by viewModel.pendingOutboxCount.collectAsState()
+    val failedValidationCount by viewModel.failedValidationCount.collectAsState()
+    val activeOutboxItems by viewModel.activeOutboxItems.collectAsState()
+    val isMorningSyncRunning by viewModel.isMorningSyncRunning.collectAsState()
     val pizarraState by pizarraViewModel.pizarraState.collectAsState()
     val pizarraCurrentTimeMillis by pizarraViewModel.currentTimeMillis.collectAsState()
 
@@ -96,6 +100,7 @@ fun HomeScreen(
     }
 
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showPendingSyncDialog by remember { mutableStateOf(false) }
     var isLoggingOut by remember { mutableStateOf(false) }
     var pendingLocationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -254,30 +259,32 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Botón Refrescar / Sincronizar Permisos y Datos
+                    // Botón Actualizar Día (Sincronización matutina ligera + cola pendiente)
                     Box(
                         modifier = Modifier
                             .size(42.dp)
                             .glassCard(shape = CircleShape)
-                            .clickable {
-                                viewModel.refreshAppModules(forceRefresh = true)
-                                viewModel.syncPlanRuteo(forceRefresh = true)
-                                viewModel.fetchFronteraRuta(forceRefresh = true)
-                                viewModel.checkWorkdayStatus(forceRefresh = true)
-                                viewModel.fetchEdicionesResumen()
-                                viewModel.fetchPedidosRechazadosResumen()
+                            .clickable(enabled = !isMorningSyncRunning) {
+                                viewModel.runMorningSync(forceRefresh = true)
                                 pizarraViewModel.fetchPizarraResumen()
-                                SyncScheduler.enqueueAllPendingSyncs(context)
-                                Toast.makeText(context, "Sincronizando permisos y envíos pendientes...", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Actualizando día y verificando pendientes...", Toast.LENGTH_SHORT).show()
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Sincronizar Permisos",
-                            tint = IosSystemBlue,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        if (isMorningSyncRunning) {
+                            CircularProgressIndicator(
+                                color = IosSystemBlue,
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Actualizar día",
+                                tint = IosSystemBlue,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
 
                     // Botón Salir / Logout
@@ -293,6 +300,85 @@ fun HomeScreen(
                             contentDescription = "Cerrar Sesión",
                             tint = IosSystemRed,
                             modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            // 1.7. Indicador visual de cola offline ("X pendientes por subir" + botón "Sincronizar ahora")
+            if (pendingOutboxCount > 0 || failedValidationCount > 0) {
+                Spacer(modifier = Modifier.height(12.dp))
+                val hasValidationErrors = failedValidationCount > 0
+                val accentColor = if (hasValidationErrors) IosSystemRed else IosColors.SystemAmber
+                val bgColor = if (hasValidationErrors) {
+                    IosSystemRed.copy(alpha = 0.10f)
+                } else {
+                    IosColors.SystemAmberLight
+                }
+                val labelText = when {
+                    pendingOutboxCount > 0 && failedValidationCount > 0 ->
+                        "$pendingOutboxCount pendientes por subir · $failedValidationCount error"
+                    pendingOutboxCount == 1 -> "1 pendiente por subir"
+                    pendingOutboxCount > 1 -> "$pendingOutboxCount pendientes por subir"
+                    failedValidationCount == 1 -> "1 registro con error de validación"
+                    else -> "$failedValidationCount registros con error de validación"
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(bgColor)
+                        .border(0.9.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .clickable { showPendingSyncDialog = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = labelText,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Toca para ver detalles · Envío seguro 1 por 1",
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                color = IosLabelSecondary
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(IosSystemBlue)
+                            .clickable {
+                                if (pendingOutboxCount > 0) {
+                                    viewModel.triggerManualOutboxSync()
+                                } else {
+                                    showPendingSyncDialog = true
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (pendingOutboxCount > 0) "Sincronizar ahora" else "Ver detalle",
+                            style = TextStyle(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
                         )
                     }
                 }
@@ -876,6 +962,18 @@ fun HomeScreen(
             }
         }
 
+        // Modal "Pendientes de sincronizar" (PENDING + FAILED_VALIDATION 422)
+        if (showPendingSyncDialog) {
+            PendingSyncDialog(
+                items = activeOutboxItems,
+                pendingCount = pendingOutboxCount,
+                failedValidationCount = failedValidationCount,
+                onSyncNow = { viewModel.triggerManualOutboxSync() },
+                onRetryItem = { id -> viewModel.retryFailedOutboxItem(id) },
+                onDismiss = { showPendingSyncDialog = false }
+            )
+        }
+
         // Modal de Cierre de Sesión Estilo iOS
         if (showLogoutDialog) {
             AlertDialog(
@@ -888,7 +986,11 @@ fun HomeScreen(
                 },
                 text = {
                     Text(
-                        text = "¿Deseas cerrar sesión? Se detendrán las sincronizaciones pendientes en este dispositivo.",
+                        text = if (pendingOutboxCount > 0 || failedValidationCount > 0) {
+                            "Tienes registros pendientes guardados de forma segura en el dispositivo. Se pausará el envío hasta tu próximo inicio de sesión y no se borrarán."
+                        } else {
+                            "¿Deseas cerrar sesión en este dispositivo?"
+                        },
                         style = TextStyle(fontSize = 14.sp, color = IosLabelSecondary)
                     )
                 },

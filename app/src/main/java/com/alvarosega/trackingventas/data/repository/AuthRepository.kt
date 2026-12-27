@@ -10,6 +10,7 @@ import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.dto.LoginRequestDto
 import com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper
+import com.alvarosega.trackingventas.worker.SyncScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Cache
@@ -50,6 +51,14 @@ class AuthRepository @Inject constructor(
                     )
                 }
 
+                val previousUsername = sessionPreferences.getUserNameDirect()
+                if (previousUsername.isNotBlank() && !previousUsername.equals(user.username, ignoreCase = true)) {
+                    try {
+                        httpCache.evictAll()
+                    } catch (_: Exception) {
+                    }
+                }
+
                 val userRuta = user.ruta?.trim().orEmpty()
                 val userRole = user.role?.name?.ifBlank { "vendedor" } ?: "vendedor"
 
@@ -66,6 +75,9 @@ class AuthRepository @Inject constructor(
 
                 // Sincronizar permisos y módulos asignados
                 syncAppModules()
+
+                // Reanudar automáticamente la cola sync_outbox pendiente (ej. tras un 401 previo)
+                SyncScheduler.enqueueOutboxSync(context)
 
                 Log.d(TAG, "Login exitoso. User: ${user.username}, Ruta: '$userRuta', Role: $userRole")
                 Result.success(userRole)

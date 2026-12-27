@@ -150,3 +150,90 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
         db.execSQL("ALTER TABLE `visitas` ADD COLUMN `evidencesJson` TEXT DEFAULT NULL")
     }
 }
+
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `sync_outbox` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `uuid` TEXT NOT NULL,
+                `entity_type` TEXT NOT NULL,
+                `local_entity_id` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `created_at` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `retry_count` INTEGER NOT NULL,
+                `last_http_code` INTEGER,
+                `last_error_message` TEXT,
+                `updated_at_ms` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_sync_outbox_status_created_at` ON `sync_outbox` (`status`, `created_at`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_sync_outbox_entity_type_local_entity_id` ON `sync_outbox` (`entity_type`, `local_entity_id`)"
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `producto_precio_local` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `producto` TEXT NOT NULL,
+                `categoria` TEXT NOT NULL,
+                `codigo_barra` TEXT,
+                `precio_lista` REAL,
+                `precio_marcaje` REAL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_producto_precio_local_codigo_barra` ON `producto_precio_local` (`codigo_barra`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_producto_precio_local_categoria` ON `producto_precio_local` (`categoria`)"
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `edicion_cliente_local` (
+                `cliente_id` INTEGER NOT NULL,
+                `nombre` TEXT NOT NULL,
+                `ruta` TEXT,
+                `dia_visita` TEXT,
+                `latitude` REAL,
+                `longitude` REAL,
+                `estado_edicion` TEXT,
+                `alertas_json` TEXT NOT NULL,
+                PRIMARY KEY(`cliente_id`)
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `preventa_pendiente_local` (
+                `nro_preventa` INTEGER NOT NULL,
+                `cliente_id` TEXT NOT NULL,
+                `payload_json` TEXT NOT NULL,
+                PRIMARY KEY(`nro_preventa`)
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `innovacion_local` (
+                `id` INTEGER NOT NULL,
+                `mes_actual` TEXT,
+                `destacado` INTEGER NOT NULL,
+                `orden` INTEGER NOT NULL,
+                `payload_json` TEXT NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+    }
+}

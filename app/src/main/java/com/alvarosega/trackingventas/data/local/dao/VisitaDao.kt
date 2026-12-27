@@ -14,6 +14,9 @@ interface VisitaDao {
     @Query("SELECT * FROM visitas WHERE isSynced = 0")
     suspend fun getPendingSyncVisitas(): List<VisitaEntity>
 
+    @Query("SELECT * FROM visitas WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): VisitaEntity?
+
     @Query("UPDATE visitas SET isSynced = 1 WHERE id = :id")
     suspend fun markAsSynced(id: Long)
 

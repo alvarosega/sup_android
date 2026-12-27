@@ -1,12 +1,15 @@
 package com.alvarosega.trackingventas.ui.tracking
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.MapDailyCacheManager
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
+import com.alvarosega.trackingventas.data.local.dao.SyncOutboxDao
 import com.alvarosega.trackingventas.data.local.dao.VisitaDao
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.AuthApiService
@@ -18,9 +21,12 @@ import com.alvarosega.trackingventas.data.remote.dto.PlanRuteoDto
 import com.alvarosega.trackingventas.data.remote.dto.PuntoDto
 import com.alvarosega.trackingventas.data.remote.dto.findDoubleVisitClientIds
 import com.alvarosega.trackingventas.data.remote.dto.toEntity
+import com.alvarosega.trackingventas.data.sync.MorningSyncManager
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
+import com.alvarosega.trackingventas.worker.SyncScheduler
 import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -57,16 +63,19 @@ data class MapCameraState(
 
 @HiltViewModel
 class MainMapViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val locationClient: LocationClient,
     private val planRuteoDao: PlanRuteoDao,
     private val visitaDao: VisitaDao,
+    private val syncOutboxDao: SyncOutboxDao,
     private val visitaApiService: VisitaApiService,
     private val authApiService: AuthApiService,
     private val authRepository: com.alvarosega.trackingventas.data.repository.AuthRepository,
     private val moduleConfigManager: com.alvarosega.trackingventas.data.local.ModuleConfigManager,
     private val mapDailyCacheManager: MapDailyCacheManager,
     private val sessionPreferences: SessionPreferences,
-    private val serverTimeManager: ServerTimeManager
+    private val serverTimeManager: ServerTimeManager,
+    private val morningSyncManager: MorningSyncManager
 ) : ViewModel() {
 
     val isOperationActive: StateFlow<Boolean> = sessionPreferences.isOperationActive
@@ -76,6 +85,19 @@ class MainMapViewModel @Inject constructor(
     val workdayLimitTime: StateFlow<String?> = sessionPreferences.workdayLimitTime
     val workdayStatus: StateFlow<WorkdayStatusResponseDto?> = sessionPreferences.workdayStatus
     val activeModules: StateFlow<Map<String, Boolean>> = moduleConfigManager.activeModules
+
+    // Cola Offline (Outbox) — contador reactivo en vivo para barra superior y vista "Pendientes de sincronizar"
+    val pendingOutboxCount: StateFlow<Int> = syncOutboxDao.observePendingCount()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val failedValidationCount: StateFlow<Int> = syncOutboxDao.observeFailedValidationCount()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val activeOutboxItems: StateFlow<List<SyncOutboxEntity>> = syncOutboxDao.observeAllActive()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _isMorningSyncRunning = MutableStateFlow(false)
+    val isMorningSyncRunning: StateFlow<Boolean> = _isMorningSyncRunning.asStateFlow()
 
     private val _latestLocation = MutableStateFlow<LocationPoint?>(null)
     val latestLocation: StateFlow<LocationPoint?> = _latestLocation.asStateFlow()
@@ -361,13 +383,73 @@ class MainMapViewModel @Inject constructor(
     }
 
     init {
-        refreshAppModules(forceRefresh = false)
-        checkWorkdayStatus(forceRefresh = false)
-        syncPlanRuteo(forceRefresh = false)
-        fetchFronteraRuta(forceRefresh = false)
+        runMorningSync(forceRefresh = false)
         fetchEdicionesResumen()
         fetchPedidosRechazadosResumen()
         forceRefreshGps(silent = true)
+    }
+
+    /**
+     * Sincronización matutina ligera (secuencial, ~150 KB con ETag/304, sin descargar .glb).
+     * Se ejecuta automáticamente una sola vez por día al abrir la app, o bajo demanda al pulsar
+     * "Actualizar día" ([forceRefresh] = true).
+     */
+    fun runMorningSync(forceRefresh: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (_isMorningSyncRunning.value) return@launch
+            _isMorningSyncRunning.value = true
+            try {
+                val result = morningSyncManager.runMorningSync(
+                    forceRefresh = forceRefresh,
+                    includeAllClients = _showAllClients.value
+                )
+                // Refrescar frontera desde caché diario actualizado por MorningSyncManager
+                val todayDate = serverTimeManager.getBoliviaDate()
+                val routeName = sessionPreferences.getActiveRouteDirect().ifBlank { null }
+                val cachedBoundary = mapDailyCacheManager.getFronteraForDate(todayDate, routeName)
+                if (cachedBoundary != null) {
+                    _routeBoundary.value = if (cachedBoundary.hasBoundary) cachedBoundary.frontera else null
+                }
+
+                if (forceRefresh) {
+                    fetchEdicionesResumen()
+                    fetchPedidosRechazadosResumen()
+                    SyncScheduler.enqueueOutboxSync(appContext)
+                    _statusMessage.value = if (result.succeededSteps > 0) {
+                        "Día actualizado (${result.succeededSteps}/${result.totalSteps}) · Cola offline verificada"
+                    } else {
+                        "Sin señal: operando con datos guardados en el dispositivo"
+                    }
+                } else if (!result.executed) {
+                    // Ya se sincronizó hoy; solo asegurar lectura de Room/caché diario sin red
+                    refreshLocalWorkdaySchedule()
+                    syncPlanRuteo(forceRefresh = false)
+                    fetchFronteraRuta(forceRefresh = false)
+                }
+            } finally {
+                _isMorningSyncRunning.value = false
+            }
+        }
+    }
+
+    /**
+     * Disparo manual "Sincronizar ahora" usando ExistingWorkPolicy.KEEP para nunca duplicar Workers.
+     */
+    fun triggerManualOutboxSync() {
+        SyncScheduler.enqueueOutboxSync(appContext)
+        _statusMessage.value = "Sincronizando cola pendiente (1 por 1)..."
+    }
+
+    /**
+     * Permite al vendedor reintentar un registro que quedó en FAILED_VALIDATION (HTTP 422)
+     * después de corregir datos en backend o revisar el mensaje de error.
+     */
+    fun retryFailedOutboxItem(outboxId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            syncOutboxDao.resetToPending(outboxId)
+            SyncScheduler.enqueueOutboxSync(appContext)
+            _statusMessage.value = "Registro reencolado para sincronizar"
+        }
     }
 
     fun refreshAppModules(forceRefresh: Boolean = true) {

@@ -3,12 +3,16 @@ package com.alvarosega.trackingventas.ui.saneamiento
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alvarosega.trackingventas.data.local.dao.EdicionClienteDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
+import com.alvarosega.trackingventas.data.local.entity.EdicionClienteEntity
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionItemDto
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,8 +49,11 @@ class EdicionesClientesViewModel @Inject constructor(
     private val locationClient: LocationClient,
     sessionPreferences: SessionPreferences,
     serverTimeManager: ServerTimeManager,
-    private val planRuteoDao: PlanRuteoDao
+    private val planRuteoDao: PlanRuteoDao,
+    private val edicionClienteDao: EdicionClienteDao
 ) : ViewModel() {
+
+    private val gson = Gson()
 
     private val initialDia: String? =
         resolveVisitDayFromDate(sessionPreferences.getWorkdayStatusDirect()?.workDate)
@@ -131,7 +138,76 @@ class EdicionesClientesViewModel @Inject constructor(
         }
     }
 
+    private suspend fun loadFromRoomForDia(diaParam: String?): List<ClienteEdicionItemDto> {
+        val cachedEntities = try {
+            edicionClienteDao.getAll()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (cachedEntities.isEmpty()) return emptyList()
+
+        val listType = object : TypeToken<List<String>>() {}.type
+        val allDtos = cachedEntities.map { entity ->
+            val dias = entity.diaVisita.orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val alertas = try {
+                gson.fromJson<List<String>>(entity.alertasJson, listType) ?: emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            ClienteEdicionItemDto(
+                clienteId = entity.clienteId,
+                nombre = entity.nombre,
+                diasVisita = dias,
+                dobleVisita = dias.size > 1,
+                latitud = entity.latitude ?: 0.0,
+                longitud = entity.longitude ?: 0.0,
+                estadoEdicion = entity.estadoEdicion ?: ClienteEdicionItemDto.ESTADO_SIN_EDICION,
+                alertas = alertas
+            )
+        }
+        return if (diaParam.isNullOrBlank()) {
+            allDtos
+        } else {
+            allDtos.filter { item ->
+                item.diasVisita.any { it.equals(diaParam, ignoreCase = true) }
+            }
+        }
+    }
+
+    private suspend fun persistToRoom(list: List<ClienteEdicionItemDto>, replaceEntireCache: Boolean) {
+        try {
+            val entities = list.map { dto ->
+                EdicionClienteEntity(
+                    clienteId = dto.clienteId,
+                    nombre = dto.nombre,
+                    ruta = null,
+                    diaVisita = dto.diasVisita.joinToString(", "),
+                    latitude = dto.latitud,
+                    longitude = dto.longitud,
+                    estadoEdicion = dto.estadoEdicion,
+                    alertasJson = gson.toJson(dto.alertas)
+                )
+            }
+            if (replaceEntireCache) {
+                edicionClienteDao.replaceAll(entities)
+            } else if (entities.isNotEmpty()) {
+                edicionClienteDao.insertAll(entities)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo guardar caché offline de ediciones", e)
+        }
+    }
+
     private suspend fun fetchClientesInternal(diaParam: String?) {
+        // 1. Offline-first: cargar inmediatamente lo cacheado en Room para no mostrar pantalla vacía sin señal
+        val localCached = loadFromRoomForDia(diaParam)
+        if (localCached.isNotEmpty()) {
+            _uiState.value = _uiState.value.copy(clientes = localCached)
+        }
+
         _uiState.value = _uiState.value.copy(isLoading = true)
         try {
             // Nivel 2: GET /api/ediciones/clientes (opcional ?dia=Lunes), protegido con ETag / 304
@@ -139,6 +215,7 @@ class EdicionesClientesViewModel @Inject constructor(
             Log.d(TAG, "GET api/ediciones/clientes (dia=$diaParam) HTTP ${response.code()}")
             if (response.isSuccessful && response.body() != null) {
                 val list = response.body()!!
+                persistToRoom(list, replaceEntireCache = diaParam.isNullOrBlank())
                 val currentSelectedId = _uiState.value.selectedClientOnMap?.clienteId
                 val refreshedSelected = currentSelectedId?.let { id ->
                     list.firstOrNull { it.clienteId == id }
@@ -150,12 +227,16 @@ class EdicionesClientesViewModel @Inject constructor(
                 )
             } else {
                 _uiState.value = _uiState.value.copy(isLoading = false)
-                _errorMessage.value = "No se pudo cargar clientes de edición (${response.code()})"
+                if (_uiState.value.clientes.isEmpty()) {
+                    _errorMessage.value = "No se pudo cargar clientes de edición (${response.code()})"
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Excepción consultando GET /api/ediciones/clientes", e)
             _uiState.value = _uiState.value.copy(isLoading = false)
-            _errorMessage.value = "Error de conexión al cargar clientes de edición"
+            if (_uiState.value.clientes.isEmpty()) {
+                _errorMessage.value = "Sin conexión y sin datos locales de ediciones"
+            }
         }
     }
 

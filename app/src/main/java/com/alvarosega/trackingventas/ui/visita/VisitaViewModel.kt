@@ -10,9 +10,13 @@ import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.data.local.dao.InventarioClienteDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
+import com.alvarosega.trackingventas.data.local.dao.SyncOutboxDao
 import com.alvarosega.trackingventas.data.local.dao.VisitaDao
 import com.alvarosega.trackingventas.data.local.entity.InventarioClienteEntity
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxStatus
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxType
 import com.alvarosega.trackingventas.data.local.entity.VisitaActivityType
 import com.alvarosega.trackingventas.data.local.entity.VisitaEntity
 import com.alvarosega.trackingventas.data.local.entity.VisitaEvidenceLocal
@@ -63,6 +67,7 @@ class VisitaViewModel @Inject constructor(
     private val locationClient: LocationClient,
     private val planRuteoDao: PlanRuteoDao,
     private val visitaDao: VisitaDao,
+    private val syncOutboxDao: SyncOutboxDao,
     private val serverTimeManager: ServerTimeManager,
     private val apiService: VisitaApiService,
     private val sugeridoRepository: SugeridoRepository,
@@ -497,7 +502,6 @@ class VisitaViewModel @Inject constructor(
         }
 
         val currentRoute = sessionPreferences.activeRoute.value
-        val photoPathsString = evidences.joinToString("|") { it.file.absolutePath }
 
         viewModelScope.launch {
             try {
@@ -516,18 +520,25 @@ class VisitaViewModel @Inject constructor(
                     val visitedAt = serverTimeManager.getBoliviaTimestamp()
                     val isMockFlag = LocationAntiSpoofingHelper.isMockFlagSet(finalLoc)
 
-                    val evidencesPayload = evidences.map { item ->
+                    // Comprimir todas las evidencias a JPEG 75% en filesDir/pending_uploads/ ANTES de guardar en cola offline
+                    val compressedEvidences = evidences.map { item ->
+                        val pendingPhoto = ExifMetadataHelper.compressToPendingUpload(
+                            filesDir = context.filesDir,
+                            sourceFile = item.file
+                        )
                         VisitaEvidenceLocal(
-                            filePath = item.file.absolutePath,
+                            filePath = pendingPhoto.absolutePath,
                             activityType = VisitaActivityType.normalize(item.activityType.apiValue, status),
                             capturedAt = item.capturedAt.ifBlank { visitedAt }
                         )
                     }
-                    val evidencesJson = Gson().toJson(evidencesPayload)
+                    val persistedPhotoPathsString = compressedEvidences.joinToString("|") { it.filePath }
+                    val evidencesJson = Gson().toJson(compressedEvidences)
+                    val visitaUuid = UUID.randomUUID().toString()
 
-                    // 1. Guardar la Visita con sus evidencias 1:N
+                    // 1. Guardar SIEMPRE primero la Visita en Room + cola persistente sync_outbox
                     val visita = VisitaEntity(
-                        uuid = UUID.randomUUID().toString(),
+                        uuid = visitaUuid,
                         clientId = if (isOpportunity) null else selectedClient?.clientId,
                         route = currentRoute.ifBlank { "SIN_RUTA" },
                         status = status,
@@ -538,7 +549,7 @@ class VisitaViewModel @Inject constructor(
                         latitude = finalLoc.latitude,
                         longitude = finalLoc.longitude,
                         accuracy = finalLoc.accuracy,
-                        photoPath = photoPathsString,
+                        photoPath = persistedPhotoPathsString,
                         comments = comments,
                         visitedAt = visitedAt,
                         isSynced = false,
@@ -546,7 +557,22 @@ class VisitaViewModel @Inject constructor(
                     )
 
                     val insertedId = visitaDao.insertVisita(visita)
-                    Log.d(TAG, "Visita guardada en Room local ID: $insertedId")
+                    val visitaLabel = if (isOpportunity) {
+                        opportunityClientName?.takeIf { it.isNotBlank() } ?: "Oportunidad"
+                    } else {
+                        selectedClient?.clientName?.takeIf { it.isNotBlank() } ?: "Cliente #${selectedClient?.clientId ?: ""}"
+                    }
+                    syncOutboxDao.insert(
+                        SyncOutboxEntity(
+                            uuid = visitaUuid,
+                            entityType = SyncOutboxType.VISITA,
+                            localEntityId = insertedId,
+                            title = "Visita · $visitaLabel",
+                            createdAt = visitedAt,
+                            status = SyncOutboxStatus.PENDING
+                        )
+                    )
+                    Log.d(TAG, "Visita guardada en Room + sync_outbox ID: $insertedId (uuid=$visitaUuid)")
 
                     // 2. Guardar Inventario en PDV si hay productos cargados
                     val prods = _productosHistorial.value
@@ -570,9 +596,10 @@ class VisitaViewModel @Inject constructor(
                             )
                         }
                         val itemsJson = Gson().toJson(itemsPayload)
+                        val invUuid = UUID.randomUUID().toString()
 
                         val invEntity = InventarioClienteEntity(
-                            uuid = UUID.randomUUID().toString(),
+                            uuid = invUuid,
                             clienteId = selectedClient.clientId.toString(),
                             clienteNombre = selectedClient.clientName,
                             latitude = finalLoc.latitude,
@@ -586,17 +613,25 @@ class VisitaViewModel @Inject constructor(
                         )
 
                         val invInsertedId = inventarioClienteDao.insertInventario(invEntity)
-                        Log.d(TAG, "INVENTARIO_INSERT: Registro guardado en inventario_cliente_local con ID: $invInsertedId, UUID: ${invEntity.uuid}, Items: ${prods.size}")
-                        enqueueInventarioSyncWorker()
-                    } else {
-                        Log.w(TAG, "INVENTARIO_SKIP: No se guardó inventario porque prods.isEmpty() es ${prods.isEmpty()} o selectedClient es null")
+                        syncOutboxDao.insert(
+                            SyncOutboxEntity(
+                                uuid = invUuid,
+                                entityType = SyncOutboxType.INVENTARIO,
+                                localEntityId = invInsertedId,
+                                title = "Inventario · ${selectedClient.clientName}",
+                                createdAt = visitedAt,
+                                status = SyncOutboxStatus.PENDING
+                            )
+                        )
+                        Log.d(TAG, "INVENTARIO_INSERT: Guardado en Room + sync_outbox ID: $invInsertedId, UUID: $invUuid")
                     }
 
                     if (!isOpportunity && selectedClient != null) {
                         planRuteoDao.markClientVisited(selectedClient.clientId)
                     }
 
-                    enqueueVisitaSyncWorker()
+                    // Encolar el ÚNICO worker secuencial SyncOutboxWorker (ExistingWorkPolicy.KEEP)
+                    SyncScheduler.enqueueOutboxSync(context)
                     null
                 }
 
@@ -613,14 +648,6 @@ class VisitaViewModel @Inject constructor(
                 _errorMessage.value = "Error al guardar: ${e.localizedMessage ?: "Excepción desconocida"}"
             }
         }
-    }
-
-    private fun enqueueVisitaSyncWorker() {
-        SyncScheduler.enqueueVisitaSync(context)
-    }
-
-    private fun enqueueInventarioSyncWorker() {
-        SyncScheduler.enqueueInventarioSync(context, delaySeconds = 2L)
     }
 
     fun clearError() {

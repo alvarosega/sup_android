@@ -16,6 +16,9 @@ interface PedidoRechazadoDao {
     @Query("SELECT * FROM pedidos_rechazados_local WHERE isSynced = 0")
     suspend fun getPendingSync(): List<PedidoRechazadoEntity>
 
+    @Query("SELECT * FROM pedidos_rechazados_local WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): PedidoRechazadoEntity?
+
     @Query("UPDATE pedidos_rechazados_local SET isSynced = 1 WHERE id = :id")
     suspend fun markAsSynced(id: Long)
 

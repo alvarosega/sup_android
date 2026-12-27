@@ -6,8 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.dao.PedidoRechazadoDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
+import com.alvarosega.trackingventas.data.local.dao.PreventaPendienteDao
+import com.alvarosega.trackingventas.data.local.dao.SyncOutboxDao
 import com.alvarosega.trackingventas.data.local.entity.PedidoRechazadoEntity
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
+import com.alvarosega.trackingventas.data.local.entity.PreventaPendienteEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxStatus
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxType
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
@@ -48,6 +54,8 @@ data class EditableItemRechazo(
 class PedidosRechazadosViewModel @Inject constructor(
     private val pedidoRechazadoDao: PedidoRechazadoDao,
     private val planRuteoDao: PlanRuteoDao,
+    private val preventaPendienteDao: PreventaPendienteDao,
+    private val syncOutboxDao: SyncOutboxDao,
     private val apiService: VisitaApiService,
     private val locationClient: LocationClient,
     private val sessionPreferences: SessionPreferences,
@@ -235,7 +243,29 @@ class PedidosRechazadosViewModel @Inject constructor(
         incluirJustificados: Boolean? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            _isLoadingPreventas.value = true
+            val gson = Gson()
+            // 1. Cargar respaldo offline desde Room primero para operar 100% sin señal
+            val cachedLocal = try {
+                preventaPendienteDao.getAll().mapNotNull { row ->
+                    try {
+                        gson.fromJson(row.payloadJson, PreventaPendienteDto::class.java)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }.let { all ->
+                    if (clienteId.isNullOrBlank()) all else all.filter { it.clienteId == clienteId }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+
+            if (cachedLocal.isNotEmpty() && _preventasPendientes.value.isEmpty()) {
+                _preventasPendientes.value = cachedLocal
+                _pendingRechazosCount.value = cachedLocal.size
+                selectPreventa(cachedLocal.first())
+            }
+
+            _isLoadingPreventas.value = _preventasPendientes.value.isEmpty()
             try {
                 val response = apiService.getPreventasPendientes(
                     clienteId = clienteId,
@@ -250,6 +280,17 @@ class PedidosRechazadosViewModel @Inject constructor(
                     val list = body.data
                     _preventasPendientes.value = list
                     _pendingRechazosCount.value = if (body.total > 0) body.total else list.size
+                    if (clienteId.isNullOrBlank() && nroPreventa == null) {
+                        preventaPendienteDao.replaceAll(
+                            list.map { dto ->
+                                PreventaPendienteEntity(
+                                    nroPreventa = dto.nroPreventa,
+                                    clienteId = dto.clienteId,
+                                    payloadJson = gson.toJson(dto)
+                                )
+                            }
+                        )
+                    }
                     Log.d(TAG, "Preventas pendientes cargadas exitosamente: ${list.size} preventas (total ${body.total})")
                     if (list.isNotEmpty()) {
                         selectPreventa(list.first())
@@ -260,13 +301,17 @@ class PedidosRechazadosViewModel @Inject constructor(
                 } else {
                     val err = response.errorBody()?.string()
                     Log.e(TAG, "Error HTTP ${response.code()} consultando preventas pendientes: $err")
-                    _preventasPendientes.value = emptyList()
-                    _pendingRechazosCount.value = 0
+                    if (_preventasPendientes.value.isEmpty() && cachedLocal.isNotEmpty()) {
+                        _preventasPendientes.value = cachedLocal
+                        _pendingRechazosCount.value = cachedLocal.size
+                    }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Excepción consultando preventas pendientes", e)
-                _preventasPendientes.value = emptyList()
-                _pendingRechazosCount.value = 0
+                Log.e(TAG, "Excepción consultando preventas pendientes (usando respaldo Room si existe)", e)
+                if (_preventasPendientes.value.isEmpty() && cachedLocal.isNotEmpty()) {
+                    _preventasPendientes.value = cachedLocal
+                    _pendingRechazosCount.value = cachedLocal.size
+                }
             } finally {
                 _isLoadingPreventas.value = false
             }
@@ -421,6 +466,16 @@ class PedidosRechazadosViewModel @Inject constructor(
 
                 val itemsJson = Gson().toJson(itemsPayload)
 
+                val compressedPhotoPath = withContext(Dispatchers.IO) {
+                    _capturedPhotoFile.value?.let { file ->
+                        if (file.exists()) {
+                            ExifMetadataHelper.compressToPendingUpload(context.filesDir, file).absolutePath
+                        } else {
+                            null
+                        }
+                    }
+                }
+
                 val entity = PedidoRechazadoEntity(
                     uuid = uuid,
                     clienteId = preventa.clienteId,
@@ -436,19 +491,30 @@ class PedidosRechazadosViewModel @Inject constructor(
                     longitude = loc?.longitude,
                     accuracy = loc?.accuracy,
                     isMockLocation = com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper.isMockFlagSet(loc),
-                    localPhotoPath = _capturedPhotoFile.value?.absolutePath,
+                    localPhotoPath = compressedPhotoPath,
                     itemsJson = itemsJson,
                     isSynced = false
                 )
 
                 withContext(Dispatchers.IO) {
                     val insertedId = pedidoRechazadoDao.insertPedidoRechazado(entity)
-                    Log.d(TAG, "Rechazo guardado localmente con ID: $insertedId, UUID: $uuid")
+                    syncOutboxDao.insert(
+                        SyncOutboxEntity(
+                            uuid = uuid,
+                            entityType = SyncOutboxType.PEDIDO_RECHAZADO,
+                            localEntityId = insertedId,
+                            title = "Pedido Rechazado · ${entity.clienteNombre ?: "#${entity.clienteId}"}",
+                            createdAt = visitedAt,
+                            status = SyncOutboxStatus.PENDING
+                        )
+                    )
+                    preventaPendienteDao.deleteByNroPreventa(preventa.nroPreventa)
+                    Log.d(TAG, "Rechazo guardado en Room + sync_outbox ID: $insertedId, UUID: $uuid")
                     enqueueSyncWorker()
                 }
 
                 _statusMessage.value = "Justificación de rechazo registrada correctamente"
-                
+
                 // Actualizar la lista local removiendo la preventa justificada
                 val updatedList = _preventasPendientes.value.filter { it.nroPreventa != preventa.nroPreventa }
                 _preventasPendientes.value = updatedList
@@ -466,8 +532,8 @@ class PedidosRechazadosViewModel @Inject constructor(
     }
 
     private fun enqueueSyncWorker() {
-        SyncScheduler.enqueueRechazoSync(context)
-        Log.d(TAG, "WorkManager: Encolado RechazoSyncWorker (KEEP + backoff exponencial)")
+        SyncScheduler.enqueueOutboxSync(context)
+        Log.d(TAG, "WorkManager: Encolado SyncOutboxWorker único (KEEP + backoff exponencial)")
     }
 
     fun resetForm() {

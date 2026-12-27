@@ -281,6 +281,22 @@ class SessionPreferences @Inject constructor(
 
     fun getProductosPreciosCache(): List<ProductoPrecioItem>? = productosPreciosCache
 
+    fun getLastMorningSyncDateDirect(): String? {
+        return prefs.getString(KEY_MORNING_SYNC_DATE, null)
+    }
+
+    fun shouldRunMorningSync(todayDate: String): Boolean {
+        val clean = todayDate.trim()
+        if (clean.isBlank()) return true
+        return getLastMorningSyncDateDirect() != clean
+    }
+
+    fun markMorningSyncCompleted(todayDate: String) {
+        val clean = todayDate.trim()
+        if (clean.isBlank()) return
+        prefs.edit().putString(KEY_MORNING_SYNC_DATE, clean).apply()
+    }
+
     fun clearSession() {
         workdayFetchedInSessionDate = null
         altasCatalogosSyncedInSession = false
@@ -294,6 +310,7 @@ class SessionPreferences @Inject constructor(
             .remove(KEY_LIMIT_TIME)
             .remove(KEY_WORKDAY_STATUS_JSON)
             .remove(KEY_WORKDAY_FETCHED_DATE)
+            .remove(KEY_MORNING_SYNC_DATE)
             .remove(KEY_RUTA_AVANCE_JSON)
             .remove(KEY_DOUBLE_VISIT_CLIENT_IDS)
             .commit()
@@ -331,6 +348,7 @@ class SessionPreferences @Inject constructor(
         private const val KEY_ALTAS_CATALOGOS_JSON = "key_altas_catalogos_json"
         private const val KEY_MOTIVOS_RECHAZO_JSON = "key_motivos_rechazo_json"
         private const val KEY_DISTRIBUIDORES_RECHAZO_JSON = "key_distribuidores_rechazo_json"
+        private const val KEY_MORNING_SYNC_DATE = "key_morning_sync_date"
 
         private val TIME_REGEX = Regex("""(\d{1,2}):(\d{2})""")
 

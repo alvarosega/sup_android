@@ -7,23 +7,39 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.random.Random
 
 /**
- * Coordina TODAS las subidas offline (Visitas, Inventario, Rechazos, Saneamiento) para que:
- * 1. Solo exista 1 subida HTTP a la vez en toda la app (Mutex global), evitando ráfagas paralelas.
- * 2. Se respete una pausa controlada entre peticiones (1.5s entre fotos, 0.5s entre JSON) para no
- *    saturar el servidor cuando el vendedor recupera internet al final del día.
- * 3. Se procesen lotes acotados por ejecución, guardando progreso tras cada registro/foto.
+ * Clasificación estricta de respuestas HTTP del Outbox para garantizar
+ * CERO PÉRDIDA DE DATOS y CERO SATURACIÓN del servidor.
+ */
+enum class OutboxHttpDecision {
+    /** HTTP 200, 201 o 409 (duplicado idempotente ya persistido): marcar SYNCED y limpiar. */
+    SYNCED,
+    /** HTTP 401 (token expirado/usuario inactivo): NO borrar outbox, pausar y pedir re-login. */
+    PAUSE_FOR_AUTH,
+    /** HTTP 429, 408, 5xx o timeout/red: JAMÁS borrar, mantener PENDING, retry_count++ y backoff exponencial >= 30s. */
+    TRANSIENT_RETRY,
+    /** HTTP 422 (validación): NO borrar silenciosamente; marcar FAILED_VALIDATION guardando el error del servidor. */
+    FAILED_VALIDATION
+}
+
+/**
+ * Coordina TODAS las subidas offline para que:
+ * 1. Solo exista 1 subida HTTP a la vez en toda la app (Mutex global + único SyncOutboxWorker KEEP).
+ * 2. Jitter inicial aleatorio de 1 a 5 segundos antes de iniciar el lote.
+ * 3. Pausa estricta de 1.5 a 2.0 segundos entre cada subida exitosa.
+ * 4. Lotes máximos de 15 registros por ejecución; si quedan más, reprograma tras 10 segundos.
  */
 object SyncUploadCoordinator {
 
-    const val MAX_PHOTO_ITEMS_PER_BATCH = 8
+    const val MAX_ITEMS_PER_BATCH = 15
+    const val MAX_PHOTO_ITEMS_PER_BATCH = 15
     const val MAX_JSON_ITEMS_PER_BATCH = 15
-    const val NEXT_BATCH_DELAY_SECONDS = 5L
+    const val NEXT_BATCH_DELAY_SECONDS = 10L
     const val RETRY_BACKOFF_SECONDS = 30L
 
-    private const val PHOTO_UPLOAD_GAP_MS = 1_500L
-    private const val JSON_UPLOAD_GAP_MS = 450L
-    private const val MIN_JITTER_MS = 400L
-    private const val MAX_JITTER_MS = 1_800L
+    const val MIN_INITIAL_JITTER_MS = 1_000L
+    const val MAX_INITIAL_JITTER_MS = 5_000L
+    const val MIN_INTER_UPLOAD_PAUSE_MS = 1_500L
+    const val MAX_INTER_UPLOAD_PAUSE_MS = 2_000L
     private const val MAX_RETRY_AFTER_WAIT_MS = 15_000L
 
     private val uploadMutex = Mutex()
@@ -32,22 +48,28 @@ object SyncUploadCoordinator {
     private var lastUploadFinishedElapsedMs: Long = 0L
 
     /**
-     * Jitter aleatorio al arrancar un lote para evitar que decenas de vendedores
-     * que recuperan señal al mismo tiempo golpeen el servidor en el mismo milisegundo.
+     * Jitter inicial aleatorio de 1 a 5 segundos al arrancar el worker, evitando que
+     * decenas de vendedores que recuperan señal simultáneamente golpeen el servidor a la vez.
      */
     suspend fun applyBatchStartJitter() {
-        delay(Random.nextLong(MIN_JITTER_MS, MAX_JITTER_MS))
+        delay(Random.nextLong(MIN_INITIAL_JITTER_MS, MAX_INITIAL_JITTER_MS + 1L))
     }
 
     /**
-     * Ejecuta una única subida HTTP serializada con pausa mínima garantizada respecto
-     * a la última subida realizada por cualquier worker de la aplicación.
+     * Pausa obligatoria de 1.5 a 2.0 segundos entre cada subida exitosa dentro del lote.
+     */
+    suspend fun applyInterUploadPause() {
+        delay(Random.nextLong(MIN_INTER_UPLOAD_PAUSE_MS, MAX_INTER_UPLOAD_PAUSE_MS + 1L))
+    }
+
+    /**
+     * Ejecuta una única subida HTTP estrictamente serializada (1 en 1) en toda la aplicación.
      */
     suspend fun <T> executePacedUpload(
-        isMultipartPhoto: Boolean,
+        isMultipartPhoto: Boolean = true,
         block: suspend () -> T
     ): T = uploadMutex.withLock {
-        val minGapMs = if (isMultipartPhoto) PHOTO_UPLOAD_GAP_MS else JSON_UPLOAD_GAP_MS
+        val minGapMs = if (isMultipartPhoto) MIN_INTER_UPLOAD_PAUSE_MS else 500L
         val lastEnd = lastUploadFinishedElapsedMs
         if (lastEnd > 0L) {
             val elapsed = SystemClock.elapsedRealtime() - lastEnd
@@ -64,21 +86,35 @@ object SyncUploadCoordinator {
     }
 
     /**
-     * 2xx o 409 (UUID duplicado ya persistido en backend) cuentan como sincronizado.
+     * Decide el destino exacto de un registro en `sync_outbox` según el código HTTP.
+     * Garantiza que NINGÚN error (429, 5xx, 408, 401, 422) borre jamás un registro pendiente.
+     */
+    fun classifyHttpCode(httpCode: Int): OutboxHttpDecision {
+        return when {
+            isSuccessOrDuplicate(httpCode) -> OutboxHttpDecision.SYNCED
+            isUnauthorized(httpCode) -> OutboxHttpDecision.PAUSE_FOR_AUTH
+            httpCode == 422 -> OutboxHttpDecision.FAILED_VALIDATION
+            shouldPauseAndRetry(httpCode) -> OutboxHttpDecision.TRANSIENT_RETRY
+            else -> OutboxHttpDecision.FAILED_VALIDATION
+        }
+    }
+
+    /**
+     * 200, 201 (2xx) o 409 (UUID/created_at duplicado ya persistido en backend) cuentan como sincronizado.
      */
     fun isSuccessOrDuplicate(httpCode: Int): Boolean {
         return httpCode in 200..299 || httpCode == 409
     }
 
     /**
-     * 401 indica token revocado o usuario inactivo: detener el worker sin reintentar en bucle.
+     * 401 indica token revocado o usuario inactivo: NO borrar outbox, pausar hasta re-login.
      */
     fun isUnauthorized(httpCode: Int): Boolean {
         return httpCode == 401
     }
 
     /**
-     * Errores transitorios o de saturación donde debemos frenar el lote y reintentar con backoff.
+     * Errores transitorios o de saturación donde debemos mantener PENDING y reintentar con backoff >= 30s.
      */
     fun shouldPauseAndRetry(httpCode: Int): Boolean {
         return httpCode == 429 ||
@@ -88,8 +124,8 @@ object SyncUploadCoordinator {
     }
 
     /**
-     * Si el servidor devuelve Retry-After (en segundos) ante un 429/503, esperar una pausa
-     * prudente antes de ceder el control al backoff exponencial de WorkManager.
+     * Si el servidor devuelve Retry-After ante 429/503, esperar una pausa prudente antes
+     * de ceder el control al backoff exponencial de WorkManager.
      */
     suspend fun coolDownOnServerPressure(httpCode: Int, retryAfterHeader: String?) {
         val headerSeconds = retryAfterHeader?.trim()?.toLongOrNull()

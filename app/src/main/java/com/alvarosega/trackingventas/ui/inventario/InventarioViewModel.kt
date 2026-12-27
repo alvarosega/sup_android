@@ -7,8 +7,12 @@ import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.data.local.dao.InventarioClienteDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
+import com.alvarosega.trackingventas.data.local.dao.SyncOutboxDao
 import com.alvarosega.trackingventas.data.local.entity.InventarioClienteEntity
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxStatus
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxType
 import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.InventarioItemPayloadDto
@@ -33,6 +37,7 @@ import javax.inject.Inject
 class InventarioViewModel @Inject constructor(
     private val inventarioClienteDao: InventarioClienteDao,
     private val planRuteoDao: PlanRuteoDao,
+    private val syncOutboxDao: SyncOutboxDao,
     private val apiService: VisitaApiService,
     private val sugeridoRepository: SugeridoRepository,
     private val locationClient: LocationClient,
@@ -233,7 +238,17 @@ class InventarioViewModel @Inject constructor(
 
                 withContext(Dispatchers.IO) {
                     val insertedId = inventarioClienteDao.insertInventario(entity)
-                    Log.d(TAG, "Inventario de PDV guardado localmente ID: $insertedId, UUID: $uuid")
+                    syncOutboxDao.insert(
+                        SyncOutboxEntity(
+                            uuid = uuid,
+                            entityType = SyncOutboxType.INVENTARIO,
+                            localEntityId = insertedId,
+                            title = "Inventario · ${client.clientName}",
+                            createdAt = visitedAt,
+                            status = SyncOutboxStatus.PENDING
+                        )
+                    )
+                    Log.d(TAG, "Inventario guardado en Room + sync_outbox ID: $insertedId, UUID: $uuid")
                     enqueueSyncWorker()
                 }
 
@@ -249,8 +264,8 @@ class InventarioViewModel @Inject constructor(
     }
 
     private fun enqueueSyncWorker() {
-        SyncScheduler.enqueueInventarioSync(context)
-        Log.d(TAG, "WorkManager: Encolado InventarioSyncWorker (KEEP + backoff exponencial)")
+        SyncScheduler.enqueueOutboxSync(context)
+        Log.d(TAG, "WorkManager: Encolado SyncOutboxWorker único (KEEP + backoff exponencial)")
     }
 
     fun clearStatusMessage() {

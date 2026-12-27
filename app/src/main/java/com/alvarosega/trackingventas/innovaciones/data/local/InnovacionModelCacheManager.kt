@@ -3,6 +3,7 @@ package com.alvarosega.trackingventas.innovaciones.data.local
 import android.content.Context
 import android.util.Log
 import com.alvarosega.trackingventas.innovaciones.data.remote.dto.InnovacionDto
+import com.alvarosega.trackingventas.util.WifiNetworkChecker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
 import javax.inject.Inject
@@ -33,11 +35,21 @@ class InnovacionModelCacheManager @Inject constructor(
     @ApplicationContext context: Context,
     private val okHttpClient: OkHttpClient
 ) {
-    private val modelsDir: File = File(context.filesDir, MODELS_DIR_NAME)
+    private val appContext: Context = context.applicationContext
+    private val modelsDir: File = File(appContext.filesDir, MODELS_DIR_NAME)
+
+    /**
+     * Excepción lanzada cuando se intenta descargar un modelo 3D `.glb` sin conexión WiFi
+     * (`NetworkCapabilities.TRANSPORT_WIFI`). Garantiza 0 MB consumidos en datos móviles.
+     */
+    class WifiRequiredException(
+        message: String = WIFI_REQUIRED_MESSAGE
+    ) : IOException(message)
 
     companion object {
         private const val TAG = "INNOV_3D_CACHE"
         const val MODELS_DIR_NAME = "innovaciones_3d"
+        const val WIFI_REQUIRED_MESSAGE = "El modelo 3D se descargará cuando estés conectado a WiFi"
         private const val BUFFER_SIZE = 16 * 1024
         private const val MIN_GLB_HEADER_BYTES = 12L
 
@@ -141,8 +153,11 @@ class InnovacionModelCacheManager @Inject constructor(
         }
     }
 
+    fun isWifiAvailable(): Boolean = WifiNetworkChecker.isConnectedToWifi(appContext)
+
     /**
-     * Descarga el archivo `.glb` bajo demanda o devuelve al instante el archivo cacheado en disco.
+     * Descarga el archivo `.glb` EXCLUSIVAMENTE en WiFi (`TRANSPORT_WIFI`)
+     * o devuelve al instante el archivo ya cacheado en disco (0 bytes de red).
      */
     suspend fun getOrDownloadModel(
         item: InnovacionDto,
@@ -152,6 +167,12 @@ class InnovacionModelCacheManager @Inject constructor(
         if (existing != null) {
             onProgress(1f)
             return@withContext Result.success(existing)
+        }
+
+        // Regla estricta: NUNCA descargar archivos .glb por datos móviles (3G/4G/5G)
+        if (!WifiNetworkChecker.isConnectedToWifi(appContext)) {
+            Log.d(TAG, "Bloqueada descarga 3D id=${item.id}: sin WiFi (TRANSPORT_WIFI requerido)")
+            return@withContext Result.failure(WifiRequiredException())
         }
 
         val url = item.modelo3dUrl?.trim()

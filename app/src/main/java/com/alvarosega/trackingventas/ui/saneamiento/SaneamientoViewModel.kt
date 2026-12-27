@@ -9,8 +9,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
 import com.alvarosega.trackingventas.data.local.dao.SaneamientoDao
+import com.alvarosega.trackingventas.data.local.dao.SyncOutboxDao
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
 import com.alvarosega.trackingventas.data.local.entity.SaneamientoBaseEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxStatus
+import com.alvarosega.trackingventas.data.local.entity.SyncOutboxType
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
@@ -75,6 +79,7 @@ class SaneamientoViewModel @Inject constructor(
     private val locationClient: LocationClient,
     private val planRuteoDao: PlanRuteoDao,
     private val saneamientoDao: SaneamientoDao,
+    private val syncOutboxDao: SyncOutboxDao,
     private val serverTimeManager: ServerTimeManager,
     private val apiService: VisitaApiService
 ) : ViewModel() {
@@ -479,13 +484,29 @@ class SaneamientoViewModel @Inject constructor(
                         referenciaVisita = state.referenciaVisita.trim().ifEmpty { null },
                         latitudeVisita = state.latitudeVisita,
                         longitudeVisita = state.longitudeVisita,
-                        localPhotoPath = if (state.photoCaptured) activePhotoFile?.absolutePath else null,
+                        localPhotoPath = if (state.photoCaptured && activePhotoFile != null) {
+                            ExifMetadataHelper.compressToPendingUpload(context.filesDir, activePhotoFile!!).absolutePath
+                        } else {
+                            null
+                        },
                         createdAt = timestamp,
                         isSynced = false
                     )
 
                     val insertedId = saneamientoDao.insertSaneamiento(entity)
-                    Log.d(TAG, "Saneamiento/Edición local persistido. ID: $insertedId, Tipo: ${entity.tipoRegistro}")
+                    val outboxType = if (entity.tipoRegistro == "EDICION") SyncOutboxType.EDICION else SyncOutboxType.ALTA
+                    val outboxPrefix = if (outboxType == SyncOutboxType.EDICION) "Edición" else "Alta"
+                    syncOutboxDao.insert(
+                        SyncOutboxEntity(
+                            uuid = java.util.UUID.randomUUID().toString(),
+                            entityType = outboxType,
+                            localEntityId = insertedId,
+                            title = "$outboxPrefix · ${entity.cliente.ifBlank { "Cliente" }}",
+                            createdAt = timestamp,
+                            status = SyncOutboxStatus.PENDING
+                        )
+                    )
+                    Log.d(TAG, "Saneamiento/Edición persistido en Room + sync_outbox. ID: $insertedId, Tipo: ${entity.tipoRegistro}")
 
                     if (state.esEdicion && state.clienteId != null) {
                         val original = planRuteoDao.getClientById(state.clienteId)
@@ -553,8 +574,8 @@ class SaneamientoViewModel @Inject constructor(
     }
 
     private fun enqueueSyncWorker() {
-        SyncScheduler.enqueueSaneamientoSync(context)
-        Log.d(TAG, "WorkManager: Encolado SaneamientoSyncWorker (KEEP + backoff exponencial)")
+        SyncScheduler.enqueueOutboxSync(context)
+        Log.d(TAG, "WorkManager: Encolado SyncOutboxWorker único (KEEP + backoff exponencial)")
     }
 
     fun clearError() {

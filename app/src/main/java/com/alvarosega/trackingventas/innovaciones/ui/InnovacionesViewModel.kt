@@ -1,10 +1,14 @@
 package com.alvarosega.trackingventas.innovaciones.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.alvarosega.trackingventas.innovaciones.data.repository.InnovacionesRepository
+import com.alvarosega.trackingventas.innovaciones.data.local.InnovacionModelCacheManager
 import com.alvarosega.trackingventas.innovaciones.data.remote.dto.InnovacionDto
+import com.alvarosega.trackingventas.innovaciones.data.repository.InnovacionesRepository
+import com.alvarosega.trackingventas.worker.SyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,10 +28,12 @@ import javax.inject.Inject
 
 @HiltViewModel
 class InnovacionesViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val repository: InnovacionesRepository
 ) : ViewModel() {
 
     private var listLoadJob: Job? = null
+    private var batchPrefetchJob: Job? = null
     private val downloadJobs = mutableMapOf<Long, Job>()
 
     private val _mesActual = MutableStateFlow<String?>(null)
@@ -56,11 +62,20 @@ class InnovacionesViewModel @Inject constructor(
     private val _downloadingModels = MutableStateFlow<Map<Long, Float>>(emptyMap())
     val downloadingModels: StateFlow<Map<Long, Float>> = _downloadingModels.asStateFlow()
 
+    private val _isBatchPrefetching = MutableStateFlow(false)
+    val isBatchPrefetching: StateFlow<Boolean> = _isBatchPrefetching.asStateFlow()
+
+    private val _batchPrefetchStatus = MutableStateFlow<String?>(null)
+    val batchPrefetchStatus: StateFlow<String?> = _batchPrefetchStatus.asStateFlow()
+
     private val _active3dViewer = MutableStateFlow<Pair<InnovacionDto, File>?>(null)
     val active3dViewer: StateFlow<Pair<InnovacionDto, File>?> = _active3dViewer.asStateFlow()
 
     private val _activeImageViewer = MutableStateFlow<InnovacionDto?>(null)
     val activeImageViewer: StateFlow<InnovacionDto?> = _activeImageViewer.asStateFlow()
+
+    private val _imageViewerWifiNotice = MutableStateFlow<String?>(null)
+    val imageViewerWifiNotice: StateFlow<String?> = _imageViewerWifiNotice.asStateFlow()
 
     private val _statusToast = MutableStateFlow<String?>(null)
     val statusToast: StateFlow<String?> = _statusToast.asStateFlow()
@@ -68,6 +83,10 @@ class InnovacionesViewModel @Inject constructor(
     val totalCount: StateFlow<Int> = _allInnovaciones
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val uncached3dCount: StateFlow<Int> = combine(_allInnovaciones, _cachedModelIds) { list, cachedIds ->
+        list.count { it.hasValid3dModel && !cachedIds.contains(it.id) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val marcas: StateFlow<List<String>> = _allInnovaciones
         .map { list ->
@@ -127,6 +146,15 @@ class InnovacionesViewModel @Inject constructor(
             _mesActual.value = snapshot.mesActual
             _allInnovaciones.value = snapshot.data
             _cachedModelIds.value = repository.getCachedModelIds(snapshot.data)
+        } else {
+            viewModelScope.launch {
+                val roomSnapshot = repository.getCachedSnapshotFromRoom()
+                if (roomSnapshot != null && _allInnovaciones.value.isEmpty()) {
+                    _mesActual.value = roomSnapshot.mesActual
+                    _allInnovaciones.value = roomSnapshot.data
+                    _cachedModelIds.value = repository.getCachedModelIds(roomSnapshot.data)
+                }
+            }
         }
         loadInnovaciones(forceRefresh = false)
     }
@@ -147,6 +175,15 @@ class InnovacionesViewModel @Inject constructor(
         if (listLoadJob?.isActive == true && !forceRefresh) return
         listLoadJob?.cancel()
         listLoadJob = viewModelScope.launch {
+            if (_allInnovaciones.value.isEmpty()) {
+                val roomSnapshot = repository.getCachedSnapshotFromRoom()
+                if (roomSnapshot != null) {
+                    _mesActual.value = roomSnapshot.mesActual
+                    _allInnovaciones.value = roomSnapshot.data
+                    _cachedModelIds.value = repository.getCachedModelIds(roomSnapshot.data)
+                }
+            }
+
             val hasExisting = _allInnovaciones.value.isNotEmpty()
             if (hasExisting) {
                 _isRefreshing.value = true
@@ -174,8 +211,11 @@ class InnovacionesViewModel @Inject constructor(
     }
 
     /**
-     * Abre el visor 3D al instante si el `.glb` ya existe en disco (0 bytes de red),
-     * o descarga bajo demanda mostrando barra de progreso en la tarjeta.
+     * Abre el visor 3D al instante si el `.glb` ya existe en disco (0 bytes de red).
+     * Si no está descargado:
+     * - Con WiFi (`TRANSPORT_WIFI`): descarga bajo demanda mostrando barra de progreso.
+     * - Sin WiFi (datos móviles / offline): NUNCA descarga el `.glb`, muestra la foto (si existe)
+     *   con aviso claro y programa descarga automática cuando el dispositivo se conecte a WiFi.
      */
     fun onOpen3dModel(item: InnovacionDto) {
         if (!item.hasValid3dModel) {
@@ -183,16 +223,30 @@ class InnovacionesViewModel @Inject constructor(
             return
         }
 
-        // 1. Verificar caché permanente en disco (apertura instantánea offline)
+        // 1. Verificar caché permanente en disco (apertura instantánea 100% offline)
         val cachedFile = repository.getCachedModelFile(item)
         if (cachedFile != null) {
             _activeImageViewer.value = null
+            _imageViewerWifiNotice.value = null
             _cachedModelIds.update { it + item.id }
             _active3dViewer.value = item to cachedFile
             return
         }
 
-        // 2. Evitar descargas duplicadas en paralelo para el mismo item
+        // 2. Regla estricta: SOLO WiFi para descargar .glb
+        if (!repository.isWifiConnected()) {
+            val msg = InnovacionModelCacheManager.WIFI_REQUIRED_MESSAGE
+            _statusToast.value = msg
+            SyncScheduler.enqueueWifi3dPrefetch(appContext)
+            if (item.hasImage) {
+                _active3dViewer.value = null
+                _imageViewerWifiNotice.value = msg
+                _activeImageViewer.value = item
+            }
+            return
+        }
+
+        // 3. Evitar descargas duplicadas en paralelo para el mismo item
         if (downloadJobs[item.id]?.isActive == true) return
 
         val job = viewModelScope.launch {
@@ -206,9 +260,15 @@ class InnovacionesViewModel @Inject constructor(
                 result.onSuccess { file ->
                     _cachedModelIds.update { it + item.id }
                     _activeImageViewer.value = null
+                    _imageViewerWifiNotice.value = null
                     _active3dViewer.value = item to file
                 }.onFailure { err ->
-                    _statusToast.value = err.message ?: "No se pudo descargar el modelo 3D"
+                    val message = err.message ?: "No se pudo descargar el modelo 3D"
+                    _statusToast.value = message
+                    if (err is InnovacionModelCacheManager.WifiRequiredException && item.hasImage) {
+                        _imageViewerWifiNotice.value = message
+                        _activeImageViewer.value = item
+                    }
                 }
             } catch (_: CancellationException) {
                 // Descarga cancelada manualmente por el usuario
@@ -220,6 +280,62 @@ class InnovacionesViewModel @Inject constructor(
         downloadJobs[item.id] = job
     }
 
+    /**
+     * Acción explícita "Descargar modelos 3D con WiFi".
+     * - Si hay WiFi: descarga secuencialmente (1 por 1) los `.glb` faltantes en caché permanente.
+     * - Si NO hay WiFi: encola `Wifi3dPrefetchWorker` con `NetworkType.UNMETERED` para descargar
+     *   automáticamente en cuanto se conecte a WiFi.
+     */
+    fun downloadAll3dOnWifi() {
+        val pendingItems = _allInnovaciones.value.filter {
+            it.hasValid3dModel && repository.getCachedModelFile(it) == null
+        }
+        if (pendingItems.isEmpty()) {
+            _statusToast.value = "Todos los modelos 3D ya están disponibles offline"
+            return
+        }
+
+        if (!repository.isWifiConnected()) {
+            SyncScheduler.enqueueWifi3dPrefetch(appContext)
+            _statusToast.value = InnovacionModelCacheManager.WIFI_REQUIRED_MESSAGE
+            return
+        }
+
+        if (batchPrefetchJob?.isActive == true) return
+
+        batchPrefetchJob = viewModelScope.launch {
+            _isBatchPrefetching.value = true
+            var downloadedCount = 0
+            try {
+                for ((index, item) in pendingItems.withIndex()) {
+                    if (!repository.isWifiConnected()) {
+                        SyncScheduler.enqueueWifi3dPrefetch(appContext)
+                        _statusToast.value = "Se perdió WiFi. Descarga pausada para proteger tus datos móviles."
+                        break
+                    }
+                    _batchPrefetchStatus.value = "Descargando 3D ${index + 1}/${pendingItems.size} con WiFi..."
+                    _downloadingModels.update { it + (item.id to 0.02f) }
+                    val res = repository.getOrDownloadModel(item) { progress ->
+                        _downloadingModels.update { current ->
+                            if (current.containsKey(item.id)) current + (item.id to progress) else current
+                        }
+                    }
+                    _downloadingModels.update { it - item.id }
+                    res.onSuccess {
+                        downloadedCount++
+                        _cachedModelIds.update { it + item.id }
+                    }
+                }
+                if (downloadedCount > 0) {
+                    _statusToast.value = "$downloadedCount modelo(s) 3D guardados para uso offline"
+                }
+            } finally {
+                _isBatchPrefetching.value = false
+                _batchPrefetchStatus.value = null
+            }
+        }
+    }
+
     fun cancelModelDownload(itemId: Long) {
         downloadJobs.remove(itemId)?.cancel()
         _downloadingModels.update { it - itemId }
@@ -227,6 +343,7 @@ class InnovacionesViewModel @Inject constructor(
 
     fun onOpenImageDetail(item: InnovacionDto) {
         _active3dViewer.value = null
+        _imageViewerWifiNotice.value = null
         _activeImageViewer.value = item
     }
 
@@ -236,6 +353,7 @@ class InnovacionesViewModel @Inject constructor(
 
     fun closeImageViewer() {
         _activeImageViewer.value = null
+        _imageViewerWifiNotice.value = null
     }
 
     fun clearToast() {

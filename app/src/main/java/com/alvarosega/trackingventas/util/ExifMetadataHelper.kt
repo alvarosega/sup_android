@@ -20,6 +20,7 @@ object ExifMetadataHelper {
 
     private const val TAG = "PHOTO_COMPRESS"
     private const val UPLOAD_TMP_DIR_NAME = "upload_compressed_tmp"
+    const val PENDING_UPLOADS_DIR_NAME = "pending_uploads"
     private const val MAX_ORIGINAL_TRY_LONG_SIDE_PX = 1920
     private const val MAX_LONG_SIDE_PX = 1280
     private const val FALLBACK_LONG_SIDE_PX = 960
@@ -54,6 +55,66 @@ object ExifMetadataHelper {
                 } catch (_: Exception) {
                 }
             }
+        }
+    }
+
+    /**
+     * Comprime una foto a JPEG calidad 75% manteniendo proporción y orientación EXIF y la guarda
+     * en `<filesDir>/pending_uploads/` ANTES de registrar el elemento en la cola offline `sync_outbox`.
+     * Si el archivo origen ya está dentro de `pending_uploads/`, lo normaliza in-place.
+     */
+    fun compressToPendingUpload(
+        filesDir: File,
+        sourceFile: File,
+        quality: Int = JPEG_UPLOAD_QUALITY,
+        maxBytes: Long = DEFAULT_MAX_UPLOAD_BYTES
+    ): File {
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) return sourceFile
+        val pendingDir = File(filesDir, PENDING_UPLOADS_DIR_NAME).apply { mkdirs() }
+        if (sourceFile.parentFile?.absolutePath == pendingDir.absolutePath) {
+            ensureUploadSize(sourceFile, maxBytes)
+            return sourceFile
+        }
+
+        val targetFile = File(pendingDir, "pending_${UUID.randomUUID()}.jpg")
+        return try {
+            val preservedTags = readPreservedExifTags(sourceFile)
+            val orientation = readExifOrientation(sourceFile)
+            if (isJpegFile(sourceFile) &&
+                orientation == ExifInterface.ORIENTATION_NORMAL &&
+                sourceFile.length() <= maxBytes
+            ) {
+                sourceFile.copyTo(targetFile, overwrite = true)
+            } else {
+                val ok = compressSourceIntoTarget(
+                    sourceFile = sourceFile,
+                    targetFile = targetFile,
+                    maxBytes = maxBytes,
+                    jpegQuality = quality
+                )
+                if (!ok || !targetFile.exists() || targetFile.length() <= 0L) {
+                    targetFile.delete()
+                    return sourceFile
+                }
+                applyPreservedExifTags(targetFile, preservedTags)
+            }
+            Log.d(
+                TAG,
+                "compressToPendingUpload ${sourceFile.name} -> ${targetFile.name} (${sourceFile.length() / 1024} KB -> ${targetFile.length() / 1024} KB, JPEG $quality%)"
+            )
+            // Eliminar archivo temporal de captura original si ya copiamos la versión comprimida a pending_uploads
+            try {
+                if (sourceFile.absolutePath != targetFile.absolutePath && sourceFile.exists()) {
+                    sourceFile.delete()
+                }
+            } catch (_: Exception) {
+            }
+            targetFile
+        } catch (t: Throwable) {
+            Log.w(TAG, "Fallo en compressToPendingUpload para ${sourceFile.name}, usando archivo origen", t)
+            if (targetFile.exists()) targetFile.delete()
+            ensureUploadSize(sourceFile, maxBytes)
+            sourceFile
         }
     }
 
