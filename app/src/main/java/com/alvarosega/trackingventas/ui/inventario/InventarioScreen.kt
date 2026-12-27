@@ -9,31 +9,41 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.IosDimensions
+import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassInputField
+import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.NexoTopBar
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassPillButton
+import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
+import com.alvarosega.trackingventas.ui.theme.tabular
+import java.util.Locale
 
-// Tokens Glass Sobrio
-private val IosCardSurface get() = IosColors.CardSurface
-private val IosBorderSeparator get() = IosColors.BorderSeparator
 private val IosSystemBlue get() = IosColors.SystemBlue
 private val IosSystemGreen get() = IosColors.SystemGreen
 private val IosLabelPrimary get() = IosColors.LabelPrimary
@@ -68,6 +78,10 @@ fun InventarioScreen(
         }
     }
 
+    val countedProductsCount = remember(stockMap) {
+        stockMap.values.count { it.isNotBlank() }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -76,98 +90,72 @@ fun InventarioScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // TOP BAR GLASS
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .glassBar()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onNavigateBack() }
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Atrás",
-                    tint = IosSystemBlue,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Visita", style = TextStyle(fontSize = 16.sp, color = IosSystemBlue))
-            }
-
-            Text(
-                text = "Inventario en PDV",
-                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
-            )
-
-            Box(modifier = Modifier.width(60.dp))
+        // Barra superior Liquid Glass unificada
+        val headerSubtitle = selectedClient?.let { client ->
+            val name = client.clientName.ifBlank { "Cliente #${client.clientId}" }
+            "$name · #${client.clientId}"
         }
-
-        // CARGO O HEADER DE CLIENTE
-        selectedClient?.let { client ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glassBar()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.List,
-                        contentDescription = null,
-                        tint = IosSystemBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = client.clientName,
-                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+        NexoTopBar(
+            title = "Inventario en PDV",
+            subtitle = headerSubtitle,
+            onNavigateBack = onNavigateBack,
+            actions = {
+                if (countedProductsCount > 0) {
+                    NexoStatusPill(
+                        text = "$countedProductsCount",
+                        accentColor = IosSystemGreen
                     )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "#${client.clientId} • ${client.address ?: "Sin dirección"}",
-                    style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary)
-                )
             }
-        }
+        )
 
         if (isLoadingProductos) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = IosSystemBlue)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("Cargando historial de compras del cliente...", fontSize = 14.sp, color = IosLabelSecondary)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = IosSystemBlue,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        text = "Cargando historial del cliente...",
+                        fontSize = 13.5.sp,
+                        color = IosLabelSecondary
+                    )
                 }
             }
         } else if (productosHistorial.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(32.dp),
+                    .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassCard(shape = RoundedCornerShape(24.dp))
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     Text(
-                        text = "No hay productos registrados en el historial de este cliente.",
-                        style = TextStyle(fontSize = 14.sp, color = IosLabelSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-                        fontWeight = FontWeight.Medium
+                        text = "Sin productos en el historial de este cliente.",
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            color = IosLabelSecondary,
+                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.Medium
+                        )
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Button(
-                        onClick = { viewModel.fetchHistorialProductos(clientId) },
-                        colors = ButtonDefaults.buttonColors(containerColor = IosSystemBlue)
-                    ) {
-                        Text("Cargar Catálogo / Reintentar", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+                    NexoGlassButton(
+                        text = "Reintentar",
+                        tintColor = IosSystemBlue,
+                        onClick = { viewModel.fetchHistorialProductos(clientId) }
+                    )
                 }
             }
         } else {
@@ -177,166 +165,285 @@ fun InventarioScreen(
                 if (searchQuery.isBlank()) {
                     productosHistorial
                 } else {
-                    val q = searchQuery.trim().lowercase(java.util.Locale.US)
+                    val q = searchQuery.trim().lowercase(Locale.US)
                     productosHistorial.filter { p ->
-                        (p.producto ?: "").lowercase(java.util.Locale.US).contains(q) ||
-                        (p.codigo ?: "").lowercase(java.util.Locale.US).contains(q) ||
-                        (p.categoria ?: "").lowercase(java.util.Locale.US).contains(q) ||
-                        (p.jerarquia1 ?: "").lowercase(java.util.Locale.US).contains(q)
+                        (p.producto ?: "").lowercase(Locale.US).contains(q) ||
+                            (p.codigo ?: "").lowercase(Locale.US).contains(q) ||
+                            (p.categoria ?: "").lowercase(Locale.US).contains(q) ||
+                            (p.jerarquia1 ?: "").lowercase(Locale.US).contains(q)
                     }
                 }
             }
 
             Column(modifier = Modifier.weight(1f)) {
-                // Buscador de productos
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    OutlinedTextField(
+                // Buscador minimalista Liquid Glass
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NexoGlassInputField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Buscar por producto, código o categoría...", fontSize = 13.sp) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = IosCardSurface,
-                            unfocusedContainerColor = IosCardSurface,
-                            focusedBorderColor = IosSystemBlue,
-                            unfocusedBorderColor = IosBorderSeparator
-                        )
+                        placeholder = "Buscar producto, código o categoría...",
+                        leadingIcon = Icons.Default.Search,
+                        trailingContent = if (searchQuery.isNotEmpty()) {
+                            {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(IosFillQuaternary)
+                                        .clickable { searchQuery = "" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Limpiar búsqueda",
+                                        tint = IosLabelSecondary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        } else null
                     )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${filteredList.size} productos",
+                            style = TextStyle(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = IosLabelSecondary
+                            ).tabular()
+                        )
+                        Text(
+                            text = "$countedProductsCount registrados",
+                            style = TextStyle(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (countedProductsCount > 0) IosSystemGreen else IosColors.LabelTertiary
+                            ).tabular()
+                        )
+                    }
                 }
 
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .weight(1f),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     itemsIndexed(filteredList) { idx, prod ->
                         val prodKey = viewModel.getProdKey(prod, idx)
                         val currentStockStr = stockMap[prodKey] ?: ""
+                        val hasValue = currentStockStr.isNotBlank()
 
-                        Column(
+                        val fechaUltima = prod.ultimaCompra?.fecha?.ifBlank { null }
+                            ?: prod.historialCompras?.firstOrNull()?.fecha?.ifBlank { null }
+                            ?: "Sin compra reciente"
+
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .glassCard(shape = RoundedCornerShape(16.dp))
-                                .padding(14.dp)
-                        ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
+                                .glassCard(shape = RoundedCornerShape(20.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                val fechaUltima = prod.ultimaCompra?.fecha?.ifBlank { null }
-                                    ?: prod.historialCompras?.firstOrNull()?.fecha?.ifBlank { null }
-                                    ?: "Sin compra reciente"
-
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
                                     text = prod.producto ?: "Producto",
-                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                                    style = TextStyle(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IosLabelPrimary
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Última compra: $fechaUltima",
-                                    style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium)
+                                    text = "Últ. compra: $fechaUltima",
+                                    style = TextStyle(
+                                        fontSize = 11.5.sp,
+                                        color = IosLabelSecondary,
+                                        fontWeight = FontWeight.Normal
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
-                            // Stepper de Conteo de Stock Físico Independiente
+                            // Stepper Liquid Glass minimalista
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                IconButton(
-                                    onClick = { viewModel.adjustStockFisico(prodKey, -1) },
-                                    modifier = Modifier.size(36.dp).clip(CircleShape).background(IosFillQuaternary)
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .glassPillButton(shape = CircleShape)
+                                        .clickable { viewModel.adjustStockFisico(prodKey, -1) },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text("-", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = IosLabelPrimary)
+                                    Text(
+                                        text = "−",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 17.sp,
+                                        color = IosLabelPrimary
+                                    )
                                 }
 
-                                OutlinedTextField(
-                                    value = currentStockStr,
-                                    onValueChange = { input ->
-                                        viewModel.updateStockInput(prodKey, input)
-                                    },
-                                    singleLine = true,
-                                    placeholder = { Text("Cant", fontSize = 12.sp, color = IosLabelSecondary) },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosSystemGreen),
-                                    modifier = Modifier.width(60.dp),
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-
-                                IconButton(
-                                    onClick = { viewModel.adjustStockFisico(prodKey, 1) },
-                                    modifier = Modifier.size(36.dp).clip(CircleShape).background(IosFillQuaternary)
+                                Box(
+                                    modifier = Modifier
+                                        .width(54.dp)
+                                        .height(36.dp)
+                                        .glassSubtleCard(
+                                            shape = RoundedCornerShape(12.dp),
+                                            borderColor = if (hasValue) {
+                                                IosSystemGreen.copy(alpha = 0.65f)
+                                            } else {
+                                                null
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text("+", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = IosLabelPrimary)
+                                    if (currentStockStr.isEmpty()) {
+                                        Text(
+                                            text = "0",
+                                            style = TextStyle(
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = IosColors.LabelTertiary,
+                                                textAlign = TextAlign.Center
+                                            ).tabular()
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = currentStockStr,
+                                        onValueChange = { input -> viewModel.updateStockInput(prodKey, input) },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        cursorBrush = SolidColor(IosSystemGreen),
+                                        textStyle = TextStyle(
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = IosSystemGreen,
+                                            textAlign = TextAlign.Center
+                                        ).tabular(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp)
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .glassPillButton(tintColor = IosSystemBlue, shape = CircleShape)
+                                        .clickable { viewModel.adjustStockFisico(prodKey, 1) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "+",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 17.sp,
+                                        color = IosSystemBlue
+                                    )
                                 }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
 
-                item {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "OBSERVACIONES (OPCIONAL)",
-                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    OutlinedTextField(
-                        value = comments,
-                        onValueChange = { viewModel.setComments(it) },
-                        label = { Text("Comentarios sobre el estado del estante...") },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 3,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = IosCardSurface,
-                            unfocusedContainerColor = IosCardSurface,
-                            focusedBorderColor = IosSystemBlue,
-                            unfocusedBorderColor = IosBorderSeparator
+                    item {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "OBSERVACIONES (OPCIONAL)",
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosLabelSecondary,
+                                letterSpacing = 0.6.sp
+                            )
                         )
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 76.dp)
+                                .glassCard(shape = RoundedCornerShape(18.dp))
+                                .padding(14.dp),
+                            contentAlignment = Alignment.TopStart
+                        ) {
+                            if (comments.isEmpty()) {
+                                Text(
+                                    text = "Comentarios sobre el estado del estante...",
+                                    fontSize = 13.5.sp,
+                                    color = IosColors.LabelTertiary
+                                )
+                            }
+                            BasicTextField(
+                                value = comments,
+                                onValueChange = { viewModel.setComments(it) },
+                                cursorBrush = SolidColor(IosSystemBlue),
+                                textStyle = TextStyle(
+                                    fontSize = 14.sp,
+                                    color = IosLabelPrimary
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
                 }
             }
 
-            // BOTÓN DE CONFIRMACIÓN FIJO INFERIOR
+            // Barra fija inferior Liquid Glass
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .glassBar()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Button(
+                NexoPrimaryButton(
+                    text = "Guardar Inventario en PDV",
+                    isLoading = isSaving,
+                    enabled = !isSaving,
+                    accentStart = Color(0xFF1EC767),
+                    accentEnd = Color(0xFF0C8F44),
                     onClick = {
                         if (!viewModel.isGpsEnabled()) {
-                            Toast.makeText(context, "El GPS debe estar encendido para guardar el inventario", Toast.LENGTH_LONG).show()
-                            return@Button
+                            Toast.makeText(
+                                context,
+                                "El GPS debe estar encendido para guardar el inventario",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@NexoPrimaryButton
                         }
                         viewModel.guardarInventario {
-                            Toast.makeText(context, "Inventario de PDV registrado con éxito", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                "Inventario de PDV registrado con éxito",
+                                Toast.LENGTH_SHORT
+                            ).show()
                             onSavedSuccessfully()
                         }
-                    },
-                    enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen)
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
-                    } else {
-                        Text("Confirmar y Guardar Inventario en PDV", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
                     }
-                }
+                )
             }
         }
     }
-}
 }

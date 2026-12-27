@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
@@ -12,13 +14,17 @@ import android.graphics.drawable.Drawable
 import android.location.Location
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.*
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import com.alvarosega.trackingventas.data.local.entity.getSaneamientoAlertas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,42 +37,42 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.IosDimensions
+import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassInputField
+import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.NexoTopBar
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
-import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassFloatingCard
+import com.alvarosega.trackingventas.ui.theme.glassPillButton
+import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
+import com.alvarosega.trackingventas.ui.theme.tabular
 import com.alvarosega.trackingventas.ui.visita.VisitaViewModel
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.events.MapListener
@@ -121,6 +127,8 @@ fun MainMapScreen(
     val showAllClients by viewModel.showAllClients.collectAsState()
     val isLoadingClients by viewModel.isLoadingClients.collectAsState()
     val clientDetails by viewModel.clientDetails.collectAsState()
+    val clientSearchDirectory by viewModel.clientSearchDirectory.collectAsState()
+    val isLoadingClientDirectory by viewModel.isLoadingClientDirectory.collectAsState()
     val doubleVisitClientIds by viewModel.doubleVisitClientIds.collectAsState()
     val loadingClientDetailId by viewModel.loadingClientDetailId.collectAsState()
     val clientDetailErrorId by viewModel.clientDetailErrorId.collectAsState()
@@ -131,6 +139,8 @@ fun MainMapScreen(
     val selectedFilter by viewModel.selectedFilter.collectAsState()
     val statusMsg by viewModel.statusMessage.collectAsState()
     val isRefreshingGps by viewModel.isRefreshingGps.collectAsState()
+    val isDark = IosColors.isDark
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     // GET /api/plan-ruteo devuelve los pines del día (o todos con ?todos=1);
     // el estado visitado proviene de GET /api/visitas/hoy + visitas locales de hoy en Room
@@ -150,7 +160,19 @@ fun MainMapScreen(
     var hasCenteredOnInitialLocation by remember {
         mutableStateOf(savedCamera != null || (latestLocation != null && latestLocation!!.latitude != 0.0 && latestLocation!!.longitude != 0.0))
     }
-    var showLegend by remember { mutableStateOf(true) }
+    var showLegend by remember { mutableStateOf(false) }
+    var isSearchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val searchResults = remember(isSearchOpen, allClients, searchQuery, clientSearchDirectory, clientDetails) {
+        if (!isSearchOpen) emptyList()
+        else MapClientSearchMatcher.filter(
+            clients = allClients,
+            query = searchQuery,
+            directoryNames = clientSearchDirectory,
+            detailClients = clientDetails
+        )
+    }
 
     val latestFilteredClients by rememberUpdatedState(filteredClients)
     val latestIsOperationActive by rememberUpdatedState(isOperationActive)
@@ -243,11 +265,25 @@ fun MainMapScreen(
     }
 
     BackHandler {
-        if (selectedClient != null) {
-            selectedClient = null
-        } else {
-            onBack()
+        when {
+            isSearchOpen -> {
+                isSearchOpen = false
+                searchQuery = ""
+                keyboardController?.hide()
+            }
+            selectedClient != null -> {
+                selectedClient = null
+            }
+            else -> onBack()
         }
+    }
+
+    // Filtro nocturno refinado para tiles OSMDroid cuando el modo oscuro está activo
+    LaunchedEffect(isDark) {
+        mapView.overlayManager.tilesOverlay.setColorFilter(
+            if (isDark) createDarkMapColorFilter() else null
+        )
+        mapView.invalidate()
     }
 
     // Posición raíz del mapa (sin captura/blur de bitmap en CPU para ahorro máximo de batería)
@@ -344,8 +380,8 @@ fun MainMapScreen(
         }
     }
 
-    // Capa 1: Polígono oficial de frontera (solo se redibuja si cambia routeBoundary)
-    LaunchedEffect(routeBoundary) {
+    // Capa 1: Polígono oficial de frontera (solo se redibuja si cambia routeBoundary o el tema)
+    LaunchedEffect(routeBoundary, isDark) {
         boundaryFolder.items.clear()
         val polygonPoints = routeBoundary?.puntos
             ?.filter { it.latitud != 0.0 && it.longitud != 0.0 }
@@ -356,12 +392,12 @@ fun MainMapScreen(
             val density = context.resources.displayMetrics.density
             val boundaryPolygon = Polygon(mapView).apply {
                 points = polygonPoints
-                outlinePaint.color = 0xB3007AFF.toInt() // Borde azul segmentado equilibrado (~70%)
+                outlinePaint.color = if (isDark) 0xCC54A8FF.toInt() else 0xB3007AFF.toInt()
                 outlinePaint.strokeWidth = 1.8f * density
                 outlinePaint.strokeCap = Paint.Cap.ROUND
                 outlinePaint.isAntiAlias = true
                 outlinePaint.pathEffect = DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
-                fillPaint.color = 0x13007AFF.toInt() // Relleno azul sutil equilibrado (~7.5%)
+                fillPaint.color = if (isDark) 0x1A54A8FF else 0x13007AFF
                 infoWindow = null
                 setOnClickListener { _, _, _ -> false }
             }
@@ -490,51 +526,41 @@ fun MainMapScreen(
             .fillMaxSize()
             .appGlassBackground()
     ) {
-        // BARRA SUPERIOR GLASS CON Z-INDEX 10F SOBRE EL MAPA Y STATUS BAR
+        // BARRA SUPERIOR LIQUID GLASS UNIFICADA
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .appGlassBackground()
-                .glassBar()
                 .zIndex(10f)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(bottom = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onBack() }
-                            .padding(horizontal = 6.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Volver",
-                            tint = IosSystemBlue,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Panel", style = TextStyle(fontSize = 16.sp, color = IosSystemBlue, fontWeight = FontWeight.Normal))
-                    }
-
-                    Text(
-                        text = "Mapa de Visitas",
-                        style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+            val topTitle = when (mapMode) {
+                MapMode.CENSO -> "Mapa de Clientes"
+                MapMode.INVENTARIO -> "Toma de Stock"
+                MapMode.VISITAS -> "Mapa de Visitas"
+            }
+            NexoTopBar(
+                title = topTitle,
+                onNavigateBack = onBack,
+                modifier = Modifier.statusBarsPadding(),
+                actions = {
+                    NexoGlassCircleButton(
+                        onClick = {
+                            val opening = !isSearchOpen
+                            isSearchOpen = opening
+                            if (opening) {
+                                viewModel.ensureClientSearchDirectoryLoaded()
+                            } else {
+                                searchQuery = ""
+                                keyboardController?.hide()
+                            }
+                        },
+                        contentDescription = if (isSearchOpen) "Cerrar buscador" else "Buscar cliente",
+                        icon = if (isSearchOpen) Icons.Default.Close else Icons.Default.Search,
+                        tint = if (isSearchOpen) IosSystemBlue else IosLabelPrimary,
+                        size = 38.dp
                     )
-
-                    IconButton(
+                    Spacer(modifier = Modifier.width(6.dp))
+                    NexoGlassCircleButton(
                         onClick = {
                             viewModel.syncPlanRuteo(clearDetailCache = true, forceRefresh = true)
                             viewModel.fetchVisitasHoy()
@@ -545,25 +571,14 @@ fun MainMapScreen(
                             viewModel.forceRefreshGps()
                             Toast.makeText(context, "Sincronizando plan de ruta y permisos...", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        if (isRefreshingGps || isLoadingClients) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = IosSystemBlue
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Sincronizar",
-                                tint = IosSystemBlue,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                        contentDescription = "Sincronizar",
+                        icon = Icons.Default.Refresh,
+                        tint = IosSystemBlue,
+                        size = 38.dp,
+                        isLoading = isRefreshingGps || isLoadingClients
+                    )
                 }
-            }
+            )
         }
 
         // ÁREA DEL MAPA (RESTRINGIDA EN CAPA Z-INDEX 0F)
@@ -583,37 +598,290 @@ fun MainMapScreen(
                     }
             )
 
+            val isGpsOn = viewModel.isGpsEnabled()
+            val showQuickFilterBar = mapMode != MapMode.CENSO && !isSearchOpen
+            val topOverlayOffset = when {
+                !isGpsOn && showQuickFilterBar -> 92.dp
+                !isGpsOn -> 44.dp
+                showQuickFilterBar -> 60.dp
+                else -> 12.dp
+            }
+
             // Alerta GPS Desactivado Banner
-            if (!viewModel.isGpsEnabled()) {
+            if (!isGpsOn) {
                 Box(
                     modifier = Modifier
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .background(IosSystemAmber)
-                        .clickable { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                        .clickable { context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
                         .padding(vertical = 8.dp, horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "GPS Desactivado. Toca aquí para encender la ubicación.",
+                        text = "GPS desactivado · Toca para encender la ubicación",
                         color = Color.White,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
-                // Leyenda de Colores Flotante en Mapa (Top-Left)
+            // Píldora segmentada Liquid Glass de filtros rápidos (Todos · Pendientes · Visitados)
+            if (showQuickFilterBar) {
+                val totalCount = allClients.size
+                val visitedCount = remember(allClients, visitasHoySummary) {
+                    allClients.count { visitasHoySummary.isVisited(it.clientId) }
+                }
+                val pendingCount = (totalCount - visitedCount).coerceAtLeast(0)
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = if (!isGpsOn) 44.dp else 10.dp, start = 12.dp, end = 12.dp)
+                        .fillMaxWidth()
+                        .glassFloatingCard(shape = RoundedCornerShape(50))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MapFilterPillItem(
+                        label = "Todos",
+                        count = totalCount,
+                        selected = selectedFilter == MapFilterType.TODOS,
+                        accentColor = IosSystemBlue,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setFilter(MapFilterType.TODOS) }
+                    )
+                    MapFilterPillItem(
+                        label = "Pendientes",
+                        count = pendingCount,
+                        selected = selectedFilter == MapFilterType.PENDIENTES,
+                        accentColor = IosSystemBlue,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setFilter(MapFilterType.PENDIENTES) }
+                    )
+                    MapFilterPillItem(
+                        label = "Visitados",
+                        count = visitedCount,
+                        selected = selectedFilter == MapFilterType.VISITADOS,
+                        accentColor = IosSystemGreen,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setFilter(MapFilterType.VISITADOS) }
+                    )
+                }
+            }
+
+            // Buscador flotante Liquid Glass (por nombre o código de cliente)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isSearchOpen,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (!isGpsOn) 44.dp else 10.dp, start = 12.dp, end = 12.dp)
+                    .zIndex(20f)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassFloatingCard(shape = RoundedCornerShape(22.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NexoGlassInputField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = "Buscar por nombre o código...",
+                        leadingIcon = Icons.Default.Search,
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (isLoadingClientDirectory) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(15.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = IosSystemBlue
+                                    )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(IosFillQuaternary)
+                                            .clickable { searchQuery = "" },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Limpiar búsqueda",
+                                            tint = IosLabelSecondary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val scopeText = if (showAllClients) {
+                            "${searchResults.size} de ${allClients.size} clientes"
+                        } else {
+                            "${searchResults.size} en ruta de hoy"
+                        }
+                        Text(
+                            text = scopeText,
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = IosLabelSecondary
+                            ).tabular()
+                        )
+                        if (!showAllClients) {
+                            Text(
+                                text = "Incluir todos los días",
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IosSystemBlue
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(enabled = !isLoadingClients) {
+                                        viewModel.toggleShowAllClients()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    if (searchResults.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (searchQuery.isBlank()) {
+                                    "Sin clientes cargados en el mapa"
+                                } else {
+                                    "Sin coincidencias para \"$searchQuery\""
+                                },
+                                style = TextStyle(
+                                    fontSize = 12.5.sp,
+                                    color = IosLabelSecondary
+                                )
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            items(searchResults, key = { it.client.clientId }) { candidate ->
+                                val pin = candidate.client
+                                val visitedPreventa = visitasHoySummary.isPreventa(pin.clientId)
+                                val isOtherDay = pin.status.equals("referencial", ignoreCase = true)
+                                val dotColor = when (visitedPreventa) {
+                                    true -> IosSystemGreen
+                                    false -> IosSystemRed
+                                    null -> if (isOtherDay) IosLabelSecondary else IosSystemBlue
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            isSearchOpen = false
+                                            searchQuery = ""
+                                            keyboardController?.hide()
+                                            if (selectedFilter != MapFilterType.TODOS &&
+                                                filteredClients.none { it.clientId == pin.clientId }
+                                            ) {
+                                                viewModel.setFilter(MapFilterType.TODOS)
+                                            }
+                                            selectedClientsGroup = listOf(pin)
+                                            selectedClientIndex = 0
+                                            selectedClient = pin
+                                            if (pin.latitude != 0.0 && pin.longitude != 0.0) {
+                                                val target = GeoPoint(pin.latitude, pin.longitude)
+                                                mapView.controller.setZoom(19.0)
+                                                mapView.controller.animateTo(target)
+                                                viewModel.saveCameraState(pin.latitude, pin.longitude, 19.0)
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = candidate.displayName.ifBlank { "Cliente #${pin.clientId}" },
+                                            style = TextStyle(
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = IosLabelPrimary
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "#${pin.clientId}" + if (candidate.dayLabel.isNotBlank()) " · ${candidate.dayLabel}" else "",
+                                            style = TextStyle(
+                                                fontSize = 11.sp,
+                                                color = IosLabelSecondary
+                                            ).tabular(),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = IosColors.LabelTertiary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Leyenda de Colores Flotante en Mapa (Colapsada por defecto, Top-Start)
+            if (!isSearchOpen) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(top = 10.dp, start = 12.dp)
+                        .padding(top = topOverlayOffset, start = 12.dp)
                 ) {
                     if (showLegend) {
                         Column(
                             modifier = Modifier
-                                .width(170.dp)
-                                .glassFloatingCard(shape = RoundedCornerShape(14.dp))
-                                .padding(10.dp)
+                                .width(174.dp)
+                                .glassFloatingCard(shape = RoundedCornerShape(16.dp))
+                                .padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -629,22 +897,22 @@ fun MainMapScreen(
 
                                 Text(
                                     text = headerTitle,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IosLabelSecondary,
-                                    letterSpacing = 0.5.sp
+                                    style = TextStyle(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = IosLabelSecondary,
+                                        letterSpacing = 0.5.sp
+                                    ).tabular()
                                 )
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Ocultar Leyenda",
+                                    contentDescription = "Ocultar leyenda",
                                     tint = IosLabelSecondary,
                                     modifier = Modifier
-                                        .size(14.dp)
+                                        .size(15.dp)
                                         .clickable { showLegend = false }
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(6.dp))
 
                             val isCensoMode = mapMode == MapMode.CENSO
 
@@ -658,85 +926,81 @@ fun MainMapScreen(
                                         !visitasHoySummary.isVisited(it.clientId)
                                 }
 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(10.dp).background(IosSystemBlue, CircleShape))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("pendiente ($pendingCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
-                                }
-
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(10.dp).background(IosSystemGreen, CircleShape))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("preventa ($preventaCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
-                                }
-
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(10.dp).background(IosSystemRed, CircleShape))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("sin preventa ($sinPreventaCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
-                                }
+                                LegendDotRow(color = IosSystemBlue, label = "Pendiente", count = pendingCount)
+                                LegendDotRow(color = IosSystemGreen, label = "Preventa", count = preventaCount)
+                                LegendDotRow(color = IosSystemRed, label = "Sin preventa", count = sinPreventaCount)
 
                                 if (showAllClients || otherDayCount > 0) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(modifier = Modifier.size(10.dp).background(IosLabelSecondary, CircleShape))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("otro día ($otherDayCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
-                                    }
+                                    LegendDotRow(color = IosLabelSecondary, label = "Otro día", count = otherDayCount)
                                 }
 
                                 val doubleVisitCount = allClients.count { doubleVisitClientIds.contains(it.clientId) }
                                 if (doubleVisitCount > 0) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(10.dp)
-                                                .background(IosSystemBlue, CircleShape)
-                                                .border(1.5.dp, IosSystemRed, CircleShape)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(9.dp)
+                                                    .background(IosSystemBlue, CircleShape)
+                                                    .border(1.4.dp, IosSystemRed, CircleShape)
+                                            )
+                                            Spacer(modifier = Modifier.width(7.dp))
+                                            Text("Doble día", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+                                        }
+                                        Text(
+                                            text = "$doubleVisitCount",
+                                            style = TextStyle(fontSize = 11.sp, color = IosLabelSecondary, fontWeight = FontWeight.SemiBold).tabular()
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("doble día ($doubleVisitCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             } else {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(10.dp).background(IosSystemBlue, CircleShape))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("clientes (${allClients.size})", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
+                                LegendDotRow(color = IosSystemBlue, label = "Clientes", count = allClients.size)
                                 Text(
-                                    text = "Toca un pin para cargar datos",
+                                    text = "Toca un pin para ver datos",
                                     fontSize = 10.sp,
                                     color = IosLabelSecondary
                                 )
                             }
                         }
                     } else {
-                        Box(
+                        val todayClientsCount = allClients.count { !it.status.equals("referencial", ignoreCase = true) }
+                        val visitedTodayCount = allClients.count { visitasHoySummary.isVisited(it.clientId) }
+
+                        Row(
                             modifier = Modifier
-                                .glassFloatingCard(shape = RoundedCornerShape(20.dp))
+                                .glassFloatingCard(shape = RoundedCornerShape(50))
                                 .clickable { showLegend = true }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text("🎨 Leyenda", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
+                            Box(modifier = Modifier.size(6.5.dp).background(IosSystemBlue, CircleShape))
+                            Box(modifier = Modifier.size(6.5.dp).background(IosSystemGreen, CircleShape))
+                            Box(modifier = Modifier.size(6.5.dp).background(IosSystemRed, CircleShape))
+                            if (mapMode != MapMode.CENSO && todayClientsCount > 0) {
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text(
+                                    text = "$visitedTodayCount/$todayClientsCount",
+                                    style = TextStyle(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IosLabelPrimary
+                                    ).tabular()
+                                )
+                            }
                         }
                     }
                 }
 
-                // Botones Superiores Derechos
+                // Botones Superiores Derechos (GPS + Todos los clientes)
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 16.dp, end = 16.dp),
+                        .padding(top = topOverlayOffset, end = 12.dp),
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -759,22 +1023,19 @@ fun MainMapScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isRefreshingGps) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = IosSystemBlue)
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 1.8.dp, color = IosSystemBlue)
                         } else {
                             Icon(imageVector = Icons.Default.Place, contentDescription = "Actualizar GPS", tint = IosSystemBlue, modifier = Modifier.size(20.dp))
                         }
                     }
 
-                    // Toggle solo con ícono de casa (GET /api/plan-ruteo?todos=1 vs GET /api/plan-ruteo)
+                    // Toggle todos los clientes (GET /api/plan-ruteo?todos=1 vs día actual)
                     Box(
                         modifier = Modifier
                             .size(44.dp)
                             .then(
                                 if (showAllClients) {
-                                    Modifier
-                                        .clip(CircleShape)
-                                        .background(IosSystemPurple)
-                                        .border(1.dp, Color(0x80FFFFFF), CircleShape)
+                                    Modifier.glassPillButton(tintColor = IosSystemPurple, shape = CircleShape)
                                 } else {
                                     Modifier.glassFloatingCard(shape = CircleShape)
                                 }
@@ -785,40 +1046,33 @@ fun MainMapScreen(
                         if (isLoadingClients) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = if (showAllClients) Color.White else IosSystemBlue
+                                strokeWidth = 1.8.dp,
+                                color = if (showAllClients) IosSystemPurple else IosSystemBlue
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Default.Home,
                                 contentDescription = "Ver todos los clientes",
-                                tint = if (showAllClients) Color.White else IosLabelSecondary,
+                                tint = if (showAllClients) IosSystemPurple else IosLabelSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
+            }
 
-                // Botón Alta Cliente (Solo visible en Modo Saneamiento sin pin seleccionado)
-                if (mapMode == MapMode.CENSO && selectedClient == null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp)
-                            .shadow(3.dp, RoundedCornerShape(8.dp))
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(IosSystemBlue)
-                            .clickable { onNavigateToAltaCliente() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Alta Cliente", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White))
-                        }
-                    }
-                }
+            // Botón Alta Cliente (Solo visible en Modo Saneamiento sin pin seleccionado)
+            if (mapMode == MapMode.CENSO && selectedClient == null && !isSearchOpen) {
+                NexoPrimaryButton(
+                    text = "Alta Cliente",
+                    leadingIcon = Icons.Default.Add,
+                    onClick = onNavigateToAltaCliente,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                        .width(164.dp)
+                )
+            }
 
                 // Tarjeta bajo demanda del pin seleccionado al tocar el mapa
                 selectedClient?.let { activePin ->
@@ -867,7 +1121,7 @@ fun MainMapScreen(
                         }
                     }
 
-                    val cardShape = RoundedCornerShape(20.dp)
+                    val cardShape = RoundedCornerShape(24.dp)
 
                     Box(
                         modifier = Modifier
@@ -875,35 +1129,27 @@ fun MainMapScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                             .clip(cardShape)
+                            .background(IosColors.DialogGlassSurface)
                             .border(
-                                width = 0.75.dp,
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xC8FFFFFF),
-                                        cardBorderColor.copy(alpha = 0.42f)
-                                    )
-                                ),
+                                width = 0.6.dp,
+                                brush = IosColors.GlassStrongBorderGradient,
                                 shape = cardShape
                             )
                     ) {
-                        // Velo Glass esmerilado ligero
+                        // Acento superior hairline según estado del pin
                         Box(
                             modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color(0xEBFFFFFF),
-                                            Color(0xDCF2F8FF)
-                                        )
-                                    )
-                                )
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth(0.36f)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(cardBorderColor.copy(alpha = 0.78f))
                         )
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
                         ) {
                             // Selector compacto si hay varios pines superpuestos en <= 30m
                             if (selectedClientsGroup.size > 1) {
@@ -1194,42 +1440,40 @@ fun MainMapScreen(
                                         else -> IosSystemRed
                                     }
 
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(IosColors.CardSurfaceSubtle)
-                                            .border(0.6.dp, IosColors.BorderSubtle.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            .glassSubtleCard(shape = RoundedCornerShape(14.dp))
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                             Column {
                                                 Text(
-                                                    text = "Objetivo a la fecha",
+                                                    text = "Objetivo",
                                                     style = TextStyle(fontSize = 10.sp, color = IosLabelSecondary)
                                                 )
                                                 Text(
                                                     text = "Bs. ${String.format(java.util.Locale.US, "%.2f", displayClient.objetivoAlDia)}",
-                                                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                                                    style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary).tabular()
                                                 )
                                             }
                                             Column {
                                                 Text(
-                                                    text = "Acumulado a la fecha",
+                                                    text = "Acumulado",
                                                     style = TextStyle(fontSize = 10.sp, color = IosLabelSecondary)
                                                 )
                                                 Text(
                                                     text = "Bs. ${String.format(java.util.Locale.US, "%.2f", displayClient.ventaAcumulada)}",
-                                                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
+                                                    style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue).tabular()
                                                 )
                                             }
                                         }
-                                        Text(
+                                        NexoStatusPill(
                                             text = String.format(java.util.Locale.US, "%.1f%%", pctAvance),
-                                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = avanceColor)
+                                            accentColor = avanceColor
                                         )
                                     }
                                 }
@@ -1241,10 +1485,10 @@ fun MainMapScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(IosColors.SystemAmberLight)
-                                            .border(0.8.dp, IosSystemAmber.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                                            .padding(8.dp)
+                                            .border(IosDimensions.GlassHairlineBorder, IosSystemAmber.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.Edit, contentDescription = null, tint = IosSystemAmber, modifier = Modifier.size(14.dp))
@@ -1260,39 +1504,35 @@ fun MainMapScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                            // Botón de Acción Principal
+                            // Botón de Acción Principal Liquid Glass
                             when (mapMode) {
                                 MapMode.CENSO -> {
-                                    Button(
+                                    NexoPrimaryButton(
+                                        text = "Editar Datos Cliente",
+                                        leadingIcon = Icons.Default.Edit,
+                                        accentStart = Color(0xFF8854F6),
+                                        accentEnd = Color(0xFF6225DB),
                                         onClick = { onNavigateToEditarCliente(displayClient) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = IosSystemPurple),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(42.dp)
-                                    ) {
-                                        Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Editar Datos Cliente",
-                                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                        )
-                                    }
+                                        modifier = Modifier.height(46.dp)
+                                    )
                                 }
                                 MapMode.INVENTARIO -> {
-                                    Button(
+                                    NexoPrimaryButton(
+                                        text = "Toma de Stock",
+                                        accentStart = Color(0xFF1EC767),
+                                        accentEnd = Color(0xFF0C8F44),
                                         onClick = {
                                             if (!viewModel.isGpsEnabled()) {
                                                 Toast.makeText(context, "El GPS está apagado. Debe activar la ubicación para realizar la toma de stock.", Toast.LENGTH_LONG).show()
-                                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                                return@Button
+                                                context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                                return@NexoPrimaryButton
                                             }
                                             val loc = latestLocation
                                             if (loc == null) {
                                                 Toast.makeText(context, "Esperando señal GPS...", Toast.LENGTH_SHORT).show()
-                                                return@Button
+                                                return@NexoPrimaryButton
                                             }
                                             visitaViewModel.startVisitaForClient(
                                                 client = displayClient,
@@ -1303,58 +1543,57 @@ fun MainMapScreen(
                                             )
                                             onNavigateToInventario(displayClient.clientId)
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(42.dp)
-                                    ) {
-                                        Text(
-                                            text = "Toma de Stock",
-                                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                        )
-                                    }
+                                        modifier = Modifier.height(46.dp)
+                                    )
                                 }
                                 else -> {
-                                    Button(
-                                        onClick = {
-                                            if (!viewModel.isGpsEnabled()) {
-                                                Toast.makeText(context, "El GPS está apagado. Debe activar la ubicación para registrar una visita.", Toast.LENGTH_LONG).show()
-                                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                                return@Button
-                                            }
-                                            val loc = latestLocation
-                                            if (loc == null) {
-                                                Toast.makeText(context, "Esperando señal GPS...", Toast.LENGTH_SHORT).show()
-                                                return@Button
-                                            }
-                                            visitaViewModel.startVisitaForClient(
-                                                client = displayClient,
-                                                distanceMeters = (distToClient ?: Float.MAX_VALUE.toDouble()).toFloat(),
-                                                lat = loc.latitude,
-                                                lon = loc.longitude,
-                                                accuracy = loc.accuracy
-                                            )
-                                            onNavigateToVisita()
-                                        },
-                                        enabled = isInRange,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = IosSystemGreen,
-                                            disabledContainerColor = IosFillQuaternary
-                                        ),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(42.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isInRange) "Registrar Visita" else "Acércate a menos de ${PROXIMITY_RADIUS_METERS.toInt()}m",
-                                            style = TextStyle(
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isInRange) Color.White else IosLabelSecondary
-                                            )
+                                    if (isInRange) {
+                                        NexoPrimaryButton(
+                                            text = "Registrar Visita",
+                                            accentStart = Color(0xFF1EC767),
+                                            accentEnd = Color(0xFF0C8F44),
+                                            onClick = {
+                                                if (!viewModel.isGpsEnabled()) {
+                                                    Toast.makeText(context, "El GPS está apagado. Debe activar la ubicación para registrar una visita.", Toast.LENGTH_LONG).show()
+                                                    context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                                    return@NexoPrimaryButton
+                                                }
+                                                val loc = latestLocation
+                                                if (loc == null) {
+                                                    Toast.makeText(context, "Esperando señal GPS...", Toast.LENGTH_SHORT).show()
+                                                    return@NexoPrimaryButton
+                                                }
+                                                visitaViewModel.startVisitaForClient(
+                                                    client = displayClient,
+                                                    distanceMeters = (distToClient ?: Float.MAX_VALUE.toDouble()).toFloat(),
+                                                    lat = loc.latitude,
+                                                    lon = loc.longitude,
+                                                    accuracy = loc.accuracy
+                                                )
+                                                onNavigateToVisita()
+                                            },
+                                            modifier = Modifier.height(46.dp)
                                         )
+                                    } else {
+                                        val distLabel = distToClient?.takeIf { it < 100_000 }?.let {
+                                            " (${it.toInt()}m)"
+                                        }.orEmpty()
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(46.dp)
+                                                .glassPillButton(shape = RoundedCornerShape(50)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "Acércate a menos de ${PROXIMITY_RADIUS_METERS.toInt()}m$distLabel",
+                                                style = TextStyle(
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = IosLabelSecondary
+                                                ).tabular()
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1364,6 +1603,89 @@ fun MainMapScreen(
             }
         }
     }
+
+@Composable
+private fun MapFilterPillItem(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(50))
+            .then(
+                if (selected) {
+                    Modifier.glassPillButton(tintColor = accentColor, shape = RoundedCornerShape(50))
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "$label ($count)",
+            style = TextStyle(
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) accentColor else IosLabelSecondary
+            ).tabular(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun LegendDotRow(
+    color: Color,
+    label: String,
+    count: Int
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(9.dp).background(color, CircleShape))
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(label, fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+        }
+        Text(
+            text = "$count",
+            style = TextStyle(
+                fontSize = 11.sp,
+                color = IosLabelSecondary,
+                fontWeight = FontWeight.SemiBold
+            ).tabular()
+        )
+    }
+}
+
+/**
+ * Filtro nocturno equilibrado para tiles OSMDroid en Modo Oscuro:
+ * desatura ligeramente tonos cálidos e invierte hacia azul-pizarra oscuro (`#121A29`)
+ * manteniendo calles y etiquetas altamente legibles sin colores neón agresivos.
+ */
+private fun createDarkMapColorFilter(): ColorMatrixColorFilter {
+    val desaturate = ColorMatrix().apply { setSaturation(0.35f) }
+    val coolInvert = ColorMatrix(
+        floatArrayOf(
+            -0.86f, 0f, 0f, 0f, 226f,
+            0f, -0.85f, 0f, 0f, 229f,
+            0f, 0f, -0.82f, 0f, 232f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    desaturate.postConcat(coolInvert)
+    return ColorMatrixColorFilter(desaturate)
+}
 
 @Composable
 private fun CensoEditButton(

@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.MapDailyCacheManager
+import com.alvarosega.trackingventas.data.local.dao.EdicionClienteDao
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
 import com.alvarosega.trackingventas.data.local.dao.SyncOutboxDao
 import com.alvarosega.trackingventas.data.local.dao.VisitaDao
@@ -76,6 +77,7 @@ class MainMapViewModel @Inject constructor(
     private val planRuteoDao: PlanRuteoDao,
     private val visitaDao: VisitaDao,
     private val syncOutboxDao: SyncOutboxDao,
+    private val edicionClienteDao: EdicionClienteDao,
     private val visitaApiService: VisitaApiService,
     private val authApiService: AuthApiService,
     private val authRepository: com.alvarosega.trackingventas.data.repository.AuthRepository,
@@ -201,6 +203,88 @@ class MainMapViewModel @Inject constructor(
     // Caché en memoria de detalles de clientes consultados bajo demanda al tocar un pin
     private val _clientDetails = MutableStateFlow<Map<Long, PlanRuteoEntity>>(emptyMap())
     val clientDetails: StateFlow<Map<Long, PlanRuteoEntity>> = _clientDetails.asStateFlow()
+
+    // Directorio ligero de nombres (clienteId -> nombre) para el buscador del mapa por nombre o código
+    private val _clientSearchDirectory = MutableStateFlow<Map<Long, String>>(
+        mapDailyCacheManager.getClientDirectoryForDate(
+            date = serverTimeManager.getBoliviaDate(),
+            route = sessionPreferences.getActiveRouteDirect()
+        ).orEmpty()
+    )
+    val clientSearchDirectory: StateFlow<Map<Long, String>> = _clientSearchDirectory.asStateFlow()
+
+    private val _isLoadingClientDirectory = MutableStateFlow(false)
+    val isLoadingClientDirectory: StateFlow<Boolean> = _isLoadingClientDirectory.asStateFlow()
+
+    @Volatile
+    private var directorySyncedKey: String? = null
+
+    /**
+     * Carga bajo demanda los nombres de clientes para permitir búsqueda por nombre o código en el mapa:
+     * 1) Reutiliza caché diario + tabla local `edicion_cliente_local` (0 tráfico si ya está disponible hoy).
+     * 2) Consulta `GET /api/visitas/clientes` (ligero, ETag/304) una sola vez por día cuando el vendedor abre el buscador.
+     */
+    fun ensureClientSearchDirectoryLoaded(forceRefresh: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val todayDate = serverTimeManager.getBoliviaDate()
+            val routeName = sessionPreferences.getActiveRouteDirect().trim()
+            val currentKey = "$todayDate|$routeName"
+
+            val merged = LinkedHashMap<Long, String>(_clientSearchDirectory.value)
+
+            // 1. Caché diario en disco/memoria
+            val cachedDaily = mapDailyCacheManager.getClientDirectoryForDate(todayDate, routeName)
+            if (cachedDaily != null) {
+                cachedDaily.forEach { (id, name) ->
+                    if (name.isNotBlank()) merged[id] = name
+                }
+            }
+
+            // 2. Respaldo offline desde Room (edicion_cliente_local)
+            try {
+                edicionClienteDao.getAll().forEach { item ->
+                    val cleanName = item.nombre.trim()
+                    if (item.clienteId > 0L && cleanName.isNotEmpty() && !merged.containsKey(item.clienteId)) {
+                        merged[item.clienteId] = cleanName
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            if (merged.size != _clientSearchDirectory.value.size) {
+                _clientSearchDirectory.value = merged.toMap()
+            }
+
+            // Si ya tenemos caché diario fresco de servidor para hoy y no es forceRefresh, 0 red
+            if (!forceRefresh && (directorySyncedKey == currentKey || (cachedDaily != null && cachedDaily.isNotEmpty()))) {
+                directorySyncedKey = currentKey
+                return@launch
+            }
+
+            if (_isLoadingClientDirectory.value) return@launch
+            _isLoadingClientDirectory.value = true
+            try {
+                val response = visitaApiService.getVisitasClientes(dia = null)
+                if (response.isSuccessful && response.body() != null) {
+                    val fetched = LinkedHashMap<Long, String>(merged)
+                    response.body()!!.forEach { dto ->
+                        val cleanName = dto.nombre.trim()
+                        if (dto.clienteId > 0L && cleanName.isNotEmpty()) {
+                            fetched[dto.clienteId] = cleanName
+                        }
+                    }
+                    _clientSearchDirectory.value = fetched.toMap()
+                    mapDailyCacheManager.saveClientDirectoryForDate(todayDate, routeName, fetched)
+                    directorySyncedKey = currentKey
+                    Log.d("MAP_SEARCH", "Directorio ligero de búsqueda actualizado: ${fetched.size} clientes")
+                }
+            } catch (e: Exception) {
+                Log.w("MAP_SEARCH", "Sin red para GET /api/visitas/clientes; buscando con caché local y códigos", e)
+            } finally {
+                _isLoadingClientDirectory.value = false
+            }
+        }
+    }
 
     private val _loadingClientDetailId = MutableStateFlow<Long?>(null)
     val loadingClientDetailId: StateFlow<Long?> = _loadingClientDetailId.asStateFlow()
@@ -380,6 +464,9 @@ class MainMapViewModel @Inject constructor(
                 if (anySuccess) {
                     planRuteoDao.insertIfNotExists(listOf(enriched))
                     _clientDetails.value = _clientDetails.value + (clientId to enriched)
+                    if (enriched.clientName.isNotBlank()) {
+                        _clientSearchDirectory.value = _clientSearchDirectory.value + (clientId to enriched.clientName.trim())
+                    }
                     _clientDetailErrorId.value = null
                     Log.d("MAP_DETAIL", "Detalle puntual cargado para cliente #$clientId: ${enriched.clientName} (${enriched.day})")
                 } else {
@@ -832,6 +919,8 @@ class MainMapViewModel @Inject constructor(
             } finally {
                 try {
                     _serverVisitasHoy.value = emptyList()
+                    _clientSearchDirectory.value = emptyMap()
+                    directorySyncedKey = null
                     _edicionesResumen.value = null
                     _pendingRechazosCount.value = 0
                     planRuteoDao.clearPlanRuteo()

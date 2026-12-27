@@ -35,6 +35,7 @@ class MapDailyCacheManager internal constructor(
         private const val PLAN_DAY_FILE = "plan_ruteo_day_daily.json"
         private const val PLAN_ALL_FILE = "plan_ruteo_all_daily.json"
         private const val VISITAS_HOY_FILE = "visitas_hoy_daily.json"
+        private const val CLIENT_DIRECTORY_FILE = "visitas_clientes_directory_daily.json"
     }
 
     data class CachedFronteraEntry(
@@ -56,6 +57,12 @@ class MapDailyCacheManager internal constructor(
         val visitas: List<VisitaHoyDto> = emptyList()
     )
 
+    data class CachedClientDirectoryEntry(
+        val date: String = "",
+        val route: String = "",
+        val namesById: Map<String, String> = emptyMap()
+    )
+
     private val gson = Gson()
 
     @Volatile
@@ -69,6 +76,9 @@ class MapDailyCacheManager internal constructor(
 
     @Volatile
     private var memoryVisitasHoy: CachedVisitasHoyEntry? = null
+
+    @Volatile
+    private var memoryClientDirectory: CachedClientDirectoryEntry? = null
 
     @Volatile
     private var lastLoadedRoomKey: String? = null
@@ -189,6 +199,42 @@ class MapDailyCacheManager internal constructor(
         writeJson(VISITAS_HOY_FILE, entry)
     }
 
+    // ---------------------------------------------------------
+    // DIRECTORIO LIGERO DE NOMBRES PARA BUSCADOR DEL MAPA (GET /api/visitas/clientes)
+    // ---------------------------------------------------------
+
+    fun getClientDirectoryForDate(date: String, route: String?): Map<Long, String>? {
+        val cleanDate = date.trim()
+        val cleanRoute = normalizeRoute(route)
+
+        memoryClientDirectory?.let { cached ->
+            if (cached.date == cleanDate && cached.route == cleanRoute) {
+                return cached.namesById.mapNotNull { (k, v) ->
+                    k.toLongOrNull()?.let { id -> id to v }
+                }.toMap()
+            }
+        }
+
+        val disk = readJson(CLIENT_DIRECTORY_FILE, CachedClientDirectoryEntry::class.java)
+        if (disk != null && disk.date == cleanDate && disk.route == cleanRoute) {
+            memoryClientDirectory = disk
+            return disk.namesById.mapNotNull { (k, v) ->
+                k.toLongOrNull()?.let { id -> id to v }
+            }.toMap()
+        }
+        return null
+    }
+
+    fun saveClientDirectoryForDate(date: String, route: String?, namesById: Map<Long, String>) {
+        val entry = CachedClientDirectoryEntry(
+            date = date.trim(),
+            route = normalizeRoute(route),
+            namesById = namesById.mapKeys { it.key.toString() }
+        )
+        memoryClientDirectory = entry
+        writeJson(CLIENT_DIRECTORY_FILE, entry)
+    }
+
     fun clearRoomSyncMark() {
         lastLoadedRoomKey = null
     }
@@ -198,6 +244,7 @@ class MapDailyCacheManager internal constructor(
         memoryPlanDay = null
         memoryPlanAll = null
         memoryVisitasHoy = null
+        memoryClientDirectory = null
         lastLoadedRoomKey = null
         try {
             if (cacheRootDir.exists()) {
