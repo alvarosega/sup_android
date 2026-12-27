@@ -981,11 +981,11 @@ fun NexoOfflineOutboxBanner(
 @Composable
 fun NexoBentoHeroTile(
     title: String,
-    subtitle: String,
     glyph: NexoGlyph,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    actionLabel: String = "Abrir",
+    subtitle: String? = null,
+    actionLabel: String? = null,
     badgeText: String? = null,
     isLocked: Boolean = false,
     footerContent: (@Composable () -> Unit)? = null
@@ -1056,30 +1056,32 @@ fun NexoBentoHeroTile(
                             )
                         }
                     }
-                    Text(
-                        text = subtitle,
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = IosColors.LabelSecondary
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = TextStyle(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = IosColors.LabelSecondary
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
-
             if (isLocked) {
+                Spacer(modifier = Modifier.width(10.dp))
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = IosColors.LabelTertiary,
                     modifier = Modifier.size(16.dp)
                 )
-            } else {
-                // Botón píldora Liquid Glass táctil dentro del Hero
+            } else if (!actionLabel.isNullOrBlank()) {
+                Spacer(modifier = Modifier.width(10.dp))
+                // Botón píldora Liquid Glass táctil dentro del Hero (opcional)
                 Row(
                     modifier = Modifier
                         .height(34.dp)
@@ -1120,16 +1122,16 @@ fun NexoBentoHeroTile(
 
 /**
  * Celda modular Bento Grid ultra-minimalista: ícono limpio directo sobre el cristal
- * (sin cajas interiores), borde hairline `0.45.dp` y botón píldora opcional en modo ancho.
+ * (sin cajas interiores), borde hairline `0.45.dp` y subtítulo opcional.
  */
 @Composable
 fun NexoBentoTile(
     title: String,
-    subtitle: String,
     glyph: NexoGlyph,
     accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     badgeText: String? = null,
     badgeColor: Color = accentColor,
     badgeFilled: Boolean = false,
@@ -1187,16 +1189,18 @@ fun NexoBentoTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subtitle,
-                    style = TextStyle(
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = IosColors.LabelTertiary
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = TextStyle(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = IosColors.LabelTertiary
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             if (isLocked) {
@@ -1233,7 +1237,7 @@ fun NexoBentoTile(
         Column(
             modifier = modifier
                 .scale(scale)
-                .defaultMinSize(minHeight = 132.dp)
+                .defaultMinSize(minHeight = if (subtitle.isNullOrBlank()) 112.dp else 132.dp)
                 .glassBentoCard(
                     accentColor = accentColor,
                     isLocked = isLocked,
@@ -1275,7 +1279,7 @@ fun NexoBentoTile(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -1290,17 +1294,19 @@ fun NexoBentoTile(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subtitle,
-                    style = TextStyle(
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = IosColors.LabelTertiary,
-                        lineHeight = 15.sp
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = TextStyle(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = IosColors.LabelTertiary,
+                            lineHeight = 15.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

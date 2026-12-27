@@ -430,7 +430,6 @@ fun HomeScreen(
                                 isWide = true,
                                 isOperationActive = isOperationActive,
                                 activeRoute = activeRoute,
-                                outOfScheduleMessage = outOfScheduleMessage,
                                 visitasHoySummary = visitasHoySummary,
                                 todayScheduledClientsCount = todayScheduledClientsCount,
                                 semaforoBorderColor = semaforoBorderColor,
@@ -482,7 +481,6 @@ fun HomeScreen(
                                 isWide = true,
                                 isOperationActive = isOperationActive,
                                 activeRoute = activeRoute,
-                                outOfScheduleMessage = outOfScheduleMessage,
                                 visitasHoySummary = visitasHoySummary,
                                 todayScheduledClientsCount = todayScheduledClientsCount,
                                 semaforoBorderColor = semaforoBorderColor,
@@ -526,7 +524,6 @@ fun HomeScreen(
                                         .fillMaxHeight(),
                                     isOperationActive = isOperationActive,
                                     activeRoute = activeRoute,
-                                    outOfScheduleMessage = outOfScheduleMessage,
                                     visitasHoySummary = visitasHoySummary,
                                     todayScheduledClientsCount = todayScheduledClientsCount,
                                     semaforoBorderColor = semaforoBorderColor,
@@ -562,7 +559,6 @@ fun HomeScreen(
                                         .fillMaxHeight(),
                                     isOperationActive = isOperationActive,
                                     activeRoute = activeRoute,
-                                    outOfScheduleMessage = outOfScheduleMessage,
                                     visitasHoySummary = visitasHoySummary,
                                     todayScheduledClientsCount = todayScheduledClientsCount,
                                     semaforoBorderColor = semaforoBorderColor,
@@ -831,7 +827,6 @@ private fun RenderHomeBentoTile(
     isWide: Boolean,
     isOperationActive: Boolean,
     activeRoute: String,
-    outOfScheduleMessage: String,
     visitasHoySummary: com.alvarosega.trackingventas.data.remote.dto.VisitasHoySummary,
     todayScheduledClientsCount: Int,
     semaforoBorderColor: Color?,
@@ -860,9 +855,7 @@ private fun RenderHomeBentoTile(
             if (isHero) {
                 NexoBentoHeroTile(
                     title = "Visitas",
-                    subtitle = if (isOperationActive) "Mapa GPS y ruta" else outOfScheduleMessage,
                     glyph = NexoGlyph.VISITAS,
-                    actionLabel = "Ruta",
                     badgeText = if (isOperationActive && activeRoute.isNotBlank()) activeRoute else null,
                     isLocked = !isOperationActive,
                     onClick = onVisitasClick,
@@ -881,7 +874,6 @@ private fun RenderHomeBentoTile(
             } else {
                 NexoBentoTile(
                     title = "Visitas",
-                    subtitle = if (isOperationActive) "Mapa y ruta" else "Fuera de horario",
                     glyph = NexoGlyph.VISITAS,
                     accentColor = IosColors.SystemBlue,
                     badgeText = counterBadge,
@@ -898,7 +890,6 @@ private fun RenderHomeBentoTile(
             val scoreColor = semaforoBorderColor ?: IosColors.SystemBlue
             NexoBentoTile(
                 title = "Pizarra",
-                subtitle = if (isOperationActive) "Avance Unilever" else "Fuera de horario",
                 glyph = NexoGlyph.PIZARRA,
                 accentColor = scoreColor,
                 badgeText = if (isOperationActive && pizarraScoreTotal != null) "$pizarraScoreTotal/80" else null,
@@ -915,7 +906,6 @@ private fun RenderHomeBentoTile(
         HomeMenuSection.ALTAS_EDICIONES -> {
             NexoBentoTile(
                 title = "Alta Cliente",
-                subtitle = if (isOperationActive) "Altas y edición" else "Fuera de horario",
                 glyph = NexoGlyph.ALTAS,
                 accentColor = IosColors.SystemPurple,
                 badgeText = if (edicionesAlertas > 0) "$edicionesAlertas" else null,
@@ -931,7 +921,6 @@ private fun RenderHomeBentoTile(
         HomeMenuSection.PEDIDOS_RECHAZADOS -> {
             NexoBentoTile(
                 title = "Rechazos",
-                subtitle = if (pendingRechazosCount > 0) "Por gestionar" else "Al día",
                 glyph = NexoGlyph.RECHAZOS,
                 accentColor = IosColors.SystemRed,
                 badgeText = if (pendingRechazosCount > 0) "$pendingRechazosCount" else null,
@@ -947,7 +936,6 @@ private fun RenderHomeBentoTile(
         HomeMenuSection.PRECIOS -> {
             NexoBentoTile(
                 title = "Precios",
-                subtitle = "Lista y marcaje",
                 glyph = NexoGlyph.PRECIOS,
                 accentColor = IosColors.SystemTeal,
                 isLocked = false,
@@ -960,7 +948,6 @@ private fun RenderHomeBentoTile(
         HomeMenuSection.INNOVACIONES -> {
             NexoBentoTile(
                 title = "Innovaciones",
-                subtitle = "Lanzamientos y visor 3D",
                 glyph = NexoGlyph.INNOVACIONES,
                 accentColor = IosColors.SystemIndigo,
                 isLocked = false,
@@ -1064,27 +1051,14 @@ private fun VisitasHoyHeroFooter(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = if (scheduledTotal > 0) "$visitedTotal / $scheduledTotal" else "$visitedTotal",
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = IosColors.LabelPrimary
-                    ).tabular()
-                )
-                Text(
-                    text = if (visitedTotal == 1 && scheduledTotal == 0) "visitado hoy" else "visitados hoy",
-                    style = TextStyle(
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = IosColors.LabelSecondary
-                    )
-                )
-            }
+            Text(
+                text = if (scheduledTotal > 0) "$visitedTotal / $scheduledTotal" else "$visitedTotal",
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = IosColors.LabelPrimary
+                ).tabular()
+            )
 
             if (preventaCount > 0 || sinPreventaCount > 0) {
                 Row(
