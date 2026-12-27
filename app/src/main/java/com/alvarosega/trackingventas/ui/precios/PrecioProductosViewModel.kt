@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alvarosega.trackingventas.data.local.dao.ProductoPrecioDao
-import com.alvarosega.trackingventas.data.local.entity.ProductoPrecioEntity
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.ProductoPrecioItem
@@ -14,13 +13,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -37,10 +31,19 @@ class PrecioProductosViewModel @Inject constructor(
     companion object {
         private const val TAG = "PRECIO_PRODUCTOS"
         private const val LEGACY_CACHE_FILE = "productos_precios_cache.json"
+        const val MIN_QUERY_LENGTH = 1
 
         /**
-         * Filtra el catálogo localmente en memoria por nombre, categoría y/o código de barras
-         * sin consumir datos móviles en cada búsqueda.
+         * Normaliza el término de búsqueda y devuelve null si está vacío.
+         */
+        internal fun normalizeSearchQuery(rawQuery: String): String? {
+            val trimmed = rawQuery.trim()
+            return trimmed.takeIf { it.length >= MIN_QUERY_LENGTH }
+        }
+
+        /**
+         * Filtra una lista de precios localmente por nombre, categoría y/o código de barras
+         * (usado como respaldo offline si falla la consulta al endpoint).
          */
         internal fun filterCatalog(
             catalog: List<ProductoPrecioItem>,
@@ -81,70 +84,28 @@ class PrecioProductosViewModel @Inject constructor(
         }
     }
 
-    private var loadJob: Job? = null
-
-    private val _catalog = MutableStateFlow<List<ProductoPrecioItem>>(
-        sessionPreferences.getProductosPreciosCache().orEmpty()
-    )
+    private var searchJob: Job? = null
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _selectedCategoria = MutableStateFlow<String?>(null)
-    val selectedCategoria: StateFlow<String?> = _selectedCategoria.asStateFlow()
+    private val _lastSearchedQuery = MutableStateFlow<String?>(null)
+    val lastSearchedQuery: StateFlow<String?> = _lastSearchedQuery.asStateFlow()
 
     private val _soloConPrecio = MutableStateFlow(false)
     val soloConPrecio: StateFlow<Boolean> = _soloConPrecio.asStateFlow()
 
+    private val _productos = MutableStateFlow<List<ProductoPrecioItem>>(emptyList())
+    val productos: StateFlow<List<ProductoPrecioItem>> = _productos.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    private val _isRefreshing = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+    private val _isOfflineFallback = MutableStateFlow(false)
+    val isOfflineFallback: StateFlow<Boolean> = _isOfflineFallback.asStateFlow()
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
-
-    val totalCatalogo: StateFlow<Int> = _catalog
-        .map { it.size }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = _catalog.value.size
-        )
-
-    val categorias: StateFlow<List<String>> = _catalog
-        .map { list ->
-            list.mapNotNull { it.categoria.trim().takeIf { c -> c.isNotEmpty() } }
-                .distinct()
-                .sorted()
-        }
-        .flowOn(Dispatchers.Default)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList()
-        )
-
-    val productos: StateFlow<List<ProductoPrecioItem>> = combine(
-        _catalog,
-        _searchQuery,
-        _selectedCategoria,
-        _soloConPrecio
-    ) { catalog, query, categoria, soloPrecio ->
-        filterCatalog(
-            catalog = catalog,
-            query = query,
-            selectedCategoria = categoria,
-            soloConPrecio = soloPrecio
-        )
-    }
-        .flowOn(Dispatchers.Default)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = _catalog.value
-        )
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -154,104 +115,107 @@ class PrecioProductosViewModel @Inject constructor(
             } catch (_: Exception) {
             }
         }
-        loadCatalogo(forceRefresh = false)
     }
 
     fun onSearchQueryChange(newQuery: String) {
         _searchQuery.value = newQuery
+        if (newQuery.isBlank()) {
+            searchJob?.cancel()
+            _productos.value = emptyList()
+            _lastSearchedQuery.value = null
+            _errorMessage.value = null
+            _isOfflineFallback.value = false
+            _isLoading.value = false
+        }
     }
 
-    fun selectCategoria(categoria: String?) {
-        _selectedCategoria.value = if (_selectedCategoria.value == categoria) null else categoria
+    fun clearSearch() {
+        searchJob?.cancel()
+        _searchQuery.value = ""
+        _productos.value = emptyList()
+        _lastSearchedQuery.value = null
+        _errorMessage.value = null
+        _isOfflineFallback.value = false
+        _isLoading.value = false
     }
 
     fun toggleSoloConPrecio() {
         _soloConPrecio.value = !_soloConPrecio.value
-    }
-
-    fun refresh() {
-        loadCatalogo(forceRefresh = true)
+        if (_lastSearchedQuery.value != null) {
+            buscar()
+        }
     }
 
     /**
-     * Offline-first: carga primero desde memoria / Room (`producto_precio_local`) con 0 bytes de red.
-     * Solo consulta `GET /api/productos/precios?solo_con_precio=1` (ETag / 304) si no hay caché
-     * o si el vendedor presiona Actualizar.
+     * Consulta `GET /api/productos/precios?q=<busqueda>` únicamente bajo demanda
+     * según el término ingresado por el vendedor (nunca muestra todo el catálogo).
      */
-    fun loadCatalogo(forceRefresh: Boolean = false) {
-        val cached = sessionPreferences.getProductosPreciosCache()
-        if (!forceRefresh && cached != null && cached.isNotEmpty()) {
-            _catalog.value = cached
-            _errorMessage.value = null
+    fun buscar() {
+        val query = normalizeSearchQuery(_searchQuery.value)
+        if (query == null) {
+            _productos.value = emptyList()
+            _lastSearchedQuery.value = null
+            _errorMessage.value = "Ingresa un nombre o código para buscar"
             return
         }
 
-        if (loadJob?.isActive == true && !forceRefresh) return
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch(Dispatchers.IO) {
-            // 1. Lectura instantánea desde Room para operación 100% offline
-            if (_catalog.value.isEmpty()) {
-                val roomItems = productoPrecioDao.getAll().map {
-                    ProductoPrecioItem(
-                        producto = it.producto,
-                        categoria = it.categoria,
-                        codigoBarra = it.codigoBarra,
-                        precioLista = it.precioLista,
-                        precioMarcaje = it.precioMarcaje
-                    )
-                }
-                if (roomItems.isNotEmpty()) {
-                    sessionPreferences.saveProductosPrecios(roomItems)
-                    _catalog.value = roomItems
-                    if (!forceRefresh) {
-                        _errorMessage.value = null
-                        return@launch
-                    }
-                }
-            }
-
-            val hasExistingData = _catalog.value.isNotEmpty()
-            if (hasExistingData) {
-                _isRefreshing.value = true
-            } else {
-                _isLoading.value = true
-            }
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
             _errorMessage.value = null
+            _isOfflineFallback.value = false
+            _lastSearchedQuery.value = query
+
+            val soloPrecioParam = if (_soloConPrecio.value) 1 else null
 
             try {
-                val response = apiService.getProductosPrecios(soloConPrecio = 1)
-                Log.d(TAG, "getProductosPrecios HTTP ${response.code()} (raw=${response.raw().networkResponse?.code})")
+                val response = apiService.getProductosPrecios(
+                    query = query,
+                    soloConPrecio = soloPrecioParam
+                )
+                Log.d(TAG, "getProductosPrecios(q=$query) HTTP ${response.code()}")
                 if (response.isSuccessful && response.body() != null) {
-                    val list = response.body()!!.productos
-                    productoPrecioDao.replaceAll(
-                        list.map {
-                            ProductoPrecioEntity(
-                                producto = it.producto,
-                                categoria = it.categoria,
-                                codigoBarra = it.codigoBarra,
-                                precioLista = it.precioLista,
-                                precioMarcaje = it.precioMarcaje
-                            )
-                        }
-                    )
-                    sessionPreferences.saveProductosPrecios(list)
-                    _catalog.value = list
+                    _productos.value = response.body()!!.productos
                 } else {
                     val err = response.errorBody()?.string()
-                    Log.w(TAG, "Error HTTP ${response.code()} cargando catálogo de precios: $err")
-                    if (_catalog.value.isEmpty()) {
-                        _errorMessage.value = "No se pudo actualizar los precios (HTTP ${response.code()})"
+                    Log.w(TAG, "Error HTTP ${response.code()} buscando precios: $err")
+                    if (!tryOfflineFallback(query)) {
+                        _productos.value = emptyList()
+                        _errorMessage.value = "No se pudo consultar precios (HTTP ${response.code()})"
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Error de red cargando catálogo de precios", e)
-                if (_catalog.value.isEmpty()) {
-                    _errorMessage.value = "Sin conexión a internet para actualizar precios"
+                Log.w(TAG, "Error de red buscando precios para '$query'", e)
+                if (!tryOfflineFallback(query)) {
+                    _productos.value = emptyList()
+                    _errorMessage.value = "Sin conexión a internet para buscar precios"
                 }
             } finally {
                 _isLoading.value = false
-                _isRefreshing.value = false
             }
         }
+    }
+
+    private suspend fun tryOfflineFallback(query: String): Boolean {
+        val cached = sessionPreferences.getProductosPreciosCache().orEmpty().ifEmpty {
+            productoPrecioDao.getAll().map {
+                ProductoPrecioItem(
+                    producto = it.producto,
+                    categoria = it.categoria,
+                    codigoBarra = it.codigoBarra,
+                    precioLista = it.precioLista,
+                    precioMarcaje = it.precioMarcaje
+                )
+            }
+        }
+        if (cached.isEmpty()) return false
+        val matches = filterCatalog(
+            catalog = cached,
+            query = query,
+            soloConPrecio = _soloConPrecio.value
+        )
+        _productos.value = matches
+        _isOfflineFallback.value = true
+        return true
     }
 }

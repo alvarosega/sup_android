@@ -131,4 +131,12 @@ class ProductosPreciosContractTest {
         assertEquals(1, byCatChipAndPrice.size)
         assertEquals("CLOSE UP REDHOT 6X90G", byCatChipAndPrice.first().producto)
     }
+
+    @Test
+    fun `normalizeSearchQuery rechaza búsquedas vacías y limpia espacios`() {
+        assertNull(PrecioProductosViewModel.normalizeSearchQuery(""))
+        assertNull(PrecioProductosViewModel.normalizeSearchQuery("   "))
+        assertEquals("sedal", PrecioProductosViewModel.normalizeSearchQuery("  sedal  "))
+        assertEquals("7779970675794", PrecioProductosViewModel.normalizeSearchQuery("7779970675794"))
+    }
 }
