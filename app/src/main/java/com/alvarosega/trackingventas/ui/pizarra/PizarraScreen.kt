@@ -3,14 +3,12 @@ package com.alvarosega.trackingventas.ui.pizarra
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,9 +33,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alvarosega.trackingventas.R
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlyph
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.NexoTopBar
+import com.alvarosega.trackingventas.ui.theme.NexoVectorGlyph
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
-import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.tabular
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -113,49 +117,25 @@ fun PizarraScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // Barra Superior Glass
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .glassBar()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onNavigateBack() }
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Atrás",
+            val topSubtitle = listOfNotNull(
+                pizarraState?.miRuta?.ruta?.takeIf { it.isNotBlank() },
+                pizarraState?.fecha?.takeIf { it.isNotBlank() }
+            ).joinToString(" · ").takeIf { it.isNotBlank() }
+
+            NexoTopBar(
+                title = "Pizarra Diaria",
+                subtitle = topSubtitle,
+                onNavigateBack = onNavigateBack,
+                actions = {
+                    NexoGlassCircleButton(
+                        onClick = { viewModel.fetchPizarraResumen() },
+                        contentDescription = "Actualizar",
+                        icon = Icons.Default.Refresh,
                         tint = IosSystemBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Inicio",
-                        style = TextStyle(fontSize = 15.sp, color = IosSystemBlue, fontWeight = FontWeight.Normal)
+                        isLoading = isLoading
                     )
                 }
-
-                Text(
-                    text = "Pizarra Unilever",
-                    style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
-                )
-
-                IconButton(onClick = { viewModel.fetchPizarraResumen() }) {
-                    if (isLoading) {
-                        CircularProgressIndicator(color = IosSystemBlue, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = "Actualizar", tint = IosSystemBlue)
-                    }
-                }
-            }
+            )
 
             if (isLoading && pizarraState == null) {
                 Box(
@@ -164,10 +144,64 @@ fun PizarraScreen(
                         .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = IosSystemBlue)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Cargando Pizarra diaria...", fontSize = 14.sp, color = IosLabelSecondary)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = IosSystemBlue,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = "Cargando Pizarra diaria...",
+                            style = TextStyle(fontSize = 13.5.sp, color = IosLabelSecondary)
+                        )
+                    }
+                }
+            } else if (pizarraState?.miRuta?.kpis == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassCard(shape = RoundedCornerShape(26.dp))
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        NexoVectorGlyph(
+                            glyph = NexoGlyph.PIZARRA,
+                            tint = IosSystemBlue,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Text(
+                            text = "Sin datos de pizarra diaria",
+                            style = TextStyle(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosLabelPrimary
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Verifica tu conexión e intenta actualizar nuevamente.",
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                color = IosLabelSecondary,
+                                lineHeight = 18.sp
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        NexoGlassButton(
+                            text = "Actualizar",
+                            tintColor = IosSystemBlue,
+                            onClick = { viewModel.fetchPizarraResumen() }
+                        )
                     }
                 }
             } else {
@@ -419,22 +453,16 @@ fun PizarraScreen(
                                 text = "INDICADORES DE DESEMPEÑO",
                                 style = TextStyle(
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = IosLabelSecondary,
-                                    letterSpacing = 0.5.sp
+                                    letterSpacing = 0.6.sp
                                 )
                             )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(scoreColor.copy(alpha = 0.14f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = "$score / 80 pts",
-                                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = scoreColor)
-                                )
-                            }
+                            NexoStatusPill(
+                                text = "$score / 80 pts",
+                                accentColor = scoreColor,
+                                showDot = true
+                            )
                         }
 
                         Column(
@@ -474,8 +502,8 @@ private fun VisualKpiTile(
 ) {
     Column(
         modifier = modifier
-            .glassCard(shape = RoundedCornerShape(18.dp))
-            .padding(horizontal = 11.dp, vertical = 12.dp),
+            .glassCard(shape = RoundedCornerShape(22.dp))
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -585,7 +613,7 @@ private fun VisualKpiTile(
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = IosLabelSecondary
-                ),
+                ).tabular(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -593,9 +621,9 @@ private fun VisualKpiTile(
             Spacer(modifier = Modifier.width(4.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(item.accentColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = item.puntosLabel,
@@ -603,7 +631,7 @@ private fun VisualKpiTile(
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = item.accentColor
-                    ),
+                    ).tabular(),
                     maxLines = 1
                 )
             }
@@ -735,7 +763,7 @@ private fun MiniAnalogClockChart(
         Column(horizontalAlignment = Alignment.Start) {
             Text(
                 text = timeText,
-                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = color),
+                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color).tabular(),
                 maxLines = 1
             )
             Text(
@@ -826,7 +854,7 @@ private fun MiniDualVisitRingsChart(
 
             Text(
                 text = weightedPctText,
-                style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = IosLabelPrimary),
+                style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary).tabular(),
                 maxLines = 1
             )
         }
@@ -837,14 +865,14 @@ private fun MiniDualVisitRingsChart(
         ) {
             Text(
                 text = weightedText,
-                style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = IosLabelPrimary),
+                style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary).tabular(),
                 maxLines = 1
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(IosSystemBlue))
                 Text(
                     text = "App $appVisits/$planVisits",
-                    style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary),
+                    style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary).tabular(),
                     maxLines = 1
                 )
             }
@@ -852,7 +880,7 @@ private fun MiniDualVisitRingsChart(
                 Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(IosSystemGreen))
                 Text(
                     text = "Web $webVisits/$planVisits",
-                    style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary),
+                    style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary).tabular(),
                     maxLines = 1
                 )
             }
@@ -936,17 +964,17 @@ private fun MiniTargetBarsChart(
         ) {
             Text(
                 text = pctText,
-                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = color),
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = color).tabular(),
                 maxLines = 1
             )
             Text(
                 text = "Hoy $valueLabel",
-                style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary),
+                style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary).tabular(),
                 maxLines = 1
             )
             Text(
                 text = "Meta $goalLabel",
-                style = TextStyle(fontSize = 9.sp, color = IosLabelSecondary),
+                style = TextStyle(fontSize = 9.sp, color = IosLabelSecondary).tabular(),
                 maxLines = 1
             )
         }
@@ -1039,7 +1067,7 @@ private fun MiniSemiGaugeChart(
         ) {
             Text(
                 text = centerText,
-                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = IosLabelPrimary),
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary).tabular(),
                 maxLines = 1
             )
             Text(
@@ -1072,7 +1100,7 @@ private fun MiniStackedMin70Chart(
     ) {
         Text(
             text = centerText,
-            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = IosLabelPrimary)
+            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary).tabular()
         )
 
         // Barra apilada verde / roja
@@ -1113,16 +1141,32 @@ private fun MiniStackedMin70Chart(
         // Mini leyendas de conteo
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "✓ $positiveCount sobre",
-                style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = IosSystemGreen)
-            )
-            Text(
-                text = "✕ $negativeCount bajo",
-                style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (negativeCount > 0) IosSystemRed else IosLabelSecondary)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(IosSystemGreen))
+                Text(
+                    text = "$positiveCount sobre",
+                    style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = IosSystemGreen).tabular()
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(if (negativeCount > 0) IosSystemRed else IosLabelSecondary)
+                )
+                Text(
+                    text = "$negativeCount bajo",
+                    style = TextStyle(
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (negativeCount > 0) IosSystemRed else IosLabelSecondary
+                    ).tabular()
+                )
+            }
         }
     }
 }
@@ -1151,7 +1195,7 @@ private fun MiniBulletTargetChart(
         ) {
             Text(
                 text = pctText,
-                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = color)
+                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = color).tabular()
             )
             Text(
                 text = "tasa",
@@ -1265,7 +1309,7 @@ private fun MiniWaffleMatrixChart(
     ) {
         Text(
             text = pctText,
-            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = color)
+            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = color).tabular()
         )
 
         Canvas(

@@ -31,7 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.tabular
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -79,21 +81,11 @@ fun SemaforoDesempenoCard(
                     letterSpacing = 0.6.sp
                 )
             )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(activeColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = result.etiquetaEstado,
-                    style = TextStyle(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = activeColor
-                    )
-                )
-            }
+            NexoStatusPill(
+                text = result.etiquetaEstado,
+                accentColor = activeColor,
+                showDot = true
+            )
         }
 
         // Cuerpo: Semáforo vertical a la izquierda + métricas y barra de ritmo a la derecha
@@ -121,10 +113,10 @@ fun SemaforoDesempenoCard(
                         },
                         style = TextStyle(
                             fontSize = 28.sp,
-                            fontWeight = FontWeight.Black,
+                            fontWeight = FontWeight.Bold,
                             color = activeColor,
                             lineHeight = 30.sp
-                        )
+                        ).tabular()
                     )
                     Text(
                         text = when (result.estadoJornada) {
@@ -148,7 +140,7 @@ fun SemaforoDesempenoCard(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = IosColors.LabelPrimary
-                    )
+                    ).tabular()
                 )
 
                 // Barra comparativa: Desempeño ponderado (barra) vs Avance del horario (pin vertical)

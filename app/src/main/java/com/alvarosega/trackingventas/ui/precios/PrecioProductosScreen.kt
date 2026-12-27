@@ -1,23 +1,21 @@
 package com.alvarosega.trackingventas.ui.precios
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,21 +23,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alvarosega.trackingventas.data.remote.dto.ProductoPrecioItem
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassInputField
+import com.alvarosega.trackingventas.ui.theme.NexoTopBar
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
-import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassPillButton
 import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
+import com.alvarosega.trackingventas.ui.theme.glassTintedButton
+import com.alvarosega.trackingventas.ui.theme.tabular
 import java.util.Locale
 
 private val IosSystemBlue get() = IosColors.SystemBlue
@@ -61,7 +62,6 @@ fun PrecioProductosScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
-    val keyboardController = LocalSoftwareKeyboardController.current
 
     Column(
         modifier = Modifier
@@ -71,132 +71,53 @@ fun PrecioProductosScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // Barra Superior Glass con botón Actualizar (ETag / 304)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp)
-                .glassBar()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onNavigateBack() }
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Atrás",
+        NexoTopBar(
+            title = "Precios",
+            onNavigateBack = onNavigateBack,
+            actions = {
+                NexoGlassCircleButton(
+                    onClick = { viewModel.refresh() },
+                    contentDescription = "Actualizar catálogo",
+                    icon = Icons.Default.Refresh,
                     tint = IosSystemBlue,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Inicio",
-                    style = TextStyle(fontSize = 15.sp, color = IosSystemBlue)
+                    enabled = !isLoading,
+                    isLoading = isRefreshing
                 )
             }
-
-            Text(
-                text = "Precio Productos",
-                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
-            )
-
-            Box(
-                modifier = Modifier.width(56.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                if (isRefreshing) {
-                    CircularProgressIndicator(
-                        color = IosSystemBlue,
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    IconButton(
-                        onClick = { viewModel.refresh() },
-                        enabled = !isLoading,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Actualizar catálogo",
-                            tint = IosSystemBlue,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Búsqueda instantánea en memoria (nombre, categoría o código de barras)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .glassCard(shape = RoundedCornerShape(14.dp), elevation = 3.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Buscar",
-                    tint = IosSystemBlue,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = "Nombre, categoría o código de barras...",
-                            style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+            NexoGlassInputField(
+                value = searchQuery,
+                onValueChange = { viewModel.onSearchQueryChange(it) },
+                placeholder = "Nombre, categoría o código de barras...",
+                leadingIcon = Icons.Default.Search,
+                trailingContent = if (searchQuery.isNotEmpty()) {
+                    {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(IosFillQuaternary)
+                                .clickable { viewModel.onSearchQueryChange("") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Limpiar búsqueda",
+                                tint = IosLabelSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
                     }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { viewModel.onSearchQueryChange(it) },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = IosLabelPrimary
-                        ),
-                        cursorBrush = SolidColor(IosSystemBlue),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = { keyboardController?.hide() }
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = { viewModel.onSearchQueryChange("") },
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Limpiar búsqueda",
-                            tint = IosLabelSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
+                } else null
+            )
 
             // Chips de categorías (filtrado local instantáneo)
             if (categorias.isNotEmpty()) {
@@ -245,7 +166,7 @@ fun PrecioProductosScreen(
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = IosLabelSecondary
-                        )
+                        ).tabular()
                     )
                 }
             }
@@ -255,22 +176,32 @@ fun PrecioProductosScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(IosColors.SystemOrangeLight)
+                        .glassSubtleCard(
+                            shape = RoundedCornerShape(14.dp),
+                            borderColor = IosColors.SystemOrange.copy(alpha = 0.45f)
+                        )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = errorMessage ?: "",
-                        style = TextStyle(fontSize = 12.sp, color = IosColors.SystemOrange, fontWeight = FontWeight.Medium),
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            color = IosColors.SystemOrange,
+                            fontWeight = FontWeight.Medium
+                        ),
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = "Reintentar",
-                        style = TextStyle(fontSize = 12.sp, color = IosSystemBlue, fontWeight = FontWeight.Bold),
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            color = IosSystemBlue,
+                            fontWeight = FontWeight.Bold
+                        ),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { viewModel.refresh() }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
@@ -286,12 +217,18 @@ fun PrecioProductosScreen(
                             .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = IosSystemBlue)
-                            Spacer(modifier = Modifier.height(10.dp))
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = IosSystemBlue,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(28.dp)
+                            )
                             Text(
                                 text = "Descargando catálogo de precios...",
-                                style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary)
+                                style = TextStyle(fontSize = 13.5.sp, color = IosLabelSecondary)
                             )
                         }
                     }
@@ -307,10 +244,10 @@ fun PrecioProductosScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .glassCard(shape = RoundedCornerShape(18.dp))
-                                .padding(20.dp),
+                                .glassCard(shape = RoundedCornerShape(24.dp))
+                                .padding(22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
                                 text = errorMessage ?: "No se pudo cargar el catálogo",
@@ -321,13 +258,11 @@ fun PrecioProductosScreen(
                                 ),
                                 textAlign = TextAlign.Center
                             )
-                            Button(
-                                onClick = { viewModel.refresh() },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = IosSystemBlue)
-                            ) {
-                                Text("Reintentar", color = Color.White, fontWeight = FontWeight.Bold)
-                            }
+                            NexoGlassButton(
+                                text = "Reintentar",
+                                tintColor = IosSystemBlue,
+                                onClick = { viewModel.refresh() }
+                            )
                         }
                     }
                 }
@@ -339,19 +274,27 @@ fun PrecioProductosScreen(
                             .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = if (searchQuery.isNotBlank()) {
-                                "No se encontraron productos para \"${searchQuery.trim()}\""
-                            } else {
-                                "No hay productos que coincidan con los filtros seleccionados"
-                            },
-                            style = TextStyle(
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = IosLabelSecondary
-                            ),
-                            textAlign = TextAlign.Center
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassSubtleCard(shape = RoundedCornerShape(22.dp))
+                                .padding(horizontal = 24.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = if (searchQuery.isNotBlank()) {
+                                    "No se encontraron productos para \"${searchQuery.trim()}\""
+                                } else {
+                                    "No hay productos que coincidan con los filtros seleccionados"
+                                },
+                                style = TextStyle(
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = IosLabelSecondary
+                                ),
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
 
@@ -360,7 +303,7 @@ fun PrecioProductosScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
                         itemsIndexed(
@@ -384,23 +327,27 @@ private fun FilterPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .height(32.dp)
             .then(
                 if (selected) {
-                    Modifier.background(IosSystemBlue)
+                    Modifier.glassTintedButton(
+                        accentStart = IosSystemBlue,
+                        accentEnd = IosSystemBlue.copy(alpha = 0.84f),
+                        shape = RoundedCornerShape(50)
+                    )
                 } else {
-                    Modifier.glassSubtleCard(shape = RoundedCornerShape(12.dp))
+                    Modifier.glassPillButton(shape = RoundedCornerShape(50))
                 }
             )
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 13.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = TextStyle(
                 fontSize = 11.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) Color.White else IosLabelPrimary
             ),
             maxLines = 1
@@ -420,9 +367,9 @@ private fun ProductoPrecioRowCard(item: ProductoPrecioItem) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(16.dp), elevation = 3.dp)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .glassCard(shape = RoundedCornerShape(20.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
@@ -442,12 +389,12 @@ private fun ProductoPrecioRowCard(item: ProductoPrecioItem) {
             }
             if (metaParts.isNotEmpty()) {
                 Text(
-                    text = metaParts.joinToString(" • "),
+                    text = metaParts.joinToString(" · "),
                     style = TextStyle(
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         color = IosLabelSecondary
-                    ),
+                    ).tabular(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -462,10 +409,8 @@ private fun ProductoPrecioRowCard(item: ProductoPrecioItem) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(IosFillQuaternary)
-                    .border(0.5.dp, IosColors.BorderSubtle.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .glassSubtleCard(shape = RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -483,7 +428,7 @@ private fun ProductoPrecioRowCard(item: ProductoPrecioItem) {
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (item.precioLista != null) IosLabelPrimary else IosLabelSecondary
-                    )
+                    ).tabular()
                 )
             }
 
@@ -491,18 +436,13 @@ private fun ProductoPrecioRowCard(item: ProductoPrecioItem) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (item.precioMarcaje != null) IosSystemBlue.copy(alpha = 0.10f)
-                        else IosFillQuaternary
+                    .glassSubtleCard(
+                        shape = RoundedCornerShape(12.dp),
+                        borderColor = if (item.precioMarcaje != null) {
+                            IosSystemBlue.copy(alpha = 0.40f)
+                        } else null
                     )
-                    .border(
-                        0.5.dp,
-                        if (item.precioMarcaje != null) IosSystemBlue.copy(alpha = 0.25f)
-                        else IosColors.BorderSubtle.copy(alpha = 0.35f),
-                        RoundedCornerShape(10.dp)
-                    )
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -520,7 +460,7 @@ private fun ProductoPrecioRowCard(item: ProductoPrecioItem) {
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (item.precioMarcaje != null) IosSystemBlue else IosLabelSecondary
-                    )
+                    ).tabular()
                 )
             }
         }

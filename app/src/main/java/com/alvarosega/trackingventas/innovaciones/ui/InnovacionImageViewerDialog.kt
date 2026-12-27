@@ -49,6 +49,8 @@ import com.alvarosega.trackingventas.innovaciones.data.remote.dto.InnovacionDto
 import com.alvarosega.trackingventas.innovaciones.data.remote.dto.InnovacionFotoDto
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.glassBar
+import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
+import com.alvarosega.trackingventas.ui.theme.tabular
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -446,9 +448,7 @@ internal fun InnovacionPricesRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(IosColors.FillQuaternary)
-                .border(0.5.dp, IosColors.BorderSubtle.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                .glassSubtleCard(shape = RoundedCornerShape(12.dp))
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -463,19 +463,16 @@ internal fun InnovacionPricesRow(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (precioLista != null) IosColors.LabelPrimary else IosColors.LabelSecondary
-                )
+                ).tabular()
             )
         }
 
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (precioMarcaje != null) IosColors.SystemBlue.copy(alpha = 0.10f) else IosColors.FillQuaternary)
-                .border(
-                    0.5.dp,
-                    if (precioMarcaje != null) IosColors.SystemBlue.copy(alpha = 0.25f) else IosColors.BorderSubtle.copy(alpha = 0.35f),
-                    RoundedCornerShape(10.dp)
+                .glassSubtleCard(
+                    shape = RoundedCornerShape(12.dp),
+                    borderColor = if (precioMarcaje != null) IosColors.SystemBlue.copy(alpha = 0.40f) else null
                 )
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -495,7 +492,7 @@ internal fun InnovacionPricesRow(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (precioMarcaje != null) IosColors.SystemBlue else IosColors.LabelSecondary
-                )
+                ).tabular()
             )
         }
     }
