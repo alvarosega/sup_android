@@ -69,7 +69,6 @@ fun HomeScreen(
     onNavigateToHistorialAltas: () -> Unit = {},
     onNavigateToPrecioProductos: () -> Unit = {},
     viewModel: MainMapViewModel = hiltViewModel(),
-    rechazosViewModel: com.alvarosega.trackingventas.ui.rechazos.PedidosRechazadosViewModel = hiltViewModel(),
     pizarraViewModel: com.alvarosega.trackingventas.ui.pizarra.PizarraViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -78,7 +77,7 @@ fun HomeScreen(
     val workdayLimitTime by viewModel.workdayLimitTime.collectAsState()
     val workdayStatus by viewModel.workdayStatus.collectAsState()
     val statusMsg by viewModel.statusMessage.collectAsState()
-    val pendingRechazosCount by rechazosViewModel.pendingRechazosCount.collectAsState()
+    val pendingRechazosCount by viewModel.pendingRechazosCount.collectAsState()
     val activeModules by viewModel.activeModules.collectAsState()
     val edicionesResumen by viewModel.edicionesResumen.collectAsState()
     val pizarraState by pizarraViewModel.pizarraState.collectAsState()
@@ -110,7 +109,7 @@ fun HomeScreen(
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 viewModel.checkWorkdayStatus(forceRefresh = false)
                 viewModel.fetchEdicionesResumen()
-                rechazosViewModel.fetchPreventasPendientes()
+                viewModel.fetchPedidosRechazadosResumen()
                 pizarraViewModel.fetchPizarraResumen()
                 SyncScheduler.enqueueAllPendingSyncs(context)
             }
@@ -264,7 +263,8 @@ fun HomeScreen(
                                 viewModel.syncPlanRuteo(forceRefresh = true)
                                 viewModel.fetchFronteraRuta(forceRefresh = true)
                                 viewModel.checkWorkdayStatus(forceRefresh = true)
-                                rechazosViewModel.fetchPreventasPendientes()
+                                viewModel.fetchEdicionesResumen()
+                                viewModel.fetchPedidosRechazadosResumen()
                                 pizarraViewModel.fetchPizarraResumen()
                                 SyncScheduler.enqueueAllPendingSyncs(context)
                                 Toast.makeText(context, "Sincronizando permisos y envíos pendientes...", Toast.LENGTH_SHORT).show()

@@ -94,15 +94,22 @@ interface VisitaApiService {
     ): Response<ResponseBody>
 
     // ----------------------------------------------------
-    // PEDIDOS RECHAZADOS ENDPOINTS
+    // PEDIDOS RECHAZADOS ENDPOINTS (/api/pedidos-rechazados/*)
     // ----------------------------------------------------
 
+    @Headers("Accept: application/json")
+    @GET("api/pedidos-rechazados/resumen")
+    suspend fun getPedidosRechazadosResumen(): Response<com.alvarosega.trackingventas.data.remote.dto.PedidosRechazadosResumenResponseDto>
+
+    @Headers("Accept: application/json")
     @GET("api/pedidos-rechazados/motivos")
     suspend fun getMotivosRechazo(): Response<com.alvarosega.trackingventas.data.remote.dto.MotivosResponseDto>
 
+    @Headers("Accept: application/json")
     @GET("api/pedidos-rechazados/distribuidores")
     suspend fun getDistribuidores(): Response<com.alvarosega.trackingventas.data.remote.dto.DistribuidoresResponseDto>
 
+    @Headers("Accept: application/json")
     @GET("api/pedidos-rechazados/preventas-pendientes")
     suspend fun getPreventasPendientes(
         @Query("cliente_id") clienteId: String? = null,
@@ -125,9 +132,11 @@ interface VisitaApiService {
         @Body body: MultipartBody
     ): Response<ResponseBody>
 
+    @Headers("Accept: application/json")
     @GET("api/pedidos-rechazados/historial")
     suspend fun getHistorialRechazos(
-        @Query("fecha") fecha: String? = null
+        @Query("fecha") fecha: String? = null,
+        @Query("dias") dias: Int? = 30
     ): Response<com.alvarosega.trackingventas.data.remote.dto.HistorialResponseDto>
 
     // ----------------------------------------------------

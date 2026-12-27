@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -81,11 +82,21 @@ fun PedidosRechazadosScreen(
     val itemsState by viewModel.itemsState.collectAsState()
     val capturedPhotoFile by viewModel.capturedPhotoFile.collectAsState()
     val isLoadingPreventas by viewModel.isLoadingPreventas.collectAsState()
+    val historialRechazos by viewModel.historialRechazos.collectAsState()
+    val isLoadingHistorial by viewModel.isLoadingHistorial.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
     val distribuidoresList by viewModel.distribuidoresList.collectAsState()
     val selectedDistribuidor by viewModel.selectedDistribuidor.collectAsState()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: Preventas Pendientes, 1: Historial Local
+    val pendingLocalRechazos = remember(localRechazos) {
+        localRechazos.filter { !it.isSynced }
+    }
+    val historialCount = remember(historialRechazos, pendingLocalRechazos, localRechazos) {
+        if (historialRechazos.isNotEmpty()) pendingLocalRechazos.size + historialRechazos.size
+        else localRechazos.size
+    }
+
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: Preventas Pendientes, 1: Historial (30 días + local pendiente)
     var pendingFilter by remember { mutableStateOf("TODOS") } // "TODOS", "PARCIAL", "TOTAL"
     var showCameraPreview by remember { mutableStateOf(false) }
     var showJustifySheet by remember { mutableStateOf(false) }
@@ -112,6 +123,12 @@ fun PedidosRechazadosScreen(
 
     LaunchedEffect(Unit) {
         viewModel.fetchPreventasPendientes()
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 1) {
+            viewModel.fetchHistorialRechazos(dias = 30)
+        }
     }
 
     LaunchedEffect(statusMsg) {
@@ -177,7 +194,29 @@ fun PedidosRechazadosScreen(
                 style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
             )
 
-            Box(modifier = Modifier.width(60.dp))
+            Box(
+                modifier = Modifier
+                    .width(60.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                IconButton(
+                    onClick = {
+                        if (selectedTab == 0) {
+                            viewModel.fetchPreventasPendientes()
+                        } else {
+                            viewModel.fetchHistorialRechazos(dias = 30)
+                        }
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Actualizar",
+                        tint = IosSystemBlue,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
 
         // SEGMENTED CONTROL TABS
@@ -218,7 +257,7 @@ fun PedidosRechazadosScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Historial (${localRechazos.size})",
+                    text = "Historial ($historialCount)",
                     style = TextStyle(
                         fontSize = 13.sp,
                         fontWeight = if (selectedTab == 1) FontWeight.SemiBold else FontWeight.Normal,
@@ -444,65 +483,136 @@ fun PedidosRechazadosScreen(
             }
         }
     } else {
-            // TAB 1: HISTORIAL LOCAL DE JUSTIFICACIONES
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                if (localRechazos.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Sin justificaciones de rechazo registradas localmente", color = IosLabelSecondary, fontSize = 14.sp)
-                        }
+            // TAB 1: HISTORIAL DE JUSTIFICACIONES (Últimos 30 días desde backend + pendientes locales)
+            if (isLoadingHistorial && historialRechazos.isEmpty() && localRechazos.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = IosSystemBlue)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("Cargando historial de rechazos...", color = IosLabelSecondary, fontSize = 14.sp)
                     }
-                } else {
-                    items(localRechazos) { rechazo ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassCard(shape = RoundedCornerShape(16.dp))
-                                .padding(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = rechazo.clienteNombre ?: "Cliente #${rechazo.clienteId}",
-                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
-                                )
+                }
+            } else {
+                val showRemote = historialRechazos.isNotEmpty()
+                val localToDisplay = if (showRemote) pendingLocalRechazos else localRechazos
 
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (rechazo.isSynced) IosColors.SystemGreenLight else IosColors.SystemOrangeLight)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    if (localToDisplay.isEmpty() && historialRechazos.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Sin justificaciones de rechazo en los últimos 30 días", color = IosLabelSecondary, fontSize = 14.sp)
+                            }
+                        }
+                    } else {
+                        // Registros locales pendientes de sincronizar (o historial local si no hay conexión)
+                        items(localToDisplay, key = { "local_${it.uuid}" }) { rechazo ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassCard(shape = RoundedCornerShape(16.dp))
+                                    .padding(16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (rechazo.isSynced) "Sincronizado" else "Pendiente Sync",
-                                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (rechazo.isSynced) IosSystemGreen else IosSystemOrange)
+                                        text = rechazo.clienteNombre ?: "Cliente #${rechazo.clienteId}",
+                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (rechazo.isSynced) IosColors.SystemGreenLight else IosColors.SystemOrangeLight)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = if (rechazo.isSynced) "Sincronizado" else "Pendiente Sync",
+                                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (rechazo.isSynced) IosSystemGreen else IosSystemOrange)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("Motivo: ${rechazo.motivo} • Tipo: ${rechazo.tipoRechazo}", fontSize = 13.sp, color = IosSystemRed, fontWeight = FontWeight.SemiBold)
+                                Text("Fecha: ${rechazo.fechaRechazo}", fontSize = 12.sp, color = IosLabelSecondary)
+                                if (!rechazo.nroPreventa.isNullOrBlank()) {
+                                    Text("Preventa: #${rechazo.nroPreventa}", fontSize = 12.sp, color = IosSystemBlue)
+                                }
+                                if (!rechazo.comentarios.isNullOrBlank()) {
+                                    Text("Obs: ${rechazo.comentarios}", fontSize = 12.sp, color = IosLabelSecondary)
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        // Historial remoto (GET /api/pedidos-rechazados/historial?dias=30)
+                        items(historialRechazos, key = { "remote_${it.id}_${it.uuid}" }) { item ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassCard(shape = RoundedCornerShape(16.dp))
+                                    .padding(16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = item.clienteNombre ?: "Cliente #${item.clienteId}",
+                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(IosColors.SystemGreenLight)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "Sincronizado",
+                                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosSystemGreen)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Motivo: ${item.motivo}${item.tipoRechazo?.let { " • Tipo: $it" } ?: ""}",
+                                    fontSize = 13.sp,
+                                    color = IosSystemRed,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                item.fechaRechazo?.takeIf { it.isNotBlank() }?.let { fecha ->
+                                    Text("Fecha: $fecha", fontSize = 12.sp, color = IosLabelSecondary)
+                                }
+                                item.nroPreventa?.let { nro ->
+                                    Text("Preventa: #$nro", fontSize = 12.sp, color = IosSystemBlue)
+                                }
+                                if ((item.montoTotalRechazado ?: 0.0) > 0.0 || (item.totalItemsRechazados ?: 0) > 0) {
+                                    Text(
+                                        text = "Rechazado: Bs. ${item.montoTotalRechazado ?: 0.0} (${item.totalItemsRechazados ?: item.items.size} ítems)",
+                                        fontSize = 12.sp,
+                                        color = IosLabelSecondary
                                     )
                                 }
                             }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text("Motivo: ${rechazo.motivo} • Tipo: ${rechazo.tipoRechazo}", fontSize = 13.sp, color = IosSystemRed, fontWeight = FontWeight.SemiBold)
-                            Text("Fecha: ${rechazo.fechaRechazo}", fontSize = 12.sp, color = IosLabelSecondary)
-                            if (!rechazo.nroPreventa.isNullOrBlank()) {
-                                Text("Preventa: #${rechazo.nroPreventa}", fontSize = 12.sp, color = IosSystemBlue)
-                            }
-                            if (!rechazo.comentarios.isNullOrBlank()) {
-                                Text("Obs: ${rechazo.comentarios}", fontSize = 12.sp, color = IosLabelSecondary)
-                            }
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
             }

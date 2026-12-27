@@ -2,6 +2,16 @@ package com.alvarosega.trackingventas.data.remote.dto
 
 import com.google.gson.annotations.SerializedName
 
+/**
+ * Nivel 1 — Respuesta de GET /api/pedidos-rechazados/resumen (ETag / 304 Not Modified).
+ */
+data class PedidosRechazadosResumenResponseDto(
+    @SerializedName("total_pendientes") val totalPendientes: Int = 0
+)
+
+/**
+ * Respuesta de GET /api/pedidos-rechazados/motivos (cacheable, ETag / 304).
+ */
 data class MotivosResponseDto(
     @SerializedName("success") val success: Boolean = true,
     @SerializedName("motivos") val motivos: List<MotivoRechazoDto> = emptyList()
@@ -13,9 +23,14 @@ data class MotivoRechazoDto(
     @SerializedName("nombre") val nombre: String
 )
 
+/**
+ * Respuesta de GET /api/pedidos-rechazados/distribuidores (cacheable, ETag / 304).
+ * Devuelve únicamente { success, total, data: [...] }.
+ */
 data class DistribuidoresResponseDto(
     @SerializedName("success") val success: Boolean = true,
-    @SerializedName("distribuidores") val distribuidores: List<DistribuidorDto> = emptyList()
+    @SerializedName("total") val total: Int = 0,
+    @SerializedName("data") val data: List<DistribuidorDto> = emptyList()
 )
 
 data class DistribuidorDto(
@@ -23,11 +38,15 @@ data class DistribuidorDto(
     @SerializedName("nombre") val nombre: String
 )
 
+/**
+ * Respuesta de GET /api/pedidos-rechazados/preventas-pendientes (ETag / 304).
+ * Devuelve únicamente { success, total, filtros, data: [...] }.
+ */
 data class PreventasPendientesResponseDto(
     @SerializedName("success") val success: Boolean = true,
     @SerializedName("total") val total: Int = 0,
     @SerializedName("filtros") val filtros: Map<String, Any>? = null,
-    @SerializedName(value = "data", alternate = ["preventas"]) val data: List<PreventaPendienteDto> = emptyList()
+    @SerializedName("data") val data: List<PreventaPendienteDto> = emptyList()
 )
 
 data class PreventaPendienteDto(
@@ -64,7 +83,7 @@ data class PreventaItemDto(
     @SerializedName("cantidad_rechazada") val cantidadRechazada: Int? = 0,
     @SerializedName(value = "precio_unitario", alternate = ["precio"]) val precioUnitario: Double = 0.0,
     @SerializedName("monto_preventa") val montoPreventa: Double? = 0.0,
-    @SerializedName(value = "monto_facturado", alternate = ["monto_final"]) val montoFacturado: Double? = 0.0,
+    @SerializedName("monto_facturado", alternate = ["monto_final"]) val montoFacturado: Double? = 0.0,
     @SerializedName("monto_rechazado") val montoRechazado: Double? = 0.0,
     @SerializedName("es_parcial") val esParcial: Boolean? = false,
     @SerializedName("es_totalmente_rechazado") val esTotalmenteRechazado: Boolean? = false,
@@ -84,33 +103,38 @@ data class RechazoItemPayloadDto(
 )
 
 data class PedidoRechazadoResponseDto(
-    @SerializedName("id") val id: Long,
-    @SerializedName("uuid") val uuid: String,
-    @SerializedName("nro_preventa") val nroPreventa: Long?,
-    @SerializedName("cliente_id") val clienteId: String,
-    @SerializedName(value = "cliente_nombre", alternate = ["cliente"]) val clienteNombre: String?,
-    @SerializedName("vendedor") val vendedor: String?,
-    @SerializedName("ruta") val ruta: String?,
-    @SerializedName("motivo") val motivo: String,
-    @SerializedName("tipo_rechazo") val tipoRechazo: String?,
-    @SerializedName("total_items_rechazados") val totalItemsRechazados: Int?,
-    @SerializedName("monto_total_rechazado") val montoTotalRechazado: Double?,
-    @SerializedName("photo_url") val photoUrl: String?,
-    @SerializedName(value = "fecha_rechazo", alternate = ["created_at"]) val fechaRechazo: String?,
+    @SerializedName("id") val id: Long = 0L,
+    @SerializedName("uuid") val uuid: String = "",
+    @SerializedName("nro_preventa") val nroPreventa: Long? = null,
+    @SerializedName("cliente_id") val clienteId: String = "",
+    @SerializedName(value = "cliente_nombre", alternate = ["cliente"]) val clienteNombre: String? = null,
+    @SerializedName("vendedor") val vendedor: String? = null,
+    @SerializedName("ruta") val ruta: String? = null,
+    @SerializedName("motivo") val motivo: String = "",
+    @SerializedName("tipo_rechazo") val tipoRechazo: String? = null,
+    @SerializedName("total_items_rechazados") val totalItemsRechazados: Int? = null,
+    @SerializedName("monto_total_rechazado") val montoTotalRechazado: Double? = null,
+    @SerializedName("photo_url") val photoUrl: String? = null,
+    @SerializedName(value = "fecha_rechazo", alternate = ["created_at"]) val fechaRechazo: String? = null,
     @SerializedName("items") val items: List<PedidoRechazadoItemResponseDto> = emptyList()
 )
 
 data class PedidoRechazadoItemResponseDto(
-    @SerializedName("id") val id: Long,
-    @SerializedName("producto_id") val productoId: Long,
-    @SerializedName("producto_nombre") val productoNombre: String,
-    @SerializedName("cantidad_rechazada") val cantidadRechazada: Int,
-    @SerializedName("monto_rechazado") val montoRechazado: Double?
+    @SerializedName("id") val id: Long = 0L,
+    @SerializedName("producto_id") val productoId: Long = 0L,
+    @SerializedName("producto_nombre") val productoNombre: String = "",
+    @SerializedName("cantidad_rechazada") val cantidadRechazada: Int = 0,
+    @SerializedName("monto_rechazado") val montoRechazado: Double? = null
 )
 
+/**
+ * Respuesta de GET /api/pedidos-rechazados/historial (ETag / 304).
+ * Devuelve únicamente { success, fecha, dias, total, data: [...] }.
+ */
 data class HistorialResponseDto(
     @SerializedName("success") val success: Boolean = true,
     @SerializedName("fecha") val fecha: String? = null,
+    @SerializedName("dias") val dias: Int? = 30,
     @SerializedName("total") val total: Int = 0,
-    @SerializedName(value = "data", alternate = ["rechazos"]) val data: List<PedidoRechazadoResponseDto> = emptyList()
+    @SerializedName("data") val data: List<PedidoRechazadoResponseDto> = emptyList()
 )

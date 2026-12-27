@@ -13,6 +13,7 @@ import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.DistribuidorDto
 import com.alvarosega.trackingventas.data.remote.dto.MotivoRechazoDto
+import com.alvarosega.trackingventas.data.remote.dto.PedidoRechazadoResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.PreventaItemDto
 import com.alvarosega.trackingventas.data.remote.dto.PreventaPendienteDto
 import com.alvarosega.trackingventas.data.remote.dto.RechazoItemPayloadDto
@@ -111,6 +112,12 @@ class PedidosRechazadosViewModel @Inject constructor(
     private val _isLoadingPreventas = MutableStateFlow(false)
     val isLoadingPreventas: StateFlow<Boolean> = _isLoadingPreventas.asStateFlow()
 
+    private val _historialRechazos = MutableStateFlow<List<PedidoRechazadoResponseDto>>(emptyList())
+    val historialRechazos: StateFlow<List<PedidoRechazadoResponseDto>> = _historialRechazos.asStateFlow()
+
+    private val _isLoadingHistorial = MutableStateFlow(false)
+    val isLoadingHistorial: StateFlow<Boolean> = _isLoadingHistorial.asStateFlow()
+
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
@@ -121,17 +128,27 @@ class PedidosRechazadosViewModel @Inject constructor(
         loadMotivos()
         loadDistribuidores()
         loadLocalClients()
-        fetchPreventasPendientes()
     }
 
     fun loadMotivos() {
+        val cached = sessionPreferences.getMotivosRechazoDirect()
+        if (cached.isNotEmpty()) {
+            _motivosList.value = cached
+        }
+        if (!sessionPreferences.shouldFetchMotivosRechazo()) {
+            return
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = apiService.getMotivosRechazo()
                 Log.d(TAG, "getMotivosRechazo HTTP Code: ${response.code()}")
                 if (response.isSuccessful && response.body() != null) {
                     val list = response.body()!!.motivos
-                    _motivosList.value = list
+                    if (list.isNotEmpty()) {
+                        sessionPreferences.saveMotivosRechazo(list)
+                        _motivosList.value = list
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error cargando catálogo de motivos", e)
@@ -140,16 +157,44 @@ class PedidosRechazadosViewModel @Inject constructor(
     }
 
     fun loadDistribuidores() {
+        val cached = sessionPreferences.getDistribuidoresRechazoDirect()
+        if (cached.isNotEmpty()) {
+            _distribuidoresList.value = cached
+        }
+        if (!sessionPreferences.shouldFetchDistribuidoresRechazo()) {
+            return
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = apiService.getDistribuidores()
                 Log.d(TAG, "getDistribuidores HTTP Code: ${response.code()}")
                 if (response.isSuccessful && response.body() != null) {
-                    val list = response.body()!!.distribuidores
-                    _distribuidoresList.value = list
+                    val list = response.body()!!.data
+                    if (list.isNotEmpty()) {
+                        sessionPreferences.saveDistribuidoresRechazo(list)
+                        _distribuidoresList.value = list
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error cargando catálogo de distribuidores", e)
+            }
+        }
+    }
+
+    fun fetchHistorialRechazos(fecha: String? = null, dias: Int? = 30) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingHistorial.value = true
+            try {
+                val response = apiService.getHistorialRechazos(fecha = fecha, dias = dias)
+                Log.d(TAG, "getHistorialRechazos (fecha=$fecha, dias=$dias) HTTP Code: ${response.code()}")
+                if (response.isSuccessful && response.body() != null) {
+                    _historialRechazos.value = response.body()!!.data
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error cargando historial de pedidos rechazados", e)
+            } finally {
+                _isLoadingHistorial.value = false
             }
         }
     }

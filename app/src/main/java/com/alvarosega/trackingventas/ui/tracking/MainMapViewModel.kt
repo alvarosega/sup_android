@@ -157,6 +157,24 @@ class MainMapViewModel @Inject constructor(
         }
     }
 
+    // Nivel 1 — Badge de Pedidos Rechazados en pantalla principal (GET /api/pedidos-rechazados/resumen, ETag / 304)
+    private val _pendingRechazosCount = MutableStateFlow(0)
+    val pendingRechazosCount: StateFlow<Int> = _pendingRechazosCount.asStateFlow()
+
+    fun fetchPedidosRechazadosResumen() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val response = visitaApiService.getPedidosRechazadosResumen()
+                if (response.isSuccessful && response.body() != null) {
+                    _pendingRechazosCount.value = response.body()!!.totalPendientes.coerceAtLeast(0)
+                    Log.d("RECHAZOS_RESUMEN", "Resumen pedidos rechazados: ${_pendingRechazosCount.value} pendientes")
+                }
+            } catch (e: Exception) {
+                Log.w("RECHAZOS_RESUMEN", "No se pudo consultar GET /api/pedidos-rechazados/resumen", e)
+            }
+        }
+    }
+
     private var syncPlanJob: Job? = null
     private var detailLoadJob: Job? = null
     @Volatile
@@ -348,6 +366,7 @@ class MainMapViewModel @Inject constructor(
         syncPlanRuteo(forceRefresh = false)
         fetchFronteraRuta(forceRefresh = false)
         fetchEdicionesResumen()
+        fetchPedidosRechazadosResumen()
         forceRefreshGps(silent = true)
     }
 
@@ -631,6 +650,7 @@ class MainMapViewModel @Inject constructor(
             } finally {
                 try {
                     _edicionesResumen.value = null
+                    _pendingRechazosCount.value = 0
                     planRuteoDao.clearPlanRuteo()
                 } catch (_: Exception) {
                 }

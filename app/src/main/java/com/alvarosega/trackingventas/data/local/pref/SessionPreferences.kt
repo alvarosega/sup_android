@@ -3,8 +3,11 @@ package com.alvarosega.trackingventas.data.local.pref
 import android.content.Context
 import com.alvarosega.trackingventas.data.remote.WorkdayStatusResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.AltasCatalogosResponseDto
+import com.alvarosega.trackingventas.data.remote.dto.DistribuidorDto
+import com.alvarosega.trackingventas.data.remote.dto.MotivoRechazoDto
 import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -204,9 +207,75 @@ class SessionPreferences @Inject constructor(
         return !altasCatalogosSyncedInSession || getAltasCatalogosDirect() == null
     }
 
+    @Volatile
+    private var motivosRechazoCache: List<MotivoRechazoDto>? = null
+
+    @Volatile
+    private var motivosRechazoSyncedInSession: Boolean = false
+
+    fun saveMotivosRechazo(motivos: List<MotivoRechazoDto>) {
+        if (motivos.isEmpty()) return
+        motivosRechazoCache = motivos
+        motivosRechazoSyncedInSession = true
+        prefs.edit()
+            .putString(KEY_MOTIVOS_RECHAZO_JSON, gson.toJson(motivos))
+            .apply()
+    }
+
+    fun getMotivosRechazoDirect(): List<MotivoRechazoDto> {
+        motivosRechazoCache?.let { return it }
+        val raw = prefs.getString(KEY_MOTIVOS_RECHAZO_JSON, null) ?: return emptyList()
+        return try {
+            val type = object : TypeToken<List<MotivoRechazoDto>>() {}.type
+            val parsed: List<MotivoRechazoDto> = gson.fromJson(raw, type) ?: emptyList()
+            if (parsed.isNotEmpty()) motivosRechazoCache = parsed
+            parsed
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun shouldFetchMotivosRechazo(): Boolean {
+        return !motivosRechazoSyncedInSession || getMotivosRechazoDirect().isEmpty()
+    }
+
+    @Volatile
+    private var distribuidoresRechazoCache: List<DistribuidorDto>? = null
+
+    @Volatile
+    private var distribuidoresRechazoSyncedInSession: Boolean = false
+
+    fun saveDistribuidoresRechazo(distribuidores: List<DistribuidorDto>) {
+        if (distribuidores.isEmpty()) return
+        distribuidoresRechazoCache = distribuidores
+        distribuidoresRechazoSyncedInSession = true
+        prefs.edit()
+            .putString(KEY_DISTRIBUIDORES_RECHAZO_JSON, gson.toJson(distribuidores))
+            .apply()
+    }
+
+    fun getDistribuidoresRechazoDirect(): List<DistribuidorDto> {
+        distribuidoresRechazoCache?.let { return it }
+        val raw = prefs.getString(KEY_DISTRIBUIDORES_RECHAZO_JSON, null) ?: return emptyList()
+        return try {
+            val type = object : TypeToken<List<DistribuidorDto>>() {}.type
+            val parsed: List<DistribuidorDto> = gson.fromJson(raw, type) ?: emptyList()
+            if (parsed.isNotEmpty()) distribuidoresRechazoCache = parsed
+            parsed
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun shouldFetchDistribuidoresRechazo(): Boolean {
+        return !distribuidoresRechazoSyncedInSession || getDistribuidoresRechazoDirect().isEmpty()
+    }
+
     fun clearSession() {
         workdayFetchedInSessionDate = null
         altasCatalogosSyncedInSession = false
+        motivosRechazoSyncedInSession = false
+        distribuidoresRechazoSyncedInSession = false
         prefs.edit()
             .putBoolean(KEY_OPERATION_ACTIVE, false)
             .putString(KEY_ASSIGNED_ROUTE, "")
@@ -249,6 +318,8 @@ class SessionPreferences @Inject constructor(
         private const val KEY_RUTA_AVANCE_JSON = "key_ruta_avance_json"
         private const val KEY_DOUBLE_VISIT_CLIENT_IDS = "key_double_visit_client_ids"
         private const val KEY_ALTAS_CATALOGOS_JSON = "key_altas_catalogos_json"
+        private const val KEY_MOTIVOS_RECHAZO_JSON = "key_motivos_rechazo_json"
+        private const val KEY_DISTRIBUIDORES_RECHAZO_JSON = "key_distribuidores_rechazo_json"
 
         private val TIME_REGEX = Regex("""(\d{1,2}):(\d{2})""")
 
