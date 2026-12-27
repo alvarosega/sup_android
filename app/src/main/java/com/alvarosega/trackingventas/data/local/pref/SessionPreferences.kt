@@ -2,6 +2,7 @@ package com.alvarosega.trackingventas.data.local.pref
 
 import android.content.Context
 import com.alvarosega.trackingventas.data.remote.WorkdayStatusResponseDto
+import com.alvarosega.trackingventas.data.remote.dto.AltasCatalogosResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -167,8 +168,45 @@ class SessionPreferences @Inject constructor(
         return raw.mapNotNull { it.toLongOrNull() }.toSet()
     }
 
+    @Volatile
+    private var altasCatalogosCache: AltasCatalogosResponseDto? = null
+
+    @Volatile
+    private var altasCatalogosSyncedInSession: Boolean = false
+
+    fun saveAltasCatalogos(catalogos: AltasCatalogosResponseDto) {
+        if (!catalogos.hasData()) return
+        altasCatalogosCache = catalogos
+        altasCatalogosSyncedInSession = true
+        prefs.edit()
+            .putString(KEY_ALTAS_CATALOGOS_JSON, gson.toJson(catalogos))
+            .apply()
+    }
+
+    fun getAltasCatalogosDirect(): AltasCatalogosResponseDto? {
+        altasCatalogosCache?.let { return it }
+        val raw = prefs.getString(KEY_ALTAS_CATALOGOS_JSON, null) ?: return null
+        return try {
+            gson.fromJson(raw, AltasCatalogosResponseDto::class.java)
+                ?.takeIf { it.hasData() }
+                ?.also { altasCatalogosCache = it }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Evita re-consultar GET /api/altas/catalogos en cada apertura del formulario.
+     * Si ya se validó en la sesión actual (o se guardó en caché local y se validó vía ETag),
+     * no dispara peticiones redundantes.
+     */
+    fun shouldFetchAltasCatalogos(): Boolean {
+        return !altasCatalogosSyncedInSession || getAltasCatalogosDirect() == null
+    }
+
     fun clearSession() {
         workdayFetchedInSessionDate = null
+        altasCatalogosSyncedInSession = false
         prefs.edit()
             .putBoolean(KEY_OPERATION_ACTIVE, false)
             .putString(KEY_ASSIGNED_ROUTE, "")
@@ -210,6 +248,7 @@ class SessionPreferences @Inject constructor(
         private const val KEY_USERNAME = "username"
         private const val KEY_RUTA_AVANCE_JSON = "key_ruta_avance_json"
         private const val KEY_DOUBLE_VISIT_CLIENT_IDS = "key_double_visit_client_ids"
+        private const val KEY_ALTAS_CATALOGOS_JSON = "key_altas_catalogos_json"
 
         private val TIME_REGEX = Regex("""(\d{1,2}):(\d{2})""")
 

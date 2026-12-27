@@ -6,13 +6,9 @@ import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
-import retrofit2.http.Field
-import retrofit2.http.FormUrlEncoded
 import retrofit2.http.GET
 import retrofit2.http.Headers
-import retrofit2.http.Multipart
 import retrofit2.http.POST
-import retrofit2.http.Part
 import retrofit2.http.Query
 
 interface VisitaApiService {
@@ -75,48 +71,26 @@ interface VisitaApiService {
         @Body body: MultipartBody
     ): Response<ResponseBody>
 
-    // 1. ALTA: Envío MultipartBody dinámico y limpio (inmune a bloqueos WAF de headers binarios)
+    // ----------------------------------------------------
+    // ALTAS Y EDICIONES DE CLIENTES
+    // ----------------------------------------------------
+
     @Headers(
         "Accept: application/json",
         "User-Agent: Mozilla/5.0 (Android; Mobile; TrackingVentas)"
     )
-    @POST("api/saneamiento")
-    suspend fun storeSaneamientoMultipart(
-        @Body body: MultipartBody
-    ): Response<ResponseBody>
-
     @POST("api/altas")
     suspend fun postAlta(
         @Body body: MultipartBody
     ): Response<ResponseBody>
 
-    @POST("api/ediciones")
-    suspend fun postEdicion(
-        @Body body: MultipartBody
-    ): Response<ResponseBody>
-
-    // 2. EDICIÓN: Envío FormUrlEncoded estándar (inmune a reglas WAF de subida de archivos)
     @Headers(
         "Accept: application/json",
         "User-Agent: Mozilla/5.0 (Android; Mobile; TrackingVentas)"
     )
-    @FormUrlEncoded
-    @POST("api/saneamiento")
-    suspend fun storeSaneamientoForm(
-        @Field("tipo_registro") tipoRegistro: String,
-        @Field("route") route: String,
-        @Field("cliente") cliente: String,
-        @Field("tipo_negocio") tipoNegocio: String,
-        @Field("zona") zona: String,
-        @Field("cliente_id") clientId: Long,
-        @Field("contacto") contacto: String?,
-        @Field("telefono") telefono: String?,
-        @Field("celular") celular: String,
-        @Field("direccion") direccion: String?,
-        @Field("referencia") referencia: String?,
-        @Field("nombre_factura") nombreFactura: String,
-        @Field("nit") nit: String,
-        @Field("created_at") createdAt: String?
+    @POST("api/ediciones")
+    suspend fun postEdicion(
+        @Body body: MultipartBody
     ): Response<ResponseBody>
 
     // ----------------------------------------------------
@@ -185,25 +159,35 @@ interface VisitaApiService {
         @Body body: MultipartBody
     ): Response<ResponseBody>
 
+    @Headers("Accept: application/json")
     @GET("api/altas/catalogos")
     suspend fun getAltasCatalogos(): Response<com.alvarosega.trackingventas.data.remote.dto.AltasCatalogosResponseDto>
 
+    @Headers("Accept: application/json")
     @GET("api/altas/historial")
     suspend fun getHistorialAltas(
         @Query("dias") dias: Int? = 30,
         @Query("fecha_desde") fechaDesde: String? = null,
         @Query("fecha_hasta") fechaHasta: String? = null,
-        @Query("hora_desde") horaDesde: String? = null,
-        @Query("hora_hasta") horaHasta: String? = null,
         @Query("estado_revision") estadoRevision: String? = null,
         @Query("search") search: String? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.HistorialAltasResponseDto>
 
     @Headers("Accept: application/json")
-    @GET("api/clientes/{cliente_id}")
+    @GET("api/ediciones/cliente/{clienteId}")
     suspend fun getClienteEdicion(
-        @retrofit2.http.Path("cliente_id") clienteId: Long
+        @retrofit2.http.Path("clienteId") clienteId: Long
     ): Response<com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionResponseDto>
+
+    @Headers("Accept: application/json")
+    @GET("api/ediciones/historial")
+    suspend fun getHistorialEdiciones(
+        @Query("dias") dias: Int? = 30,
+        @Query("fecha_desde") fechaDesde: String? = null,
+        @Query("fecha_hasta") fechaHasta: String? = null,
+        @Query("estado_revision") estadoRevision: String? = null,
+        @Query("search") search: String? = null
+    ): Response<com.alvarosega.trackingventas.data.remote.dto.HistorialEdicionesResponseDto>
 
     @Headers("Accept: application/json")
     @GET("api/productos/precios")

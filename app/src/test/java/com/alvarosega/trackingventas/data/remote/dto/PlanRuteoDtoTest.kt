@@ -51,14 +51,19 @@ class PlanRuteoDtoTest {
 
         val detailJson = """
             {
-              "status": "success",
+              "success": true,
               "data": {
                 "cliente_id": 12345,
                 "cliente": "TIENDA DOÑA ROSA",
+                "ruta": "TDB 7A",
+                "zona": "ZONA SUR",
+                "documento_identidad": "1234567",
                 "direccion": "Av. Banzer Km 4",
                 "celular": "71234567",
                 "tipo_negocio": "Almacén",
-                "dia_visita": "Martes"
+                "dia": "Martes",
+                "latitud": -17.783327,
+                "longitud": -63.182140
               }
             }
         """.trimIndent()
@@ -72,6 +77,7 @@ class PlanRuteoDtoTest {
         assertEquals("71234567", merged.celular)
         assertEquals("Almacén", merged.tipoNegocio)
         assertEquals("Martes", merged.day)
+        assertEquals("ZONA SUR", merged.zona)
         assertEquals(-17.783327, merged.latitude, 0.000001)
         assertEquals(-63.182140, merged.longitude, 0.000001)
     }

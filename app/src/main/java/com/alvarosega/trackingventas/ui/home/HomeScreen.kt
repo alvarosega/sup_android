@@ -652,7 +652,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Histórico de Altas",
+                                text = "Histórico Altas / Ediciones",
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = IosLabelPrimary

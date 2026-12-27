@@ -132,14 +132,14 @@ class SaneamientoViewModel @Inject constructor(
                     }
                 }
 
-                // Consultar API Laravel GET /api/clientes/{id} para traer datos extendidos de edición
+                // Consultar API Laravel GET /api/ediciones/cliente/{clienteId} para traer datos extendidos de edición
                 try {
                     val resp = apiService.getClienteEdicion(clientId)
                     if (resp.isSuccessful && resp.body()?.data != null) {
                         val d = resp.body()!!.data!!
                         withContext(Dispatchers.Main) {
-                            val latApi = d.latitude ?: d.entrega?.latitud
-                            val lonApi = d.longitude ?: d.entrega?.longitud
+                            val latApi = d.latitud ?: d.entrega?.latitud
+                            val lonApi = d.longitud ?: d.entrega?.longitud
                             if (latApi != null && lonApi != null) {
                                 setManualLocation(latApi, lonApi, 5.0f)
                             }
@@ -147,6 +147,7 @@ class SaneamientoViewModel @Inject constructor(
                             _uiState.value = _uiState.value.copy(
                                 clienteId = d.clienteId,
                                 esEdicion = true,
+                                route = d.ruta?.takeIf { it.isNotBlank() } ?: _uiState.value.route,
                                 cliente = d.cliente ?: _uiState.value.cliente,
                                 nombres = d.nombres ?: "",
                                 apellidoPaterno = d.apellidoPaterno ?: "",
@@ -174,7 +175,7 @@ class SaneamientoViewModel @Inject constructor(
                                 gpsReady = true
                             )
                         }
-                        Log.d(TAG, "Datos de cliente #${clientId} cargados desde API de edición")
+                        Log.d(TAG, "Datos de cliente #${clientId} cargados desde GET /api/ediciones/cliente/$clientId")
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "No se pudo consultar API de edición de cliente (usando datos locales)", e)
@@ -192,25 +193,39 @@ class SaneamientoViewModel @Inject constructor(
     }
 
     fun fetchAltasCatalogos() {
+        // Aplicar inmediatamente desde caché local (no cambia) para evitar latencia y tráfico redundante
+        val cached = sessionPreferences.getAltasCatalogosDirect()
+        if (cached != null) {
+            applyCatalogos(cached)
+        }
+        if (!sessionPreferences.shouldFetchAltasCatalogos()) {
+            return
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = apiService.getAltasCatalogos()
-                if (response.isSuccessful && response.body()?.data != null) {
-                    val cat = response.body()!!.data!!
+                val body = response.body()
+                if (response.isSuccessful && body != null && body.hasData()) {
+                    sessionPreferences.saveAltasCatalogos(body)
                     withContext(Dispatchers.Main) {
-                        _uiState.value = _uiState.value.copy(
-                            expedidosList = cat.expedidos.ifEmpty { _uiState.value.expedidosList },
-                            tiposDocumentoList = cat.tiposDocumento.ifEmpty { _uiState.value.tiposDocumentoList },
-                            tiposNitList = cat.tiposNit.ifEmpty { _uiState.value.tiposNitList },
-                            tiposNegocioList = cat.tiposNegocio.ifEmpty { _uiState.value.tiposNegocioList }
-                        )
+                        applyCatalogos(body)
                     }
-                    Log.d(TAG, "Catálogos de Altas cargados dinámicamente desde API con éxito")
+                    Log.d(TAG, "Catálogos de Altas cargados y cacheados desde GET /api/altas/catalogos")
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "No se pudo cargar catálogos dinámicos de altas (usando locales por defecto)", e)
+                Log.e(TAG, "No se pudo cargar catálogos dinámicos de altas (usando locales/caché)", e)
             }
         }
+    }
+
+    private fun applyCatalogos(cat: com.alvarosega.trackingventas.data.remote.dto.AltasCatalogosResponseDto) {
+        _uiState.value = _uiState.value.copy(
+            expedidosList = cat.expedidos.ifEmpty { _uiState.value.expedidosList },
+            tiposDocumentoList = cat.tiposDocumento.ifEmpty { _uiState.value.tiposDocumentoList },
+            tiposNitList = cat.tiposNit.ifEmpty { _uiState.value.tiposNitList },
+            tiposNegocioList = cat.tiposNegocio.ifEmpty { _uiState.value.tiposNegocioList }
+        )
     }
 
     fun updateNombresYApellidos(nombres: String, paterno: String, materno: String) {
@@ -453,7 +468,7 @@ class SaneamientoViewModel @Inject constructor(
                         referenciaVisita = state.referenciaVisita.trim().ifEmpty { null },
                         latitudeVisita = state.latitudeVisita,
                         longitudeVisita = state.longitudeVisita,
-                        localPhotoPath = if (state.esEdicion) null else activePhotoFile?.absolutePath,
+                        localPhotoPath = if (state.photoCaptured) activePhotoFile?.absolutePath else null,
                         createdAt = timestamp,
                         isSynced = false
                     )

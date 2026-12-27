@@ -8,9 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.alvarosega.trackingventas.data.remote.dto.ItemAltaHistorialDto
+import com.alvarosega.trackingventas.data.remote.dto.ItemEdicionHistorialDto
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassBar
@@ -107,11 +106,11 @@ fun HistorialAltasScreen(
                 }
 
                 Text(
-                    text = "Histórico de Altas",
+                    text = if (uiState.activeTab == HistorialTab.ALTAS) "Histórico de Altas" else "Histórico de Ediciones",
                     style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
                 )
 
-                IconButton(onClick = { viewModel.fetchHistorialAltas() }) {
+                IconButton(onClick = { viewModel.fetchCurrentTab() }) {
                     if (uiState.isLoading) {
                         CircularProgressIndicator(color = IosSystemBlue, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
@@ -120,18 +119,62 @@ fun HistorialAltasScreen(
                 }
             }
 
-            // BARRA DE BÚSQUEDA Y FILTROS RÁPIDOS
+            // BARRA DE BÚSQUEDA, SELECTOR ALTAS/EDICIONES Y FILTROS RÁPIDOS
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .glassBar()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
+                // Selector de Pestaña: Altas / Ediciones
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(IosFillQuaternary)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(
+                        HistorialTab.ALTAS to "Altas",
+                        HistorialTab.EDICIONES to "Ediciones"
+                    ).forEach { (tab, label) ->
+                        val isSelected = uiState.activeTab == tab
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) IosSystemBlue else Color.Transparent)
+                                .clickable { viewModel.selectTab(tab) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) Color.White else IosLabelSecondary
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
                 // Buscador
                 OutlinedTextField(
                     value = uiState.searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = { Text("Buscar por cliente, CI, NIT o dirección...", fontSize = 13.sp) },
+                    placeholder = {
+                        Text(
+                            if (uiState.activeTab == HistorialTab.ALTAS) {
+                                "Buscar por cliente, CI, NIT o dirección..."
+                            } else {
+                                "Buscar por cliente, código, celular o dirección..."
+                            },
+                            fontSize = 13.sp
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = IosLabelSecondary, modifier = Modifier.size(18.dp)) },
                     trailingIcon = {
                         if (uiState.searchQuery.isNotEmpty()) {
@@ -219,56 +262,111 @@ fun HistorialAltasScreen(
                 }
             }
 
-            // LISTADO DE ALTAS
-            val filteredItems = remember(uiState.items, uiState.searchQuery) {
-                if (uiState.searchQuery.isBlank()) {
-                    uiState.items
-                } else {
-                    val q = uiState.searchQuery.trim().lowercase(Locale.US)
-                    uiState.items.filter { item ->
-                        (item.cliente ?: "").lowercase(Locale.US).contains(q) ||
-                        (item.nombres ?: "").lowercase(Locale.US).contains(q) ||
-                        (item.apellidoPaterno ?: "").lowercase(Locale.US).contains(q) ||
-                        (item.documentoIdentidad ?: "").lowercase(Locale.US).contains(q) ||
-                        (item.nit ?: "").lowercase(Locale.US).contains(q) ||
-                        (item.direccion ?: "").lowercase(Locale.US).contains(q)
+            if (uiState.activeTab == HistorialTab.ALTAS) {
+                // LISTADO DE ALTAS
+                val filteredItems = remember(uiState.items, uiState.searchQuery) {
+                    if (uiState.searchQuery.isBlank()) {
+                        uiState.items
+                    } else {
+                        val q = uiState.searchQuery.trim().lowercase(Locale.US)
+                        uiState.items.filter { item ->
+                            (item.cliente ?: "").lowercase(Locale.US).contains(q) ||
+                                (item.nombres ?: "").lowercase(Locale.US).contains(q) ||
+                                (item.apellidoPaterno ?: "").lowercase(Locale.US).contains(q) ||
+                                (item.documentoIdentidad ?: "").lowercase(Locale.US).contains(q) ||
+                                (item.nit ?: "").lowercase(Locale.US).contains(q) ||
+                                (item.direccion ?: "").lowercase(Locale.US).contains(q)
+                        }
                     }
                 }
-            }
 
-            if (uiState.isLoading && filteredItems.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = IosSystemBlue)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Cargando histórico de altas...", fontSize = 14.sp, color = IosLabelSecondary)
+                if (uiState.isLoading && filteredItems.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = IosSystemBlue)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Cargando histórico de altas...", fontSize = 14.sp, color = IosLabelSecondary)
+                        }
                     }
-                }
-            } else if (filteredItems.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No se encontraron altas registradas en el periodo o estado seleccionado.",
-                        style = TextStyle(fontSize = 14.sp, color = IosLabelSecondary),
-                        fontWeight = FontWeight.Medium
-                    )
+                } else if (filteredItems.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No se encontraron altas registradas en el periodo o estado seleccionado.",
+                            style = TextStyle(fontSize = 14.sp, color = IosLabelSecondary),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(filteredItems, key = { "alta_${it.id}" }) { item ->
+                            AltaCardItem(
+                                item = item,
+                                onClick = { viewModel.selectItemDetail(item) }
+                            )
+                        }
+                    }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(filteredItems, key = { "alta_${it.id}" }) { item ->
-                        AltaCardItem(
-                            item = item,
-                            onClick = { viewModel.selectItemDetail(item) }
+                // LISTADO DE EDICIONES
+                val filteredEdiciones = remember(uiState.edicionesItems, uiState.searchQuery) {
+                    if (uiState.searchQuery.isBlank()) {
+                        uiState.edicionesItems
+                    } else {
+                        val q = uiState.searchQuery.trim().lowercase(Locale.US)
+                        uiState.edicionesItems.filter { item ->
+                            (item.cliente ?: "").lowercase(Locale.US).contains(q) ||
+                                (item.clienteId?.toString() ?: "").contains(q) ||
+                                (item.celular ?: "").lowercase(Locale.US).contains(q) ||
+                                (item.direccion ?: "").lowercase(Locale.US).contains(q) ||
+                                (item.ruta ?: "").lowercase(Locale.US).contains(q)
+                        }
+                    }
+                }
+
+                if (uiState.isLoading && filteredEdiciones.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = IosSystemBlue)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Cargando histórico de ediciones...", fontSize = 14.sp, color = IosLabelSecondary)
+                        }
+                    }
+                } else if (filteredEdiciones.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No se encontraron ediciones registradas en el periodo o estado seleccionado.",
+                            style = TextStyle(fontSize = 14.sp, color = IosLabelSecondary),
+                            fontWeight = FontWeight.Medium
                         )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(filteredEdiciones, key = { "edicion_${it.id}" }) { item ->
+                            EdicionCardItem(
+                                item = item,
+                                onClick = { viewModel.selectEdicionDetail(item) }
+                            )
+                        }
                     }
                 }
             }
@@ -285,6 +383,20 @@ fun HistorialAltasScreen(
             AltaDetailSheetContent(
                 item = item,
                 onClose = { viewModel.selectItemDetail(null) }
+            )
+        }
+    }
+
+    // MODAL DE DETALLE DE LA EDICIÓN
+    uiState.selectedEdicionDetail?.let { item ->
+        ModalBottomSheet(
+            onDismissRequest = { viewModel.selectEdicionDetail(null) },
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            containerColor = IosColors.DialogGlassSurface
+        ) {
+            EdicionDetailSheetContent(
+                item = item,
+                onClose = { viewModel.selectEdicionDetail(null) }
             )
         }
     }
@@ -323,7 +435,6 @@ private fun AltaCardItem(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                // Miniatura de Fachada
                 if (!item.photoUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = item.photoUrl,
@@ -354,7 +465,6 @@ private fun AltaCardItem(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Badge de Estado
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -393,6 +503,109 @@ private fun AltaCardItem(
 }
 
 @Composable
+private fun EdicionCardItem(
+    item: ItemEdicionHistorialDto,
+    onClick: () -> Unit
+) {
+    val stateStr = (item.estadoRevision ?: "PENDIENTE").uppercase(Locale.US)
+    val stateBg = when (stateStr) {
+        "APROBADO" -> IosGreenBackground
+        "RECHAZADO" -> IosRedBackground
+        else -> IosAmberBackground
+    }
+    val stateColor = when (stateStr) {
+        "APROBADO" -> IosSystemGreen
+        "RECHAZADO" -> IosSystemRed
+        else -> IosSystemAmber
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassCard(shape = RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (!item.photoUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = item.photoUrl,
+                        contentDescription = "Foto Edición",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(0.5.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+
+                Column {
+                    Text(
+                        text = item.cliente ?: "Edición de Cliente",
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    val codePrefix = item.clienteId?.let { "#$it • " } ?: ""
+                    Text(
+                        text = "$codePrefix${item.tipoNegocio ?: "Comercio"} • ${item.ruta ?: "Ruta"}",
+                        style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(stateBg)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = stateStr,
+                    style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = stateColor)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Dir: ${item.direccion ?: "Sin dirección"}",
+                style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            val dateStr = listOfNotNull(item.fecha ?: item.createdAt?.take(10), item.hora)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            Text(
+                text = dateStr,
+                style = TextStyle(fontSize = 11.sp, color = IosSystemBlue, fontWeight = FontWeight.Bold)
+            )
+        }
+    }
+}
+
+@Composable
 private fun AltaDetailSheetContent(
     item: ItemAltaHistorialDto,
     onClose: () -> Unit
@@ -422,7 +635,6 @@ private fun AltaDetailSheetContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Foto Ampliada
         if (!item.photoUrl.isNullOrBlank()) {
             AsyncImage(
                 model = item.photoUrl,
@@ -437,7 +649,6 @@ private fun AltaDetailSheetContent(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // Datos Clave
         Text(
             text = item.cliente ?: "Cliente",
             style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
@@ -449,7 +660,6 @@ private fun AltaDetailSheetContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Detalles
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -468,7 +678,6 @@ private fun AltaDetailSheetContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Botones de Acción Rápida (Llamar / Abrir Mapa)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -490,10 +699,126 @@ private fun AltaDetailSheetContent(
                 }
             }
 
-            if (item.latitude != null && item.longitude != null) {
+            if (item.latitud != null && item.longitud != null) {
                 OutlinedButton(
                     onClick = {
-                        val gmmIntentUri = Uri.parse("geo:${item.latitude},${item.longitude}?q=${item.latitude},${item.longitude}(${item.cliente ?: "Cliente"})")
+                        val gmmIntentUri = Uri.parse("geo:${item.latitud},${item.longitud}?q=${item.latitud},${item.longitud}(${item.cliente ?: "Cliente"})")
+                        val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
+                        context.startActivity(mapIntent)
+                    },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Ver en Mapa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EdicionDetailSheetContent(
+    item: ItemEdicionHistorialDto,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .navigationBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Detalle de Edición #${item.id}",
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+            )
+
+            IconButton(onClick = { onClose() }) {
+                Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = IosLabelSecondary)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (!item.photoUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = item.photoUrl,
+                contentDescription = "Foto Edición",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(14.dp))
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        Text(
+            text = item.cliente ?: "Cliente",
+            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+        )
+        Text(
+            text = "Cliente #${item.clienteId ?: "-"} • ${item.tipoNegocio ?: "-"} • Ruta: ${item.ruta ?: "-"}",
+            style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium)
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(IosFillQuaternary)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("Estado: ${item.estadoRevision ?: "PENDIENTE"}", fontSize = 12.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+            Text("Dirección: ${item.direccion ?: "-"}", fontSize = 12.sp, color = IosLabelPrimary)
+            Text("Referencia: ${item.referencia ?: "-"}", fontSize = 12.sp, color = IosLabelPrimary)
+            Text("Celular: ${item.celular ?: "No registrado"}", fontSize = 12.sp, color = IosLabelPrimary)
+            val fechaHora = listOfNotNull(item.fecha, item.hora).filter { it.isNotBlank() }.joinToString(" ")
+            Text("Fecha de Edición: ${fechaHora.ifBlank { item.createdAt ?: "-" }}", fontSize = 12.sp, color = IosLabelPrimary)
+            if (!item.revisadoAt.isNullOrBlank()) {
+                Text("Revisado: ${item.revisadoAt}", fontSize = 12.sp, color = IosLabelPrimary)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val phone = item.celular?.ifBlank { null }
+            if (!phone.isNullOrBlank()) {
+                Button(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen)
+                ) {
+                    Icon(Icons.Default.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Llamar", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+
+            if (item.latitud != null && item.longitud != null) {
+                OutlinedButton(
+                    onClick = {
+                        val gmmIntentUri = Uri.parse("geo:${item.latitud},${item.longitud}?q=${item.latitud},${item.longitud}(${item.cliente ?: "Cliente"})")
                         val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
                         context.startActivity(mapIntent)
                     },
