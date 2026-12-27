@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -32,6 +34,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -77,7 +81,6 @@ private data class EventoTimelineData(
     val cantidad: Int
 )
 
-private val IosBorderSeparator get() = IosColors.BorderSeparator
 private val IosSystemBlue get() = IosColors.SystemBlue
 private val IosSystemBlueLight get() = IosColors.SystemBlueLight
 private val IosSystemGreen get() = IosColors.SystemGreen
@@ -127,15 +130,16 @@ fun VisitaRegistrationScreen(
     val isAvanceMensualActive = activeModules["avance_mensual"] ?: true
 
     var selectedStatus by remember { mutableStateOf<String?>(null) }
-    var selectedActivityType by remember { mutableStateOf(VisitaActivityType.EXHIBICION_POP) }
+    // Sin selección automática: el vendedor debe elegir explícitamente el tipo de actividad
+    var selectedActivityType by remember { mutableStateOf<VisitaActivityType?>(null) }
     var selectedClient by remember { mutableStateOf<PlanRuteoEntity?>(null) }
     var comments by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var showCameraPreview by remember { mutableStateOf(false) }
 
-    // Bloques secundarios colapsados por defecto para mantener el formulario despejado y accesible
-    var expandAvanceSugerido by remember { mutableStateOf(false) }
-    var expandUltimasVisitas by remember { mutableStateOf(false) }
+    val allowedActivities = remember(selectedStatus) {
+        VisitaActivityRules.allowedActivitiesFor(selectedStatus)
+    }
 
     val activeMatchedClient = remember(proximityState) {
         when (val state = proximityState) {
@@ -159,11 +163,9 @@ fun VisitaRegistrationScreen(
             if (newId != lastClientId) {
                 lastClientId = newId
                 selectedStatus = null
-                selectedActivityType = VisitaActivityType.EXHIBICION_POP
+                selectedActivityType = null
                 comments = ""
                 isSaving = false
-                expandAvanceSugerido = false
-                expandUltimasVisitas = false
             }
             if (productosHistorial.isEmpty()) {
                 viewModel.fetchHistorialProductos(newId)
@@ -195,7 +197,7 @@ fun VisitaRegistrationScreen(
         }
     }
 
-    val statusOptions = listOf("PREVENTA", "TIENDA_CERRADA", "SIN_DINERO", "CON_STOCK", "AUSENTE")
+    val statusOptions = VisitaActivityRules.STATUS_OPTIONS
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -208,6 +210,15 @@ fun VisitaRegistrationScreen(
     }
 
     fun dispatchCameraCapture() {
+        if (selectedStatus == null) {
+            Toast.makeText(appContext, "Selecciona primero el estado de atención", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val chosenActivity = selectedActivityType
+        if (chosenActivity == null || chosenActivity !in allowedActivities) {
+            Toast.makeText(appContext, "Selecciona el tipo de actividad antes de tomar la fotografía", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!viewModel.isGpsEnabled()) {
             Toast.makeText(
                 appContext,
@@ -247,23 +258,27 @@ fun VisitaRegistrationScreen(
     }
 
     if (showCameraPreview) {
-        val targetFile = remember(showCameraPreview) { viewModel.createPrivatePhotoFile() }
-        VisitaCameraPreview(
-            targetFile = targetFile,
-            onPhotoCaptured = {
-                viewModel.processCapturedPhoto(
-                    sellerCode = sellerCode.ifBlank { activeRoute },
-                    activityType = selectedActivityType
-                ) {
-                    showCameraPreview = false
-                }
-            },
-            onClose = { showCameraPreview = false }
-        )
-        return
+        val chosenActivity = selectedActivityType
+        if (chosenActivity == null) {
+            showCameraPreview = false
+        } else {
+            val targetFile = remember(showCameraPreview) { viewModel.createPrivatePhotoFile() }
+            VisitaCameraPreview(
+                targetFile = targetFile,
+                onPhotoCaptured = {
+                    viewModel.processCapturedPhoto(
+                        sellerCode = sellerCode.ifBlank { activeRoute },
+                        activityType = chosenActivity
+                    ) {
+                        showCameraPreview = false
+                    }
+                },
+                onClose = { showCameraPreview = false }
+            )
+            return
+        }
     }
 
-    // Cálculo de avance del cliente (para el resumen del acordeón)
     val objetivoAlDia = effectiveClient?.let { client ->
         sugeridoState?.takeIf { it.clienteId == client.clientId }?.objetivoAlDia ?: client.objetivoAlDia
     } ?: 0.0
@@ -291,18 +306,9 @@ fun VisitaRegistrationScreen(
             // Barra superior minimalista Liquid Glass
             val topBarTitle = effectiveClient?.clientName?.ifBlank { "Cliente #${effectiveClient.clientId}" }
                 ?: if (isInventarioOnlyMode) "Toma de Stock" else "Registrar Visita"
-            val topBarSubtitle = effectiveClient?.let { client ->
-                buildList {
-                    add("#${client.clientId}")
-                    client.tipoNegocio?.takeIf { it.isNotBlank() }?.let { add(it) }
-                    val phone = client.telefono?.ifBlank { null } ?: client.celular?.ifBlank { null }
-                    if (!phone.isNullOrBlank()) add(phone)
-                }.joinToString(" · ")
-            }
 
             NexoTopBar(
                 title = topBarTitle,
-                subtitle = topBarSubtitle,
                 onNavigateBack = {
                     if (!isSaving) {
                         sugeridoViewModel.clear()
@@ -312,24 +318,160 @@ fun VisitaRegistrationScreen(
                 }
             )
 
-            // CONTENIDO PRINCIPAL DESPEJADO Y ACCESIBLE
+            // Franja destacada superior: Código de cliente · Cluster (tipoNegocio) · WhatsApp directo
+            effectiveClient?.let { client ->
+                val rawPhone = client.celular?.ifBlank { null } ?: client.telefono?.ifBlank { null }
+                val cleanPhone = rawPhone?.filter { it.isDigit() }.orEmpty()
+                val hasWhatsApp = cleanPhone.length >= 7
+                val cluster = client.tipoNegocio?.trim()?.takeIf { it.isNotEmpty() }
+
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Código de cliente destacado
+                    item(key = "chip_code") {
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .glassPillButton(tintColor = IosSystemBlue, shape = RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "#${client.clientId}",
+                                style = TextStyle(
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = IosSystemBlue
+                                ).tabular()
+                            )
+                        }
+                    }
+
+                    // Cluster (tipo_negocio) destacado
+                    if (cluster != null) {
+                        item(key = "chip_cluster") {
+                            Row(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .glassPillButton(tintColor = IosSystemRed, shape = RoundedCornerShape(50))
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = cluster,
+                                    style = TextStyle(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = IosSystemRed
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    // Teléfono con acceso directo a WhatsApp
+                    if (!rawPhone.isNullOrBlank()) {
+                        item(key = "chip_whatsapp") {
+                            Row(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .glassPillButton(
+                                        tintColor = if (hasWhatsApp) IosSystemGreen else null,
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                    .then(
+                                        if (hasWhatsApp) {
+                                            Modifier.clickable {
+                                                val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
+                                                val intent = Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://api.whatsapp.com/send?phone=$waPhone")
+                                                )
+                                                context.startActivity(intent)
+                                            }
+                                        } else Modifier
+                                    )
+                                    .padding(horizontal = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(if (hasWhatsApp) IosSystemGreen else IosSystemBlue),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Call,
+                                        contentDescription = "WhatsApp",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
+                                Text(
+                                    text = rawPhone,
+                                    style = TextStyle(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (hasWhatsApp) IosSystemGreen else IosLabelPrimary
+                                    ).tabular()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // CONTENIDO PRINCIPAL
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (!isInventarioOnlyMode) {
 
-                    // 1. SUGERIDO NEXO (AL PRINCIPIO, COLAPSABLE CON RESUMEN DE AVANCE Y SKUS)
+                    // 1. ÚLTIMAS VISITAS (SUTIL, ARRIBA, DE UN SOLO VISTAZO)
+                    UltimasVisitasGlanceStrip(
+                        isLoading = isLoadingUltimasVisitas,
+                        hasError = ultimasVisitasError,
+                        visitas = ultimasVisitasState?.visitas ?: emptyList(),
+                        onVisitaClick = { item -> selectedUltimaVisitaForDetail = item }
+                    )
+
+                    // 2. SUGERIDO NEXO (SIEMPRE VISIBLE, CONTENEDOR CON SCROLL INTERNO ~4-5 PRODUCTOS)
                     if (effectiveClient != null && (isSugeridoActive || isAvanceMensualActive)) {
                         val sugeridosCount = sugeridoState?.sugeridos?.size ?: 0
-                        NexoExpandableGlassSection(
-                            title = if (isSugeridoActive) "Sugerido NEXO" else "Avance del cliente",
-                            expanded = expandAvanceSugerido,
-                            onToggle = { expandAvanceSugerido = !expandAvanceSugerido },
-                            trailingContent = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassCard(shape = RoundedCornerShape(22.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Encabezado compacto Sugerido NEXO + % avance + cantidad SKUs
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isSugeridoActive) "Sugerido NEXO" else "Avance del cliente",
+                                    style = TextStyle(
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = IosLabelPrimary,
+                                        letterSpacing = (-0.2).sp
+                                    )
+                                )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -340,427 +482,395 @@ fun VisitaRegistrationScreen(
                                             accentColor = avanceColor
                                         )
                                     }
-                                    if (isSugeridoActive) {
-                                        if (isLoadingSugerido) {
-                                            CircularProgressIndicator(
-                                                color = IosSystemBlue,
-                                                modifier = Modifier.size(14.dp),
-                                                strokeWidth = 1.8.dp
-                                            )
-                                        } else if (sugeridosCount > 0) {
-                                            NexoStatusPill(
-                                                text = "$sugeridosCount SKUs",
-                                                accentColor = IosSystemBlue
-                                            )
-                                        }
+                                    if (isSugeridoActive && sugeridosCount > 0) {
+                                        NexoStatusPill(
+                                            text = "$sugeridosCount SKUs",
+                                            accentColor = IosSystemBlue
+                                        )
                                     }
                                 }
                             }
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                // Tarjeta compacta de Objetivo vs Acumulado
-                                val clampedProgress = pctAvanceCliente.toFloat().coerceIn(0f, 100f) / 100f
-                                Column(
+
+                            // Barra compacta de Objetivo vs Acumulado
+                            val clampedProgress = pctAvanceCliente.toFloat().coerceIn(0f, 100f) / 100f
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Obj: Bs. ${String.format(Locale.US, "%.2f", objetivoAlDia)}",
+                                        style = TextStyle(
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = IosLabelSecondary
+                                        ).tabular()
+                                    )
+                                    Text(
+                                        text = "Acum: Bs. ${String.format(Locale.US, "%.2f", ventaAcumulada)}",
+                                        style = TextStyle(
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = IosSystemBlue
+                                        ).tabular()
+                                    )
+                                }
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .glassSubtleCard(shape = RoundedCornerShape(14.dp))
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(avanceColor.copy(alpha = 0.2f))
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                            Column {
-                                                Text(
-                                                    text = "Objetivo",
-                                                    style = TextStyle(fontSize = 10.sp, color = IosLabelSecondary)
-                                                )
-                                                Text(
-                                                    text = "Bs. ${String.format(Locale.US, "%.2f", objetivoAlDia)}",
-                                                    style = TextStyle(
-                                                        fontSize = 12.5.sp,
-                                                        color = IosLabelPrimary,
-                                                        fontWeight = FontWeight.Bold
-                                                    ).tabular()
-                                                )
-                                            }
-                                            Column {
-                                                Text(
-                                                    text = "Acumulado",
-                                                    style = TextStyle(fontSize = 10.sp, color = IosLabelSecondary)
-                                                )
-                                                Text(
-                                                    text = "Bs. ${String.format(Locale.US, "%.2f", ventaAcumulada)}",
-                                                    style = TextStyle(
-                                                        fontSize = 12.5.sp,
-                                                        color = IosSystemBlue,
-                                                        fontWeight = FontWeight.Bold
-                                                    ).tabular()
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = String.format(Locale.US, "%.1f%%", pctAvanceCliente),
-                                            style = TextStyle(
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = avanceColor
-                                            ).tabular()
-                                        )
-                                    }
-
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(3.dp)
+                                            .fillMaxWidth(clampedProgress)
+                                            .fillMaxHeight()
                                             .clip(RoundedCornerShape(2.dp))
-                                            .background(avanceColor.copy(alpha = 0.2f))
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(clampedProgress)
-                                                .fillMaxHeight()
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(avanceColor)
-                                        )
-                                    }
+                                            .background(avanceColor)
+                                    )
                                 }
+                            }
 
-                                // Contenido de Sugerido NEXO
-                                if (isSugeridoActive) {
-                                    when {
-                                        isLoadingSugerido -> {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 8.dp),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                CircularProgressIndicator(
-                                                    color = IosSystemBlue,
-                                                    modifier = Modifier.size(15.dp),
-                                                    strokeWidth = 1.8.dp
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "Cargando Sugerido NEXO...",
-                                                    fontSize = 12.sp,
-                                                    color = IosLabelSecondary
-                                                )
-                                            }
-                                        }
-                                        sugeridoState == null -> {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(vertical = 4.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(7.dp)
-                                                        .clip(CircleShape)
-                                                        .background(IosSystemAmber)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "Sugerido NEXO no disponible sin red (opcional para registrar visita)",
-                                                    fontSize = 11.5.sp,
-                                                    color = IosLabelSecondary
-                                                )
-                                            }
-                                        }
-                                        sugeridoState!!.sugeridos.isEmpty() -> {
+                            // Lista siempre visible de Sugerido NEXO (~4-5 productos con scroll interno)
+                            if (isSugeridoActive) {
+                                when {
+                                    isLoadingSugerido -> {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = IosSystemBlue,
+                                                modifier = Modifier.size(15.dp),
+                                                strokeWidth = 1.8.dp
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                text = "Sin productos en Sugerido NEXO para este cliente.",
+                                                text = "Cargando Sugerido NEXO...",
                                                 fontSize = 12.sp,
                                                 color = IosLabelSecondary
                                             )
                                         }
-                                        else -> {
-                                            val sug = sugeridoState!!
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                listOf(
-                                                    "Hábito" to IosSystemGreen,
-                                                    "Infaltables" to IosColors.SystemOrange,
-                                                    "Ampliación" to IosSystemBlue
-                                                ).forEach { (label, color) ->
+                                    }
+                                    sugeridoState == null -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(vertical = 2.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(IosSystemAmber)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Sugerido NEXO no disponible sin red",
+                                                fontSize = 11.5.sp,
+                                                color = IosLabelSecondary
+                                            )
+                                        }
+                                    }
+                                    sugeridoState!!.sugeridos.isEmpty() -> {
+                                        Text(
+                                            text = "Sin productos sugeridos para este cliente.",
+                                            fontSize = 12.sp,
+                                            color = IosLabelSecondary
+                                        )
+                                    }
+                                    else -> {
+                                        val sug = sugeridoState!!
+                                        // Leyenda mínima de barras de color
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            listOf(
+                                                "Hábito" to IosSystemGreen,
+                                                "Infaltables" to IosColors.SystemOrange,
+                                                "Ampliación" to IosSystemBlue
+                                            ).forEach { (label, color) ->
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(3.dp)
+                                                            .height(9.dp)
+                                                            .clip(RoundedCornerShape(2.dp))
+                                                            .background(color)
+                                                    )
+                                                    Text(
+                                                        text = label,
+                                                        style = TextStyle(
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = IosLabelSecondary
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        var expandedProductIndex by remember(sug.clienteId, sug.sugeridos) {
+                                            mutableStateOf<Int?>(null)
+                                        }
+
+                                        // Contenedor con altura máxima (~4-5 productos visibles) y scroll interno
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 276.dp)
+                                                .verticalScroll(rememberScrollState())
+                                        ) {
+                                            sug.sugeridos.forEachIndexed { index, prod ->
+                                                val isInfaltable = prod.estado.equals("Infaltable (PPA)", ignoreCase = true) ||
+                                                    prod.estado.contains("Infaltable", ignoreCase = true)
+                                                val canExpand = !isInfaltable
+                                                val isExpanded = canExpand && expandedProductIndex == index
+                                                val isAmpliacion = prod.estado == "Ampliación de Portafolio"
+                                                val (estadoColor, estadoBg) = when (prod.estado) {
+                                                    "Hábito de compra" -> IosSystemGreen to IosSystemGreenLight
+                                                    "Infaltable (PPA)" -> IosColors.SystemOrange to IosColors.SystemOrangeLight
+                                                    "Ampliación de Portafolio" -> IosSystemBlue to IosSystemBlueLight
+                                                    else -> IosLabelSecondary to IosFillQuaternary
+                                                }
+                                                val pctText = if (prod.pctAvance % 1.0 == 0.0) {
+                                                    "${prod.pctAvance.toInt()}%"
+                                                } else {
+                                                    String.format(Locale.US, "%.1f%%", prod.pctAvance)
+                                                }
+
+                                                Column(modifier = Modifier.fillMaxWidth()) {
                                                     Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(IntrinsicSize.Min)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .then(
+                                                                if (canExpand) {
+                                                                    Modifier.clickable {
+                                                                        expandedProductIndex = if (isExpanded) null else index
+                                                                    }
+                                                                } else Modifier
+                                                            )
+                                                            .padding(vertical = 7.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Box(
                                                             modifier = Modifier
                                                                 .width(3.dp)
-                                                                .height(10.dp)
+                                                                .fillMaxHeight()
                                                                 .clip(RoundedCornerShape(2.dp))
-                                                                .background(color)
+                                                                .background(estadoColor)
                                                         )
-                                                        Text(
-                                                            text = label,
-                                                            style = TextStyle(
-                                                                fontSize = 10.sp,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                color = IosLabelSecondary
-                                                            )
-                                                        )
-                                                    }
-                                                }
-                                            }
 
-                                            var expandedProductIndex by remember(sug.clienteId, sug.sugeridos) {
-                                                mutableStateOf<Int?>(null)
-                                            }
+                                                        Spacer(modifier = Modifier.width(10.dp))
 
-                                            Column(modifier = Modifier.fillMaxWidth()) {
-                                                sug.sugeridos.forEachIndexed { index, prod ->
-                                                    val isInfaltable = prod.estado.equals("Infaltable (PPA)", ignoreCase = true) ||
-                                                        prod.estado.contains("Infaltable", ignoreCase = true)
-                                                    val canExpand = !isInfaltable
-                                                    val isExpanded = canExpand && expandedProductIndex == index
-                                                    val isAmpliacion = prod.estado == "Ampliación de Portafolio"
-                                                    val (estadoColor, estadoBg) = when (prod.estado) {
-                                                        "Hábito de compra" -> IosSystemGreen to IosSystemGreenLight
-                                                        "Infaltable (PPA)" -> IosColors.SystemOrange to IosColors.SystemOrangeLight
-                                                        "Ampliación de Portafolio" -> IosSystemBlue to IosSystemBlueLight
-                                                        else -> IosLabelSecondary to IosFillQuaternary
-                                                    }
-                                                    val pctText = if (prod.pctAvance % 1.0 == 0.0) {
-                                                        "${prod.pctAvance.toInt()}%"
-                                                    } else {
-                                                        String.format(Locale.US, "%.1f%%", prod.pctAvance)
-                                                    }
-
-                                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .height(IntrinsicSize.Min)
-                                                                .clip(RoundedCornerShape(8.dp))
-                                                                .then(
-                                                                    if (canExpand) {
-                                                                        Modifier.clickable {
-                                                                            expandedProductIndex = if (isExpanded) null else index
-                                                                        }
-                                                                    } else Modifier
-                                                                )
-                                                                .padding(vertical = 8.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(3.dp)
                                                         ) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .width(3.dp)
-                                                                    .fillMaxHeight()
-                                                                    .clip(RoundedCornerShape(2.dp))
-                                                                    .background(estadoColor)
-                                                            )
-
-                                                            Spacer(modifier = Modifier.width(10.dp))
-
-                                                            Column(
-                                                                modifier = Modifier.weight(1f),
-                                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
                                                             ) {
+                                                                Text(
+                                                                    text = prod.producto,
+                                                                    style = TextStyle(
+                                                                        fontSize = 12.5.sp,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = IosLabelPrimary
+                                                                    ),
+                                                                    maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier.weight(1f)
+                                                                )
+                                                                Spacer(modifier = Modifier.width(6.dp))
                                                                 Row(
-                                                                    modifier = Modifier.fillMaxWidth(),
-                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                                     verticalAlignment = Alignment.CenterVertically
                                                                 ) {
                                                                     Text(
-                                                                        text = prod.producto,
+                                                                        text = if (isAmpliacion && prod.cantSugerida == 0) {
+                                                                            "-"
+                                                                        } else {
+                                                                            "${prod.cantSugerida} un."
+                                                                        },
                                                                         style = TextStyle(
-                                                                            fontSize = 12.5.sp,
-                                                                            fontWeight = FontWeight.SemiBold,
-                                                                            color = IosLabelPrimary
-                                                                        ),
-                                                                        maxLines = 2,
-                                                                        overflow = TextOverflow.Ellipsis,
-                                                                        modifier = Modifier.weight(1f)
-                                                                    )
-                                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                                    Row(
-                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                        verticalAlignment = Alignment.CenterVertically
-                                                                    ) {
-                                                                        Text(
-                                                                            text = if (isAmpliacion && prod.cantSugerida == 0) {
-                                                                                "-"
-                                                                            } else {
-                                                                                "${prod.cantSugerida} un."
-                                                                            },
-                                                                            style = TextStyle(
-                                                                                fontSize = 11.sp,
-                                                                                fontWeight = FontWeight.Medium,
-                                                                                color = IosLabelSecondary
-                                                                            ).tabular()
-                                                                        )
-                                                                        Text(
-                                                                            text = if (isAmpliacion) "Comprado" else pctText,
-                                                                            style = TextStyle(
-                                                                                fontSize = 11.sp,
-                                                                                fontWeight = FontWeight.Bold,
-                                                                                color = estadoColor
-                                                                            ).tabular()
-                                                                        )
-                                                                        if (canExpand) {
-                                                                            Icon(
-                                                                                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                                                                contentDescription = if (isExpanded) "Contraer" else "Ver detalle",
-                                                                                tint = IosLabelSecondary,
-                                                                                modifier = Modifier.size(15.dp)
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                }
-
-                                                                val precioListaText = prod.precioLista?.let {
-                                                                    "Bs. ${String.format(Locale.US, "%.2f", it)}"
-                                                                } ?: "-"
-                                                                val precioMarcajeText = prod.precioMarcaje?.let {
-                                                                    "Bs. ${String.format(Locale.US, "%.2f", it)}"
-                                                                } ?: "-"
-
-                                                                Row(
-                                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically
-                                                                ) {
-                                                                    Text(
-                                                                        text = "Lista: $precioListaText",
-                                                                        style = TextStyle(
-                                                                            fontSize = 10.sp,
+                                                                            fontSize = 11.sp,
                                                                             fontWeight = FontWeight.Medium,
                                                                             color = IosLabelSecondary
                                                                         ).tabular()
                                                                     )
                                                                     Text(
-                                                                        text = "Marcaje: $precioMarcajeText",
+                                                                        text = if (isAmpliacion) "Comprado" else pctText,
                                                                         style = TextStyle(
-                                                                            fontSize = 10.sp,
-                                                                            fontWeight = FontWeight.SemiBold,
-                                                                            color = if (prod.precioMarcaje != null) IosSystemBlue else IosLabelSecondary
+                                                                            fontSize = 11.sp,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            color = estadoColor
                                                                         ).tabular()
                                                                     )
-                                                                }
-
-                                                                if (!isAmpliacion) {
-                                                                    val clampedProd = prod.pctAvance.toFloat().coerceIn(0f, 100f) / 100f
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .fillMaxWidth()
-                                                                            .height(3.dp)
-                                                                            .clip(RoundedCornerShape(2.dp))
-                                                                            .background(estadoBg.copy(alpha = 0.55f))
-                                                                    ) {
-                                                                        Box(
-                                                                            modifier = Modifier
-                                                                                .fillMaxWidth(clampedProd)
-                                                                                .fillMaxHeight()
-                                                                                .clip(RoundedCornerShape(2.dp))
-                                                                                .background(estadoColor)
+                                                                    if (canExpand) {
+                                                                        Icon(
+                                                                            imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                                                            contentDescription = if (isExpanded) "Contraer" else "Ver detalle",
+                                                                            tint = IosLabelSecondary,
+                                                                            modifier = Modifier.size(15.dp)
                                                                         )
                                                                     }
                                                                 }
                                                             }
-                                                        }
 
-                                                        AnimatedVisibility(visible = isExpanded) {
-                                                            val historicoCompras = prod.historicoCompras
-                                                            Column(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .padding(start = 13.dp, top = 2.dp, bottom = 10.dp),
-                                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                            val precioListaText = prod.precioLista?.let {
+                                                                "Bs. ${String.format(Locale.US, "%.2f", it)}"
+                                                            } ?: "-"
+                                                            val precioMarcajeText = prod.precioMarcaje?.let {
+                                                                "Bs. ${String.format(Locale.US, "%.2f", it)}"
+                                                            } ?: "-"
+
+                                                            Row(
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
                                                             ) {
                                                                 Text(
-                                                                    text = "HISTÓRICO DE COMPRAS",
+                                                                    text = "Lista: $precioListaText",
                                                                     style = TextStyle(
-                                                                        fontSize = 9.5.sp,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                        color = IosLabelSecondary,
-                                                                        letterSpacing = 0.4.sp
-                                                                    )
-                                                                )
-                                                                if (historicoCompras.isEmpty()) {
-                                                                    Text(
-                                                                        text = "Sin compras previas",
-                                                                        fontSize = 11.sp,
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.Medium,
                                                                         color = IosLabelSecondary
+                                                                    ).tabular()
+                                                                )
+                                                                Text(
+                                                                    text = "Marcaje: $precioMarcajeText",
+                                                                    style = TextStyle(
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = if (prod.precioMarcaje != null) IosSystemBlue else IosLabelSecondary
+                                                                    ).tabular()
+                                                                )
+                                                            }
+
+                                                            if (!isAmpliacion) {
+                                                                val clampedProd = prod.pctAvance.toFloat().coerceIn(0f, 100f) / 100f
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .height(2.5.dp)
+                                                                        .clip(RoundedCornerShape(2.dp))
+                                                                        .background(estadoBg.copy(alpha = 0.55f))
+                                                                ) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .fillMaxWidth(clampedProd)
+                                                                            .fillMaxHeight()
+                                                                            .clip(RoundedCornerShape(2.dp))
+                                                                            .background(estadoColor)
                                                                     )
-                                                                } else {
-                                                                    historicoCompras.forEach { compra ->
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+
+                                                    AnimatedVisibility(visible = isExpanded) {
+                                                        val historicoCompras = prod.historicoCompras
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(start = 13.dp, top = 2.dp, bottom = 8.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "HISTÓRICO DE COMPRAS",
+                                                                style = TextStyle(
+                                                                    fontSize = 9.5.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = IosLabelSecondary,
+                                                                    letterSpacing = 0.4.sp
+                                                                )
+                                                            )
+                                                            if (historicoCompras.isEmpty()) {
+                                                                Text(
+                                                                    text = "Sin compras previas",
+                                                                    fontSize = 11.sp,
+                                                                    color = IosLabelSecondary
+                                                                )
+                                                            } else {
+                                                                historicoCompras.forEach { compra ->
+                                                                    Row(
+                                                                        modifier = Modifier.fillMaxWidth(),
+                                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
                                                                         Row(
-                                                                            modifier = Modifier.fillMaxWidth(),
-                                                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                                                            verticalAlignment = Alignment.CenterVertically
+                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                                         ) {
-                                                                            Row(
-                                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                                            ) {
-                                                                                Box(
-                                                                                    modifier = Modifier
-                                                                                        .size(5.dp)
-                                                                                        .clip(CircleShape)
-                                                                                        .background(
-                                                                                            if (compra.esMesActual) IosSystemBlue
-                                                                                            else IosLabelSecondary.copy(alpha = 0.45f)
-                                                                                        )
-                                                                                )
-                                                                                Text(
-                                                                                    text = formatDiaMesCorto(compra.fecha),
-                                                                                    style = TextStyle(
-                                                                                        fontSize = 11.sp,
-                                                                                        fontWeight = if (compra.esMesActual) FontWeight.Bold else FontWeight.Medium,
-                                                                                        color = if (compra.esMesActual) IosSystemBlue else IosLabelPrimary
+                                                                            Box(
+                                                                                modifier = Modifier
+                                                                                    .size(5.dp)
+                                                                                    .clip(CircleShape)
+                                                                                    .background(
+                                                                                        if (compra.esMesActual) IosSystemBlue
+                                                                                        else IosLabelSecondary.copy(alpha = 0.45f)
                                                                                     )
+                                                                            )
+                                                                            Text(
+                                                                                text = formatDiaMesCorto(compra.fecha),
+                                                                                style = TextStyle(
+                                                                                    fontSize = 11.sp,
+                                                                                    fontWeight = if (compra.esMesActual) FontWeight.Bold else FontWeight.Medium,
+                                                                                    color = if (compra.esMesActual) IosSystemBlue else IosLabelPrimary
                                                                                 )
-                                                                                if (compra.esMesActual) {
-                                                                                    Text(
-                                                                                        text = "Actual",
-                                                                                        style = TextStyle(
-                                                                                            fontSize = 9.sp,
-                                                                                            fontWeight = FontWeight.Bold,
-                                                                                            color = IosSystemBlue
-                                                                                        )
-                                                                                    )
-                                                                                }
-                                                                            }
-                                                                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                                            )
+                                                                            if (compra.esMesActual) {
                                                                                 Text(
-                                                                                    text = "${compra.cantidad} un.",
+                                                                                    text = "Actual",
                                                                                     style = TextStyle(
-                                                                                        fontSize = 11.sp,
-                                                                                        fontWeight = FontWeight.SemiBold,
-                                                                                        color = IosLabelSecondary
-                                                                                    ).tabular()
-                                                                                )
-                                                                                Text(
-                                                                                    text = "Bs. ${String.format(Locale.US, "%.2f", compra.montoBs)}",
-                                                                                    style = TextStyle(
-                                                                                        fontSize = 11.sp,
+                                                                                        fontSize = 9.sp,
                                                                                         fontWeight = FontWeight.Bold,
-                                                                                        color = IosLabelPrimary
-                                                                                    ).tabular()
+                                                                                        color = IosSystemBlue
+                                                                                    )
                                                                                 )
                                                                             }
+                                                                        }
+                                                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                                            Text(
+                                                                                text = "${compra.cantidad} un.",
+                                                                                style = TextStyle(
+                                                                                    fontSize = 11.sp,
+                                                                                    fontWeight = FontWeight.SemiBold,
+                                                                                    color = IosLabelSecondary
+                                                                                ).tabular()
+                                                                            )
+                                                                            Text(
+                                                                                text = "Bs. ${String.format(Locale.US, "%.2f", compra.montoBs)}",
+                                                                                style = TextStyle(
+                                                                                    fontSize = 11.sp,
+                                                                                    fontWeight = FontWeight.Bold,
+                                                                                    color = IosLabelPrimary
+                                                                                ).tabular()
+                                                                            )
                                                                         }
                                                                     }
                                                                 }
                                                             }
                                                         }
                                                     }
+                                                }
 
-                                                    if (index < sug.sugeridos.lastIndex) {
-                                                        HorizontalDivider(
-                                                            color = IosColors.BorderSubtle,
-                                                            thickness = IosDimensions.GlassHairlineBorder
-                                                        )
-                                                    }
+                                                if (index < sug.sugeridos.lastIndex) {
+                                                    HorizontalDivider(
+                                                        color = IosColors.BorderSubtle,
+                                                        thickness = IosDimensions.GlassHairlineBorder
+                                                    )
                                                 }
                                             }
                                         }
@@ -770,29 +880,17 @@ fun VisitaRegistrationScreen(
                         }
                     }
 
-                    // 2. ESTADO DE ATENCIÓN (PREVENTA GRANDE EN VERDE + 4 ESTADOS EN ROJO ABAJO)
+                    // 3. ESTADO DE ATENCIÓN (SIN PÍLDORA REDUNDANTE EN EL TÍTULO)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "ESTADO DE ATENCIÓN",
-                                style = TextStyle(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = IosLabelSecondary,
-                                    letterSpacing = 0.6.sp
-                                )
+                        Text(
+                            text = "ESTADO DE ATENCIÓN",
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosLabelSecondary,
+                                letterSpacing = 0.6.sp
                             )
-                            if (selectedStatus != null) {
-                                NexoStatusPill(
-                                    text = selectedStatus!!.replace("_", " "),
-                                    accentColor = if (selectedStatus == "PREVENTA") IosSystemGreen else IosSystemRed
-                                )
-                            }
-                        }
+                        )
 
                         // PREVENTA (botón principal más grande, verde al seleccionar)
                         val preventaStatus = statusOptions.first()
@@ -816,9 +914,10 @@ fun VisitaRegistrationScreen(
                                     if (!isSaving) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         selectedStatus = preventaStatus
-                                        if (selectedActivityType == VisitaActivityType.TIENDA_CERRADA) {
-                                            selectedActivityType = VisitaActivityType.EXHIBICION_POP
-                                        }
+                                        selectedActivityType = VisitaActivityRules.reconcileSelectionOnStatusChange(
+                                            currentSelection = selectedActivityType,
+                                            newStatus = preventaStatus
+                                        )
                                     }
                                 },
                             contentAlignment = Alignment.Center
@@ -834,7 +933,7 @@ fun VisitaRegistrationScreen(
                             )
                         }
 
-                        // Otros 4 estados debajo en cuadrícula 2x2 (TIENDA_CERRADA, SIN_DINERO, CON_STOCK, AUSENTE — rojo al seleccionar)
+                        // Otros 4 estados en cuadrícula 2x2 (TIENDA_CERRADA, SIN_DINERO, CON_STOCK, AUSENTE — rojo al seleccionar)
                         statusOptions.drop(1).chunked(2).forEach { rowStatuses ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -861,13 +960,10 @@ fun VisitaRegistrationScreen(
                                                 if (!isSaving) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     selectedStatus = status
-                                                    selectedActivityType = if (status == "TIENDA_CERRADA") {
-                                                        VisitaActivityType.TIENDA_CERRADA
-                                                    } else if (selectedActivityType == VisitaActivityType.TIENDA_CERRADA) {
-                                                        VisitaActivityType.EXHIBICION_POP
-                                                    } else {
-                                                        selectedActivityType
-                                                    }
+                                                    selectedActivityType = VisitaActivityRules.reconcileSelectionOnStatusChange(
+                                                        currentSelection = selectedActivityType,
+                                                        newStatus = status
+                                                    )
                                                 }
                                             }
                                             .padding(horizontal = 8.dp),
@@ -890,7 +986,7 @@ fun VisitaRegistrationScreen(
                         }
                     }
 
-                    // 3. EVIDENCIA FOTOGRÁFICA (1:N con selector de actividad)
+                    // 4. EVIDENCIA FOTOGRÁFICA (REACTIVA AL ESTADO, SIN AUTOSELECCIÓN, INVÁLIDAS BLUREADAS)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -906,10 +1002,12 @@ fun VisitaRegistrationScreen(
                                     letterSpacing = 0.6.sp
                                 )
                             )
-                            NexoStatusPill(
-                                text = if (capturedEvidences.isEmpty()) "Requerida" else "${capturedEvidences.size} foto(s)",
-                                accentColor = if (capturedEvidences.isNotEmpty()) IosSystemGreen else IosColors.LabelTertiary
-                            )
+                            if (capturedEvidences.isNotEmpty()) {
+                                NexoStatusPill(
+                                    text = "${capturedEvidences.size} foto(s)",
+                                    accentColor = IosSystemGreen
+                                )
+                            }
                         }
 
                         Column(
@@ -919,16 +1017,26 @@ fun VisitaRegistrationScreen(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            // Selector de actividad reactivo: lo no permitido para el estado queda blureado y bloqueado
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 items(VisitaActivityType.entries.size) { typeIdx ->
                                     val activity = VisitaActivityType.entries[typeIdx]
-                                    val isSelectedType = selectedActivityType == activity
+                                    val isAllowed = activity in allowedActivities
+                                    val isSelectedType = isAllowed && selectedActivityType == activity
+
                                     Box(
                                         modifier = Modifier
-                                            .height(32.dp)
+                                            .height(34.dp)
+                                            .then(
+                                                if (!isAllowed) {
+                                                    Modifier
+                                                        .blur(2.dp)
+                                                        .alpha(0.32f)
+                                                } else Modifier
+                                            )
                                             .then(
                                                 if (isSelectedType) {
                                                     Modifier.glassPillButton(
@@ -939,10 +1047,9 @@ fun VisitaRegistrationScreen(
                                                     Modifier.glassPillButton(shape = RoundedCornerShape(50))
                                                 }
                                             )
-                                            .clickable {
-                                                if (!isSaving) {
-                                                    selectedActivityType = activity
-                                                }
+                                            .clickable(enabled = isAllowed && !isSaving) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedActivityType = activity
                                             }
                                             .padding(horizontal = 12.dp),
                                         contentAlignment = Alignment.Center
@@ -952,7 +1059,11 @@ fun VisitaRegistrationScreen(
                                             style = TextStyle(
                                                 fontSize = 11.5.sp,
                                                 fontWeight = if (isSelectedType) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelectedType) IosSystemBlue else IosLabelSecondary
+                                                color = when {
+                                                    isSelectedType -> IosSystemBlue
+                                                    isAllowed -> IosLabelPrimary
+                                                    else -> IosColors.LabelTertiary
+                                                }
                                             )
                                         )
                                     }
@@ -967,6 +1078,7 @@ fun VisitaRegistrationScreen(
                                     items(capturedEvidences.size) { index ->
                                         val evidence = capturedEvidences[index]
                                         val photoFile = evidence.file
+                                        val isEvidenceActivityValid = evidence.activityType in allowedActivities
                                         val bitmap = remember(photoFile, photoFile.lastModified(), photoFile.length()) {
                                             if (photoFile.exists() && photoFile.length() > 0) {
                                                 val opts = BitmapFactory.Options().apply {
@@ -983,9 +1095,9 @@ fun VisitaRegistrationScreen(
                                                     .height(158.dp)
                                                     .clip(RoundedCornerShape(14.dp))
                                                     .border(
-                                                        IosDimensions.GlassHairlineBorder,
-                                                        IosColors.GlassStrongBorderGradient,
-                                                        RoundedCornerShape(14.dp)
+                                                        width = if (!isEvidenceActivityValid) 1.4.dp else IosDimensions.GlassHairlineBorder,
+                                                        color = if (!isEvidenceActivityValid) IosSystemRed else IosColors.BorderSeparator,
+                                                        shape = RoundedCornerShape(14.dp)
                                                     )
                                             ) {
                                                 Image(
@@ -1031,21 +1143,32 @@ fun VisitaRegistrationScreen(
                                                     )
                                                 }
 
+                                                // Al tocar, alterna únicamente entre los tipos de actividad permitidos para el estado actual
                                                 Box(
                                                     modifier = Modifier
                                                         .align(Alignment.BottomCenter)
                                                         .fillMaxWidth()
-                                                        .background(Color.Black.copy(alpha = 0.72f))
-                                                        .clickable {
-                                                            val entries = VisitaActivityType.entries
-                                                            val nextType = entries[(entries.indexOf(evidence.activityType) + 1) % entries.size]
-                                                            viewModel.updateEvidenceActivityType(photoFile, nextType)
+                                                        .background(
+                                                            if (isEvidenceActivityValid) Color.Black.copy(alpha = 0.72f)
+                                                            else IosSystemRed.copy(alpha = 0.88f)
+                                                        )
+                                                        .clickable(enabled = allowedActivities.isNotEmpty()) {
+                                                            val allowedList = VisitaActivityType.entries.filter { it in allowedActivities }
+                                                            if (allowedList.isNotEmpty()) {
+                                                                val currIdx = allowedList.indexOf(evidence.activityType)
+                                                                val nextType = allowedList[(currIdx + 1) % allowedList.size]
+                                                                viewModel.updateEvidenceActivityType(photoFile, nextType)
+                                                            }
                                                         }
                                                         .padding(horizontal = 6.dp, vertical = 5.dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
-                                                        text = evidence.activityType.label,
+                                                        text = if (isEvidenceActivityValid) {
+                                                            evidence.activityType.label
+                                                        } else {
+                                                            "Cambiar actividad"
+                                                        },
                                                         color = Color.White,
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.SemiBold,
@@ -1059,10 +1182,15 @@ fun VisitaRegistrationScreen(
                                 }
                             }
 
+                            val canTakePhoto = selectedStatus != null &&
+                                selectedActivityType != null &&
+                                selectedActivityType in allowedActivities
+
                             NexoGlassButton(
                                 text = if (capturedEvidences.isEmpty()) "Tomar Fotografía" else "Agregar Otra Foto",
                                 leadingIcon = Icons.Default.Add,
-                                tintColor = IosSystemBlue,
+                                tintColor = if (canTakePhoto) IosSystemBlue else null,
+                                textColor = if (canTakePhoto) IosSystemBlue else IosColors.LabelTertiary,
                                 height = 44.dp,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = { dispatchCameraCapture() }
@@ -1070,7 +1198,7 @@ fun VisitaRegistrationScreen(
                         }
                     }
 
-                    // 4. OBSERVACIONES (OPCIONAL)
+                    // 5. OBSERVACIONES (OPCIONAL)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "OBSERVACIONES (OPCIONAL)",
@@ -1084,7 +1212,7 @@ fun VisitaRegistrationScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 68.dp)
+                                .heightIn(min = 66.dp)
                                 .glassCard(shape = RoundedCornerShape(18.dp))
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             contentAlignment = Alignment.TopStart
@@ -1104,46 +1232,6 @@ fun VisitaRegistrationScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
-                    }
-
-                    // 5. ÚLTIMAS VISITAS (ACORDEÓN COLAPSADO POR DEFECTO)
-                    val ultimasList = ultimasVisitasState?.visitas ?: emptyList()
-                    NexoExpandableGlassSection(
-                        title = "Últimas visitas",
-                        expanded = expandUltimasVisitas,
-                        onToggle = { expandUltimasVisitas = !expandUltimasVisitas },
-                        trailingContent = {
-                            when {
-                                isLoadingUltimasVisitas -> {
-                                    CircularProgressIndicator(
-                                        color = IosSystemBlue,
-                                        modifier = Modifier.size(14.dp),
-                                        strokeWidth = 1.8.dp
-                                    )
-                                }
-                                ultimasList.isNotEmpty() -> {
-                                    val latest = ultimasList.first()
-                                    val (c, _) = resolveUltimaVisitaColors(latest)
-                                    NexoStatusPill(
-                                        text = "${ultimasList.size} · ${formatDiaMesCorto(latest.fecha)}",
-                                        accentColor = c
-                                    )
-                                }
-                                ultimasVisitasError -> {
-                                    NexoStatusPill(text = "Sin red", accentColor = IosSystemAmber)
-                                }
-                                else -> {
-                                    NexoStatusPill(text = "0", accentColor = IosColors.LabelTertiary)
-                                }
-                            }
-                        }
-                    ) {
-                        UltimasVisitasCronologicoSection(
-                            isLoading = isLoadingUltimasVisitas,
-                            hasError = ultimasVisitasError,
-                            visitas = ultimasList,
-                            onVisitaClick = { item -> selectedUltimaVisitaForDetail = item }
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1462,20 +1550,26 @@ fun VisitaRegistrationScreen(
                 }
             }
 
-            // BARRA INFERIOR FIJA LIQUID GLASS (SIEMPRE ACCESIBLE CON UN PULGAR)
+            // BARRA INFERIOR FIJA LIQUID GLASS
+            val evidencesValid = VisitaActivityRules.areEvidencesValidForStatus(
+                visitStatus = selectedStatus,
+                evidenceActivities = capturedEvidences.map { it.activityType }
+            )
             val isFormValid = if (isInventarioOnlyMode) {
                 isOperationActive && effectiveClient != null
             } else {
-                isOperationActive && capturedEvidences.isNotEmpty() && selectedStatus != null && effectiveClient != null
+                isOperationActive && effectiveClient != null && selectedStatus != null && evidencesValid
             }
 
             val missingHint = when {
                 !isOperationActive -> "Fuera de horario laboral"
                 effectiveClient == null -> null
                 isInventarioOnlyMode -> null
-                selectedStatus == null && capturedEvidences.isEmpty() -> "Selecciona estado y toma al menos 1 foto"
                 selectedStatus == null -> "Selecciona el estado de atención"
+                capturedEvidences.isEmpty() && (selectedActivityType == null || selectedActivityType !in allowedActivities) ->
+                    "Selecciona el tipo de actividad y toma al menos 1 foto"
                 capturedEvidences.isEmpty() -> "Toma al menos 1 fotografía de evidencia"
+                !evidencesValid -> "Actualiza el tipo de actividad de la foto para que coincida con el estado"
                 else -> null
             }
 
@@ -1550,64 +1644,146 @@ fun VisitaRegistrationScreen(
     }
 }
 
+/**
+ * Franja ultra-sutil de últimas visitas en la parte superior: permite ver de un solo vistazo
+ * el estado reciente del cliente (verde/rojo/naranja + fecha) y tocar cualquier píldora o miniatura
+ * para inspeccionar el detalle completo y sus fotografías.
+ */
 @Composable
-private fun NexoExpandableGlassSection(
-    title: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    trailingContent: @Composable () -> Unit = {},
-    content: @Composable () -> Unit
+private fun UltimasVisitasGlanceStrip(
+    isLoading: Boolean,
+    hasError: Boolean,
+    visitas: List<UltimaVisitaItem>,
+    onVisitaClick: (UltimaVisitaItem) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(20.dp))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onToggle)
-                .padding(horizontal = 15.dp, vertical = 13.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = TextStyle(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = IosLabelPrimary
-                ),
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+    when {
+        isLoading -> {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                trailingContent()
-                Icon(
-                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (expanded) "Contraer" else "Expandir",
-                    tint = IosLabelSecondary,
-                    modifier = Modifier.size(18.dp)
+                CircularProgressIndicator(
+                    color = IosSystemBlue,
+                    modifier = Modifier.size(12.dp),
+                    strokeWidth = 1.6.dp
+                )
+                Text(
+                    text = "Consultando últimas visitas...",
+                    style = TextStyle(fontSize = 11.sp, color = IosColors.LabelTertiary)
                 )
             }
         }
 
-        AnimatedVisibility(visible = expanded) {
-            Column(
+        hasError -> {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 15.dp, end = 15.dp, bottom = 14.dp)
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                HorizontalDivider(
-                    color = IosColors.BorderSubtle,
-                    thickness = IosDimensions.GlassHairlineBorder
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(IosSystemAmber)
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                content()
+                Text(
+                    text = "Historial de visitas no disponible sin conexión",
+                    style = TextStyle(fontSize = 11.sp, color = IosColors.LabelTertiary)
+                )
+            }
+        }
+
+        visitas.isEmpty() -> {
+            Text(
+                text = "Sin visitas previas registradas",
+                style = TextStyle(fontSize = 11.sp, color = IosColors.LabelTertiary),
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
+        }
+
+        else -> {
+            val latestPhotoVisit = remember(visitas) {
+                visitas.firstOrNull { !it.primaryPhotoUrl().isNullOrBlank() }
+            }
+            val latestPhotoUrl = latestPhotoVisit?.primaryPhotoUrl()
+
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Miniatura discreta de la última foto (tocar abre el detalle completo)
+                if (latestPhotoVisit != null && !latestPhotoUrl.isNullOrBlank()) {
+                    item(key = "last_photo_thumb") {
+                        AsyncImage(
+                            model = latestPhotoUrl,
+                            contentDescription = "Última foto de visita",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .border(
+                                    IosDimensions.GlassHairlineBorder,
+                                    IosColors.GlassStrongBorderGradient,
+                                    RoundedCornerShape(9.dp)
+                                )
+                                .clickable { onVisitaClick(latestPhotoVisit) }
+                        )
+                    }
+                }
+
+                // Micro-píldoras de un solo vistazo (más reciente primero)
+                itemsIndexed(visitas, key = { idx, item -> "uv_${idx}_${item.fecha}_${item.hora}" }) { _, item ->
+                    val (statusColor, _) = resolveUltimaVisitaColors(item)
+                    val estadoLabel = item.estado
+                        .replace("_", " ")
+                        .trim()
+                        .ifBlank { "Visita" }
+
+                    Row(
+                        modifier = Modifier
+                            .height(30.dp)
+                            .glassSubtleCard(
+                                shape = RoundedCornerShape(50),
+                                borderColor = statusColor.copy(alpha = 0.35f)
+                            )
+                            .clickable { onVisitaClick(item) }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.5.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
+                        Text(
+                            text = formatDiaMesCorto(item.fecha),
+                            style = TextStyle(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosLabelPrimary
+                            ).tabular(),
+                            maxLines = 1
+                        )
+                        Text(
+                            text = estadoLabel,
+                            style = TextStyle(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
@@ -1640,272 +1816,6 @@ private fun HierarchyFilterPill(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) accent else IosLabelSecondary
         )
-    }
-}
-
-@Composable
-private fun UltimasVisitasCronologicoSection(
-    isLoading: Boolean,
-    hasError: Boolean,
-    visitas: List<UltimaVisitaItem>,
-    onVisitaClick: (UltimaVisitaItem) -> Unit
-) {
-    when {
-        isLoading -> {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CircularProgressIndicator(
-                    color = IosSystemBlue,
-                    modifier = Modifier.size(15.dp),
-                    strokeWidth = 1.8.dp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Consultando últimas visitas...",
-                    fontSize = 12.sp,
-                    color = IosLabelSecondary
-                )
-            }
-        }
-
-        hasError -> {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(vertical = 4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(IosSystemAmber)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Últimas visitas no disponibles sin conexión",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = IosLabelSecondary
-                )
-            }
-        }
-
-        visitas.isEmpty() -> {
-            Text(
-                text = "Sin visitas previas registradas para este cliente.",
-                fontSize = 12.sp,
-                color = IosLabelSecondary
-            )
-        }
-
-        else -> {
-            val latestPhotoVisit = remember(visitas) {
-                visitas.firstOrNull { !it.primaryPhotoUrl().isNullOrBlank() }
-            }
-            val latestPhotoUrl = latestPhotoVisit?.primaryPhotoUrl()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                if (latestPhotoVisit != null && !latestPhotoUrl.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .width(72.dp)
-                            .height(104.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(
-                                IosDimensions.GlassHairlineBorder,
-                                IosColors.GlassStrongBorderGradient,
-                                RoundedCornerShape(14.dp)
-                            )
-                            .clickable { onVisitaClick(latestPhotoVisit) }
-                    ) {
-                        AsyncImage(
-                            model = latestPhotoUrl,
-                            contentDescription = "Última foto de visita",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.58f))
-                                .padding(horizontal = 4.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Últ. foto",
-                                style = TextStyle(
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                ),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    itemsIndexed(visitas) { index, item ->
-                        val isFirst = index == 0
-                        val isLast = index == visitas.lastIndex
-                        val (statusColor, statusBg) = resolveUltimaVisitaColors(item)
-
-                        Column(
-                            modifier = Modifier.width(126.dp),
-                            horizontalAlignment = Alignment.Start
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(14.dp)
-                                        .height(1.2.dp)
-                                        .background(
-                                            if (isFirst) Color.Transparent
-                                            else IosBorderSeparator
-                                        )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (isFirst) 8.5.dp else 6.5.dp)
-                                        .clip(CircleShape)
-                                        .background(statusColor)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(1.2.dp)
-                                        .background(
-                                            if (isLast) Color.Transparent
-                                            else IosBorderSeparator
-                                        )
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(end = if (isLast) 0.dp else 8.dp)
-                                    .height(86.dp)
-                                    .glassSubtleCard(shape = RoundedCornerShape(14.dp))
-                                    .clickable { onVisitaClick(item) }
-                                    .padding(horizontal = 9.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = formatDiaMesCorto(item.fecha),
-                                        style = TextStyle(
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isFirst) IosSystemBlue else IosLabelPrimary
-                                        ),
-                                        maxLines = 1
-                                    )
-                                    if (item.hora.isNotBlank()) {
-                                        Text(
-                                            text = item.hora.take(5),
-                                            style = TextStyle(
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = IosLabelSecondary
-                                            ).tabular(),
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(statusBg)
-                                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = item.estado.ifBlank { "Sin estado" },
-                                        style = TextStyle(
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = statusColor
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (item.monto > 0.0) {
-                                        Text(
-                                            text = "Bs. ${String.format(Locale.US, "%,.2f", item.monto)}",
-                                            style = TextStyle(
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = IosLabelPrimary
-                                            ).tabular(),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    } else {
-                                        val note = item.comentario?.takeIf { it.isNotBlank() }
-                                            ?: item.motivo?.takeIf { it.isNotBlank() }
-                                            ?: "Sin venta"
-                                        Text(
-                                            text = note,
-                                            style = TextStyle(
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = IosLabelSecondary
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-
-                                    if (!item.primaryPhotoUrl().isNullOrBlank()) {
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(IosSystemBlue)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
