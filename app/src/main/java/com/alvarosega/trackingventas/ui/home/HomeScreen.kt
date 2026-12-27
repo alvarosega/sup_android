@@ -139,6 +139,8 @@ fun HomeScreen(
     val failedValidationCount by viewModel.failedValidationCount.collectAsState()
     val activeOutboxItems by viewModel.activeOutboxItems.collectAsState()
     val isMorningSyncRunning by viewModel.isMorningSyncRunning.collectAsState()
+    val visitasHoySummary by viewModel.visitasHoySummary.collectAsState()
+    val todayScheduledClientsCount by viewModel.todayScheduledClientsCount.collectAsState()
     val pizarraState by pizarraViewModel.pizarraState.collectAsState()
     val pizarraCurrentTimeMillis by pizarraViewModel.currentTimeMillis.collectAsState()
 
@@ -169,6 +171,7 @@ fun HomeScreen(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 viewModel.checkWorkdayStatus(forceRefresh = false)
+                viewModel.fetchVisitasHoy()
                 viewModel.fetchEdicionesResumen()
                 viewModel.fetchPedidosRechazadosResumen()
                 pizarraViewModel.fetchPizarraResumen()
@@ -428,6 +431,8 @@ fun HomeScreen(
                                 isOperationActive = isOperationActive,
                                 activeRoute = activeRoute,
                                 outOfScheduleMessage = outOfScheduleMessage,
+                                visitasHoySummary = visitasHoySummary,
+                                todayScheduledClientsCount = todayScheduledClientsCount,
                                 semaforoBorderColor = semaforoBorderColor,
                                 pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
                                 edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
@@ -478,6 +483,8 @@ fun HomeScreen(
                                 isOperationActive = isOperationActive,
                                 activeRoute = activeRoute,
                                 outOfScheduleMessage = outOfScheduleMessage,
+                                visitasHoySummary = visitasHoySummary,
+                                todayScheduledClientsCount = todayScheduledClientsCount,
                                 semaforoBorderColor = semaforoBorderColor,
                                 pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
                                 edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
@@ -520,6 +527,8 @@ fun HomeScreen(
                                     isOperationActive = isOperationActive,
                                     activeRoute = activeRoute,
                                     outOfScheduleMessage = outOfScheduleMessage,
+                                    visitasHoySummary = visitasHoySummary,
+                                    todayScheduledClientsCount = todayScheduledClientsCount,
                                     semaforoBorderColor = semaforoBorderColor,
                                     pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
                                     edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
@@ -554,6 +563,8 @@ fun HomeScreen(
                                     isOperationActive = isOperationActive,
                                     activeRoute = activeRoute,
                                     outOfScheduleMessage = outOfScheduleMessage,
+                                    visitasHoySummary = visitasHoySummary,
+                                    todayScheduledClientsCount = todayScheduledClientsCount,
                                     semaforoBorderColor = semaforoBorderColor,
                                     pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
                                     edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
@@ -821,6 +832,8 @@ private fun RenderHomeBentoTile(
     isOperationActive: Boolean,
     activeRoute: String,
     outOfScheduleMessage: String,
+    visitasHoySummary: com.alvarosega.trackingventas.data.remote.dto.VisitasHoySummary,
+    todayScheduledClientsCount: Int,
     semaforoBorderColor: Color?,
     pizarraScoreTotal: Int?,
     edicionesAlertas: Int,
@@ -835,6 +848,15 @@ private fun RenderHomeBentoTile(
 ) {
     when (section) {
         HomeMenuSection.VISITAS -> {
+            val visitedTotal = visitasHoySummary.totalVisitedCount
+            val preventaCount = visitasHoySummary.preventaCount
+            val sinPreventaCount = visitasHoySummary.sinPreventaCount
+            val counterBadge = when {
+                todayScheduledClientsCount > 0 -> "$visitedTotal/$todayScheduledClientsCount"
+                visitedTotal > 0 -> "$visitedTotal"
+                else -> null
+            }
+
             if (isHero) {
                 NexoBentoHeroTile(
                     title = "Visitas",
@@ -844,6 +866,16 @@ private fun RenderHomeBentoTile(
                     badgeText = if (isOperationActive && activeRoute.isNotBlank()) activeRoute else null,
                     isLocked = !isOperationActive,
                     onClick = onVisitasClick,
+                    footerContent = if (visitedTotal > 0 || todayScheduledClientsCount > 0) {
+                        {
+                            VisitasHoyHeroFooter(
+                                visitedTotal = visitedTotal,
+                                scheduledTotal = todayScheduledClientsCount,
+                                preventaCount = preventaCount,
+                                sinPreventaCount = sinPreventaCount
+                            )
+                        }
+                    } else null,
                     modifier = modifier
                 )
             } else {
@@ -852,6 +884,8 @@ private fun RenderHomeBentoTile(
                     subtitle = if (isOperationActive) "Mapa y ruta" else "Fuera de horario",
                     glyph = NexoGlyph.VISITAS,
                     accentColor = IosColors.SystemBlue,
+                    badgeText = counterBadge,
+                    badgeColor = IosColors.SystemGreen,
                     isLocked = !isOperationActive,
                     isWide = isWide,
                     onClick = onVisitasClick,
@@ -1005,6 +1039,134 @@ private fun AltasSheetActionButton(
                     tint = IosColors.LabelSecondary,
                     modifier = Modifier.size(16.dp)
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Pie minimalista del Hero de Visitas con contador diario (`visitados / plan del día`),
+ * desglose por Preventa (verde) / Sin preventa (rojo) y barra cristalina de avance.
+ */
+@Composable
+private fun VisitasHoyHeroFooter(
+    visitedTotal: Int,
+    scheduledTotal: Int,
+    preventaCount: Int,
+    sinPreventaCount: Int
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = if (scheduledTotal > 0) "$visitedTotal / $scheduledTotal" else "$visitedTotal",
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = IosColors.LabelPrimary
+                    ).tabular()
+                )
+                Text(
+                    text = if (visitedTotal == 1 && scheduledTotal == 0) "visitado hoy" else "visitados hoy",
+                    style = TextStyle(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = IosColors.LabelSecondary
+                    )
+                )
+            }
+
+            if (preventaCount > 0 || sinPreventaCount > 0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (preventaCount > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(IosColors.SystemGreen, CircleShape)
+                            )
+                            Text(
+                                text = "$preventaCount",
+                                style = TextStyle(
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IosColors.SystemGreen
+                                ).tabular()
+                            )
+                        }
+                    }
+                    if (sinPreventaCount > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(IosColors.SystemRed, CircleShape)
+                            )
+                            Text(
+                                text = "$sinPreventaCount",
+                                style = TextStyle(
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IosColors.SystemRed
+                                ).tabular()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (scheduledTotal > 0) {
+            val denom = maxOf(scheduledTotal, visitedTotal).toFloat()
+            val preventaRatio = (preventaCount / denom).coerceIn(0f, 1f)
+            val sinPreventaRatio = (sinPreventaCount / denom).coerceIn(0f, (1f - preventaRatio).coerceAtLeast(0f))
+            val remainingRatio = (1f - preventaRatio - sinPreventaRatio).coerceAtLeast(0f)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(IosColors.FillQuaternary)
+            ) {
+                if (preventaRatio > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(preventaRatio)
+                            .background(IosColors.SystemGreen)
+                    )
+                }
+                if (sinPreventaRatio > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(sinPreventaRatio)
+                            .background(IosColors.SystemRed)
+                    )
+                }
+                if (remainingRatio > 0f) {
+                    Spacer(modifier = Modifier.weight(remainingRatio))
+                }
             }
         }
     }

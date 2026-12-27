@@ -987,7 +987,8 @@ fun NexoBentoHeroTile(
     modifier: Modifier = Modifier,
     actionLabel: String = "Abrir",
     badgeText: String? = null,
-    isLocked: Boolean = false
+    isLocked: Boolean = false,
+    footerContent: (@Composable () -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -1014,7 +1015,7 @@ fun NexoBentoHeroTile(
                 onClick = onClick
             )
             .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1103,6 +1104,16 @@ fun NexoBentoHeroTile(
                     )
                 }
             }
+        }
+
+        if (footerContent != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IosDimensions.GlassHairlineBorder)
+                    .background(IosColors.BorderSubtle)
+            )
+            footerContent()
         }
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto
 import com.alvarosega.trackingventas.data.remote.dto.PlanRuteoDto
+import com.alvarosega.trackingventas.data.remote.dto.VisitaHoyDto
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -33,6 +34,7 @@ class MapDailyCacheManager internal constructor(
         private const val FRONTERA_FILE = "frontera_daily.json"
         private const val PLAN_DAY_FILE = "plan_ruteo_day_daily.json"
         private const val PLAN_ALL_FILE = "plan_ruteo_all_daily.json"
+        private const val VISITAS_HOY_FILE = "visitas_hoy_daily.json"
     }
 
     data class CachedFronteraEntry(
@@ -48,6 +50,12 @@ class MapDailyCacheManager internal constructor(
         val pins: List<PlanRuteoDto> = emptyList()
     )
 
+    data class CachedVisitasHoyEntry(
+        val date: String = "",
+        val route: String = "",
+        val visitas: List<VisitaHoyDto> = emptyList()
+    )
+
     private val gson = Gson()
 
     @Volatile
@@ -58,6 +66,9 @@ class MapDailyCacheManager internal constructor(
 
     @Volatile
     private var memoryPlanAll: CachedPlanRuteoEntry? = null
+
+    @Volatile
+    private var memoryVisitasHoy: CachedVisitasHoyEntry? = null
 
     @Volatile
     private var lastLoadedRoomKey: String? = null
@@ -146,6 +157,38 @@ class MapDailyCacheManager internal constructor(
         lastLoadedRoomKey = buildRoomStateKey(date, route, showAll)
     }
 
+    // ---------------------------------------------------------
+    // VISITAS DE HOY (GET /api/visitas/hoy)
+    // ---------------------------------------------------------
+
+    fun getVisitasHoyForDate(date: String, route: String?): List<VisitaHoyDto>? {
+        val cleanDate = date.trim()
+        val cleanRoute = normalizeRoute(route)
+
+        memoryVisitasHoy?.let { cached ->
+            if (cached.date == cleanDate && cached.route == cleanRoute) {
+                return cached.visitas
+            }
+        }
+
+        val disk = readJson(VISITAS_HOY_FILE, CachedVisitasHoyEntry::class.java)
+        if (disk != null && disk.date == cleanDate && disk.route == cleanRoute) {
+            memoryVisitasHoy = disk
+            return disk.visitas
+        }
+        return null
+    }
+
+    fun saveVisitasHoyForDate(date: String, route: String?, visitas: List<VisitaHoyDto>) {
+        val entry = CachedVisitasHoyEntry(
+            date = date.trim(),
+            route = normalizeRoute(route),
+            visitas = visitas
+        )
+        memoryVisitasHoy = entry
+        writeJson(VISITAS_HOY_FILE, entry)
+    }
+
     fun clearRoomSyncMark() {
         lastLoadedRoomKey = null
     }
@@ -154,6 +197,7 @@ class MapDailyCacheManager internal constructor(
         memoryFrontera = null
         memoryPlanDay = null
         memoryPlanAll = null
+        memoryVisitasHoy = null
         lastLoadedRoomKey = null
         try {
             if (cacheRootDir.exists()) {

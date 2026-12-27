@@ -20,6 +20,10 @@ interface VisitaApiService {
     ): Response<List<PlanRuteoDto>>
 
     @Headers("Accept: application/json")
+    @GET("api/visitas/hoy")
+    suspend fun getVisitasHoy(): Response<List<com.alvarosega.trackingventas.data.remote.dto.VisitaHoyDto>>
+
+    @Headers("Accept: application/json")
     @GET("api/avance/diario")
     suspend fun getPizarraResumen(
         @Query("fecha") fecha: String? = null

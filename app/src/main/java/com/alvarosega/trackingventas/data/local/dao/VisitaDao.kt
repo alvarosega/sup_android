@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.alvarosega.trackingventas.data.local.entity.VisitaEntity
+import com.alvarosega.trackingventas.data.remote.dto.VisitaHoyLocalProjection
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface VisitaDao {
@@ -28,4 +30,12 @@ interface VisitaDao {
 
     @Query("SELECT DISTINCT clientId FROM visitas WHERE clientId IS NOT NULL AND isSynced = 0")
     suspend fun getUnsyncedVisitedClientIds(): List<Long>
+
+    @Query(
+        "SELECT clientId, status FROM visitas " +
+            "WHERE clientId IS NOT NULL " +
+            "AND visitedAt LIKE :datePrefix || '%' " +
+            "AND (:route = '' OR route = :route)"
+    )
+    fun observeTodayVisitas(datePrefix: String, route: String = ""): Flow<List<VisitaHoyLocalProjection>>
 }

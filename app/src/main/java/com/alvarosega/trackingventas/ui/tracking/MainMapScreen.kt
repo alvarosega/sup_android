@@ -94,6 +94,7 @@ private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 enum class StoreMarkerStatus {
     VISITED_OK,
+    VISITED_NO_PREVENTA,
     VISITED_SANEAMIENTO,
     VISITED_REVIEW,
     PENDING_SANEAMIENTO,
@@ -126,16 +127,18 @@ fun MainMapScreen(
     val routeBoundary by viewModel.routeBoundary.collectAsState()
     val isOperationActive by viewModel.isOperationActive.collectAsState()
     val allClients by viewModel.allClients.collectAsState()
+    val visitasHoySummary by viewModel.visitasHoySummary.collectAsState()
     val selectedFilter by viewModel.selectedFilter.collectAsState()
     val statusMsg by viewModel.statusMessage.collectAsState()
     val isRefreshingGps by viewModel.isRefreshingGps.collectAsState()
 
-    // GET /api/plan-ruteo ya devuelve únicamente los pines del día (o todos con ?todos=1)
-    val filteredClients = remember(allClients, selectedFilter) {
+    // GET /api/plan-ruteo devuelve los pines del día (o todos con ?todos=1);
+    // el estado visitado proviene de GET /api/visitas/hoy + visitas locales de hoy en Room
+    val filteredClients = remember(allClients, selectedFilter, visitasHoySummary) {
         when (selectedFilter) {
             MapFilterType.TODOS -> allClients
-            MapFilterType.PENDIENTES -> allClients.filter { !it.isVisited }
-            MapFilterType.VISITADOS -> allClients.filter { it.isVisited }
+            MapFilterType.PENDIENTES -> allClients.filter { !visitasHoySummary.isVisited(it.clientId) }
+            MapFilterType.VISITADOS -> allClients.filter { visitasHoySummary.isVisited(it.clientId) }
         }
     }
 
@@ -260,10 +263,12 @@ fun MainMapScreen(
                         isFirstResume = false
                         // Actualización silenciosa de GPS solo si pasó la ventana de frescura (sin spinner)
                         viewModel.forceRefreshGps(silent = true)
+                        viewModel.fetchVisitasHoy()
                     } else {
                         viewModel.checkWorkdayStatus(forceRefresh = false)
                         viewModel.forceRefreshGps(silent = true)
                         viewModel.syncPlanRuteo(forceRefresh = false)
+                        viewModel.fetchVisitasHoy()
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
@@ -389,7 +394,7 @@ fun MainMapScreen(
 
     // Capa 3: Marcadores de clientes (NO se reconstruyen al mover GPS ni al tocar un pin)
     val censoDetailsKey = if (mapMode == MapMode.CENSO) clientDetails else null
-    LaunchedEffect(filteredClients, doubleVisitClientIds, mapMode, censoDetailsKey) {
+    LaunchedEffect(filteredClients, visitasHoySummary, doubleVisitClientIds, mapMode, censoDetailsKey) {
         clientMarkersFolder.items.clear()
         val isCensoMode = mapMode == MapMode.CENSO
 
@@ -397,14 +402,13 @@ fun MainMapScreen(
             val clientPoint = GeoPoint(client.latitude, client.longitude)
             val detailLoaded = if (isCensoMode) clientDetails[client.clientId] else null
             val isOtherDay = client.status.equals("referencial", ignoreCase = true)
+            val visitedPreventaToday = visitasHoySummary.isPreventa(client.clientId)
 
             val markerStatus = if (!isCensoMode) {
-                if (isOtherDay) {
-                    StoreMarkerStatus.REFERENCIAL
-                } else if (client.isVisited) {
-                    StoreMarkerStatus.VISITED_OK
-                } else {
-                    StoreMarkerStatus.PENDING_OK
+                when (visitedPreventaToday) {
+                    true -> StoreMarkerStatus.VISITED_OK // Verde: visitado hoy con Preventa
+                    false -> StoreMarkerStatus.VISITED_NO_PREVENTA // Rojo: visitado hoy sin preventa
+                    null -> if (isOtherDay) StoreMarkerStatus.REFERENCIAL else StoreMarkerStatus.PENDING_OK
                 }
             } else {
                 if (detailLoaded != null) {
@@ -533,6 +537,7 @@ fun MainMapScreen(
                     IconButton(
                         onClick = {
                             viewModel.syncPlanRuteo(clearDetailCache = true, forceRefresh = true)
+                            viewModel.fetchVisitasHoy()
                             viewModel.fetchFronteraRuta(forceRefresh = true)
                             selectedClient?.let { viewModel.loadClientDetail(it.clientId, forceRefresh = true) }
                             viewModel.refreshAppModules(forceRefresh = true)
@@ -645,9 +650,13 @@ fun MainMapScreen(
 
                             if (!isCensoMode) {
                                 val todayClients = allClients.filter { !it.status.equals("referencial", ignoreCase = true) }
-                                val pendingCount = todayClients.count { !it.isVisited }
-                                val visitedCount = todayClients.count { it.isVisited }
-                                val otherDayCount = allClients.count { it.status.equals("referencial", ignoreCase = true) }
+                                val pendingCount = todayClients.count { !visitasHoySummary.isVisited(it.clientId) }
+                                val preventaCount = allClients.count { visitasHoySummary.isPreventa(it.clientId) == true }
+                                val sinPreventaCount = allClients.count { visitasHoySummary.isPreventa(it.clientId) == false }
+                                val otherDayCount = allClients.count {
+                                    it.status.equals("referencial", ignoreCase = true) &&
+                                        !visitasHoySummary.isVisited(it.clientId)
+                                }
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(modifier = Modifier.size(10.dp).background(IosSystemBlue, CircleShape))
@@ -660,7 +669,15 @@ fun MainMapScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(modifier = Modifier.size(10.dp).background(IosSystemGreen, CircleShape))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("visitado ($visitedCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+                                    Text("preventa ($preventaCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+                                }
+
+                                Spacer(modifier = Modifier.height(4.dp))
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(modifier = Modifier.size(10.dp).background(IosSystemRed, CircleShape))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("sin preventa ($sinPreventaCount)", fontSize = 11.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
                                 }
 
                                 if (showAllClients || otherDayCount > 0) {
@@ -833,11 +850,17 @@ fun MainMapScreen(
                     val backendAlertas = if (hasLoadedDetail) displayClient.getSaneamientoAlertas() else emptyList()
                     val hasBackendAlertas = backendAlertas.isNotEmpty() || (hasLoadedDetail && (displayClient.requiereSaneamiento || displayClient.saneamientoObligatorio))
 
+                    val selectedPreventaToday = visitasHoySummary.isPreventa(displayClient.clientId)
                     val cardBorderColor = if (!isCensoMode) {
-                        if (displayClient.isVisited) IosSystemGreen else IosSystemBlue
+                        when (selectedPreventaToday) {
+                            true -> IosSystemGreen
+                            false -> IosSystemRed
+                            null -> IosSystemBlue
+                        }
                     } else {
                         when {
-                            displayClient.isVisited -> IosSystemGreen
+                            selectedPreventaToday == true -> IosSystemGreen
+                            selectedPreventaToday == false -> IosSystemRed
                             hasLoadedDetail && displayClient.hasPendingReview -> IosSystemPurple
                             hasBackendAlertas -> IosSystemAmber
                             else -> IosSystemBlue
@@ -1417,7 +1440,11 @@ private object MarkerDrawableCache {
         val bitmap = storeBitmaps[key] ?: run {
             val redBorderPaint = if (hasDoubleVisit) {
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0xFFFF3B30.toInt()
+                    color = if (status == StoreMarkerStatus.VISITED_NO_PREVENTA) {
+                        0xFF7A0B0B.toInt() // Contraste oscuro para doble visita sobre pin rojo
+                    } else {
+                        0xFFFF3B30.toInt()
+                    }
                     style = Paint.Style.STROKE
                     strokeWidth = 7f
                     strokeJoin = Paint.Join.ROUND
@@ -1488,8 +1515,9 @@ private object MarkerDrawableCache {
                 val pinSolidColor = when (status) {
                     StoreMarkerStatus.PENDING_REVIEW -> 0xFF5856D6.toInt() // Morado (Validación en revisión)
                     StoreMarkerStatus.PENDING_SANEAMIENTO -> 0xFFFF9500.toInt() // Naranja (Datos incorrectos / requerido)
-                    StoreMarkerStatus.VISITED_OK -> 0xFF34C759.toInt() // Verde (Visitado)
-                    else -> 0xFF007AFF.toInt() // Azul (Datos correctos / No visitado)
+                    StoreMarkerStatus.VISITED_OK -> 0xFF34C759.toInt() // Verde (Visitado con Preventa)
+                    StoreMarkerStatus.VISITED_NO_PREVENTA -> 0xFFFF3B30.toInt() // Rojo (Visitado sin preventa)
+                    else -> 0xFF007AFF.toInt() // Azul (No visitado / pendiente)
                 }
 
                 val isBicolor = (status == StoreMarkerStatus.VISITED_SANEAMIENTO ||

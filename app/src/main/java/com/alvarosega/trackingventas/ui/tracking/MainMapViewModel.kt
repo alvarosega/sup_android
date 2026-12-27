@@ -19,6 +19,10 @@ import com.alvarosega.trackingventas.data.remote.dto.EdicionesResumenResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto
 import com.alvarosega.trackingventas.data.remote.dto.PlanRuteoDto
 import com.alvarosega.trackingventas.data.remote.dto.PuntoDto
+import com.alvarosega.trackingventas.data.remote.dto.VisitaHoyDto
+import com.alvarosega.trackingventas.data.remote.dto.VisitaHoyLocalProjection
+import com.alvarosega.trackingventas.data.remote.dto.VisitaHoyStatusResolver
+import com.alvarosega.trackingventas.data.remote.dto.VisitasHoySummary
 import com.alvarosega.trackingventas.data.remote.dto.findDoubleVisitClientIds
 import com.alvarosega.trackingventas.data.remote.dto.toEntity
 import com.alvarosega.trackingventas.data.sync.MorningSyncManager
@@ -28,14 +32,18 @@ import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,16 +122,55 @@ class MainMapViewModel @Inject constructor(
         _mapMode.value = mode
     }
 
+    // Fecha actual de Bolivia (YYYY-MM-DD) para combinar GET /api/visitas/hoy + visitas locales de hoy en Room
+    private val _todayDate = MutableStateFlow(serverTimeManager.getBoliviaDate())
+    private val _serverVisitasHoy = MutableStateFlow<List<VisitaHoyDto>>(
+        mapDailyCacheManager.getVisitasHoyForDate(
+            date = serverTimeManager.getBoliviaDate(),
+            route = sessionPreferences.getActiveRouteDirect()
+        ).orEmpty()
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val localVisitasHoy: Flow<List<VisitaHoyLocalProjection>> = combine(
+        _todayDate,
+        activeRoute
+    ) { date, route ->
+        date to route.trim()
+    }.flatMapLatest { (date, route) ->
+        visitaDao.observeTodayVisitas(datePrefix = date, route = route)
+    }
+
+    /**
+     * Resumen reactivo de visitas de hoy (servidor GET /api/visitas/hoy + visitas offline de hoy en Room).
+     * Permite colorear pines en el mapa (verde Preventa / rojo sin preventa / azul pendiente) y mostrar
+     * el contador en la pantalla principal sin recargar /api/plan-ruteo.
+     */
+    val visitasHoySummary: StateFlow<VisitasHoySummary> = combine(
+        _serverVisitasHoy,
+        localVisitasHoy
+    ) { serverList, localList ->
+        VisitaHoyStatusResolver.merge(serverList, localList)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, VisitasHoySummary())
+
     // Eagerly: mantiene los pines ya cargados en memoria mientras la app esté abierta en sesión,
     // evitando el parpadeo inicial vacío cada vez que se entra al mapa.
     val allClients: StateFlow<List<PlanRuteoEntity>> = planRuteoDao.getPendingClientsByDay()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val filteredClients: StateFlow<List<PlanRuteoEntity>> = combine(allClients, _selectedFilter) { clients, filter ->
+    val todayScheduledClientsCount: StateFlow<Int> = allClients.map { clients ->
+        clients.count { !it.status.equals("referencial", ignoreCase = true) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val filteredClients: StateFlow<List<PlanRuteoEntity>> = combine(
+        allClients,
+        _selectedFilter,
+        visitasHoySummary
+    ) { clients, filter, visitedSummary ->
         when (filter) {
             MapFilterType.TODOS -> clients
-            MapFilterType.PENDIENTES -> clients.filter { !it.isVisited }
-            MapFilterType.VISITADOS -> clients.filter { it.isVisited }
+            MapFilterType.PENDIENTES -> clients.filter { !visitedSummary.isVisited(it.clientId) }
+            MapFilterType.VISITADOS -> clients.filter { visitedSummary.isVisited(it.clientId) }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -205,6 +252,41 @@ class MainMapViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 Log.w("RECHAZOS_RESUMEN", "No se pudo consultar GET /api/pedidos-rechazados/resumen", e)
+            }
+        }
+    }
+
+    /**
+     * Consulta ligera `GET /api/visitas/hoy` (~1 KB, protegido con ETag / 304 Not Modified en OkHttp)
+     * para colorear los pines visitados hoy en el mapa (verde Preventa / rojo sin preventa) y
+     * actualizar el contador de la pantalla principal sin recargar `/api/plan-ruteo`.
+     */
+    fun fetchVisitasHoy() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val todayDate = serverTimeManager.getBoliviaDate()
+            val routeName = sessionPreferences.getActiveRouteDirect()
+            val previousDate = _todayDate.value
+            if (previousDate != todayDate) {
+                _todayDate.value = todayDate
+                _serverVisitasHoy.value = mapDailyCacheManager.getVisitasHoyForDate(todayDate, routeName).orEmpty()
+            } else if (_serverVisitasHoy.value.isEmpty()) {
+                mapDailyCacheManager.getVisitasHoyForDate(todayDate, routeName)?.let { cached ->
+                    _serverVisitasHoy.value = cached
+                }
+            }
+
+            try {
+                val response = visitaApiService.getVisitasHoy()
+                if (response.isSuccessful && response.body() != null) {
+                    val list = response.body()!!
+                    mapDailyCacheManager.saveVisitasHoyForDate(todayDate, routeName, list)
+                    _serverVisitasHoy.value = list
+                    Log.d("VISITAS_HOY", "GET /api/visitas/hoy actualizado: ${list.size} registro(s) para $todayDate")
+                } else {
+                    Log.w("VISITAS_HOY", "GET /api/visitas/hoy HTTP ${response.code()}; se mantiene caché diario + Room")
+                }
+            } catch (e: Exception) {
+                Log.w("VISITAS_HOY", "Sin red en GET /api/visitas/hoy; operando con caché diario + Room local", e)
             }
         }
     }
@@ -400,6 +482,7 @@ class MainMapViewModel @Inject constructor(
 
     init {
         runMorningSync(forceRefresh = false)
+        fetchVisitasHoy()
         fetchEdicionesResumen()
         fetchPedidosRechazadosResumen()
         forceRefreshGps(silent = true)
@@ -428,6 +511,7 @@ class MainMapViewModel @Inject constructor(
                 }
 
                 if (forceRefresh) {
+                    fetchVisitasHoy()
                     fetchEdicionesResumen()
                     fetchPedidosRechazadosResumen()
                     SyncScheduler.enqueueOutboxSync(appContext)
@@ -747,6 +831,7 @@ class MainMapViewModel @Inject constructor(
                 authRepository.logout()
             } finally {
                 try {
+                    _serverVisitasHoy.value = emptyList()
                     _edicionesResumen.value = null
                     _pendingRechazosCount.value = 0
                     planRuteoDao.clearPlanRuteo()
