@@ -10,6 +10,7 @@ import com.alvarosega.trackingventas.data.local.MIGRATION_13_14
 import com.alvarosega.trackingventas.data.local.MIGRATION_14_15
 import com.alvarosega.trackingventas.data.local.MIGRATION_15_16
 import com.alvarosega.trackingventas.data.local.MIGRATION_16_17
+import com.alvarosega.trackingventas.data.local.MIGRATION_17_18
 import com.alvarosega.trackingventas.data.local.MIGRATION_2_3
 import com.alvarosega.trackingventas.data.local.MIGRATION_2_4
 import com.alvarosega.trackingventas.data.local.MIGRATION_3_4
@@ -29,8 +30,6 @@ import com.alvarosega.trackingventas.data.local.dao.ProductoPrecioDao
 import com.alvarosega.trackingventas.data.local.dao.SaneamientoDao
 import com.alvarosega.trackingventas.data.local.dao.SyncOutboxDao
 import com.alvarosega.trackingventas.data.local.dao.VisitaDao
-import com.alvarosega.trackingventas.sanitization.data.local.dao.ClientAuditDao
-import com.alvarosega.trackingventas.sanitization.data.local.dao.ReferenceClientDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -66,7 +65,8 @@ object DatabaseModule {
                 MIGRATION_13_14,
                 MIGRATION_14_15,
                 MIGRATION_15_16,
-                MIGRATION_16_17
+                MIGRATION_16_17,
+                MIGRATION_17_18
             )
             .fallbackToDestructiveMigration()
             .enableMultiInstanceInvalidation()
@@ -87,12 +87,6 @@ object DatabaseModule {
 
     @Provides
     fun provideVisitaDao(database: AppDatabase): VisitaDao = database.visitaDao()
-
-    @Provides
-    fun provideReferenceClientDao(database: AppDatabase): ReferenceClientDao = database.referenceClientDao()
-
-    @Provides
-    fun provideClientAuditDao(database: AppDatabase): ClientAuditDao = database.clientAuditDao()
 
     @Provides
     fun provideSyncOutboxDao(database: AppDatabase): SyncOutboxDao = database.syncOutboxDao()

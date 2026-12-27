@@ -26,6 +26,7 @@ object SyncScheduler {
         "InventarioSyncWorker",
         "RechazoSyncWorker",
         "SaneamientoSyncWorker",
+        "SanitizationSyncWorker",
         "Wifi3dPrefetchWorker"
     )
 

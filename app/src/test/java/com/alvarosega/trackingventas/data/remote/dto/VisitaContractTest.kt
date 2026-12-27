@@ -4,7 +4,7 @@ import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
 import com.alvarosega.trackingventas.data.local.entity.VisitaActivityType
 import com.alvarosega.trackingventas.data.local.entity.VisitaEntity
 import com.alvarosega.trackingventas.data.local.entity.VisitaEvidenceLocal
-import com.alvarosega.trackingventas.worker.VisitaSyncWorker
+import com.alvarosega.trackingventas.worker.SyncOutboxWorker
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.junit.Assert.assertEquals
@@ -216,7 +216,7 @@ class VisitaContractTest {
             evidencesJson = gson.toJson(evidences)
         )
 
-        val multipart = VisitaSyncWorker.buildVisitaMultipartBody(
+        val multipart = SyncOutboxWorker.buildVisitaMultipartBody(
             visita = visita,
             evidences = listOf(evidences[0] to photo1, evidences[1] to photo2)
         )

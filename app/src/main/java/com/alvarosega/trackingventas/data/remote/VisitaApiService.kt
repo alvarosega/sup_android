@@ -143,6 +143,7 @@ interface VisitaApiService {
     // INVENTARIO EN PDV ENDPOINTS
     // ----------------------------------------------------
 
+    @Headers("Accept: application/json")
     @GET("api/inventarios-cliente/historial-productos/{cliente_id}")
     suspend fun getHistorialProductosCliente(
         @retrofit2.http.Path("cliente_id") clienteId: String,
@@ -189,7 +190,8 @@ interface VisitaApiService {
     @Headers("Accept: application/json")
     @GET("api/ediciones/clientes")
     suspend fun getEdicionesClientes(
-        @Query("dia") dia: String? = null
+        @Query("dia") dia: String? = null,
+        @Query("solo_con_alertas") soloConAlertas: Int? = null
     ): Response<List<com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionItemDto>>
 
     @Headers("Accept: application/json")

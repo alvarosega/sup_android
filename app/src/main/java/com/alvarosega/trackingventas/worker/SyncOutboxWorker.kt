@@ -14,6 +14,9 @@ import com.alvarosega.trackingventas.data.local.dao.VisitaDao
 import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
 import com.alvarosega.trackingventas.data.local.entity.SyncOutboxStatus
 import com.alvarosega.trackingventas.data.local.entity.SyncOutboxType
+import com.alvarosega.trackingventas.data.local.entity.VisitaActivityType
+import com.alvarosega.trackingventas.data.local.entity.VisitaEntity
+import com.alvarosega.trackingventas.data.local.entity.VisitaEvidenceLocal
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.dto.InventarioItemPayloadDto
 import com.alvarosega.trackingventas.data.remote.dto.InventarioRequestDto
@@ -95,6 +98,58 @@ class SyncOutboxWorker @AssistedInject constructor(
             } catch (_: Exception) {
                 rawBody.take(220)
             }
+        }
+
+        /**
+         * Construye el payload multipart/form-data estricto de POST /api/visitas (1:N):
+         * - Prohibido enviar `photo` o `photo_path` a nivel raíz (rechazados con 422).
+         * - Evidencias indexadas como `evidences[i][photo]`, `evidences[i][activity_type]` y `evidences[i][captured_at]`.
+         */
+        fun buildVisitaMultipartBody(
+            visita: VisitaEntity,
+            evidences: List<Pair<VisitaEvidenceLocal, File>>
+        ): MultipartBody {
+            require(evidences.isNotEmpty()) {
+                "Se requiere al menos una evidencia fotográfica para POST /api/visitas"
+            }
+
+            val builder = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("uuid", visita.uuid)
+                .addFormDataPart("status", visita.status)
+                .addFormDataPart("route", visita.route)
+                .addFormDataPart("is_opportunity", if (visita.isOpportunity) "1" else "0")
+                .addFormDataPart("latitude", visita.latitude.toString())
+                .addFormDataPart("longitude", visita.longitude.toString())
+                .addFormDataPart("accuracy", visita.accuracy.toString())
+                .addFormDataPart("visited_at", visita.visitedAt)
+                .addFormDataPart("is_mock_location", if (visita.isMockLocation) "1" else "0")
+
+            if (visita.clientId != null) {
+                builder.addFormDataPart("client_id", visita.clientId.toString())
+            }
+            if (!visita.comments.isNullOrBlank()) {
+                builder.addFormDataPart("comments", visita.comments)
+            }
+            if (!visita.opportunityClientName.isNullOrBlank()) {
+                builder.addFormDataPart("opportunity_client_name", visita.opportunityClientName)
+            }
+            if (visita.distanceToClient != null) {
+                builder.addFormDataPart("distance_to_client", visita.distanceToClient.toString())
+            }
+
+            evidences.forEachIndexed { index, (evidenceMeta, photoFile) ->
+                val photoRequestBody = photoFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                val normalizedType = VisitaActivityType.normalize(evidenceMeta.activityType, visita.status)
+                builder.addFormDataPart("evidences[$index][photo]", photoFile.name, photoRequestBody)
+                builder.addFormDataPart("evidences[$index][activity_type]", normalizedType)
+                val capturedAt = evidenceMeta.capturedAt.trim().ifBlank { visita.visitedAt }
+                if (capturedAt.isNotBlank()) {
+                    builder.addFormDataPart("evidences[$index][captured_at]", capturedAt)
+                }
+            }
+
+            return builder.build()
         }
     }
 
@@ -286,7 +341,7 @@ class SyncOutboxWorker @AssistedInject constructor(
 
         return try {
             val uploadPairs = preparedEvidences.map { (meta, _, prepared) -> meta to prepared.file }
-            val body = VisitaSyncWorker.buildVisitaMultipartBody(visita, uploadPairs)
+            val body = buildVisitaMultipartBody(visita, uploadPairs)
             val response = SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = true) {
                 apiService.storeVisita(body)
             }

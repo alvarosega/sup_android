@@ -100,10 +100,11 @@ object SyncUploadCoordinator {
     }
 
     /**
-     * 200, 201 (2xx) o 409 (UUID/created_at duplicado ya persistido en backend) cuentan como sincronizado.
+     * Regla estricta de cero pérdida de datos: borrar de la cola ÚNICAMENTE con HTTP 200 o 201
+     * (el backend Laravel responde 200 en duplicados idempotentes y 201 en registros nuevos).
      */
     fun isSuccessOrDuplicate(httpCode: Int): Boolean {
-        return httpCode in 200..299 || httpCode == 409
+        return httpCode == 200 || httpCode == 201
     }
 
     /**

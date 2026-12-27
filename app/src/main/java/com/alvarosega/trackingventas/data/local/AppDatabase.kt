@@ -22,17 +22,11 @@ import com.alvarosega.trackingventas.data.local.entity.ProductoPrecioEntity
 import com.alvarosega.trackingventas.data.local.entity.SaneamientoBaseEntity
 import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
 import com.alvarosega.trackingventas.data.local.entity.VisitaEntity
-import com.alvarosega.trackingventas.sanitization.data.local.dao.ClientAuditDao
-import com.alvarosega.trackingventas.sanitization.data.local.dao.ReferenceClientDao
-import com.alvarosega.trackingventas.sanitization.data.local.entity.ClientAuditEntity
-import com.alvarosega.trackingventas.sanitization.data.local.entity.ReferenceClientEntity
 
 @Database(
     entities = [
         PlanRuteoEntity::class,
         VisitaEntity::class,
-        ReferenceClientEntity::class,
-        ClientAuditEntity::class,
         SaneamientoBaseEntity::class,
         PedidoRechazadoEntity::class,
         InventarioClienteEntity::class,
@@ -42,14 +36,12 @@ import com.alvarosega.trackingventas.sanitization.data.local.entity.ReferenceCli
         PreventaPendienteEntity::class,
         InnovacionEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun planRuteoDao(): PlanRuteoDao
     abstract fun visitaDao(): VisitaDao
-    abstract fun referenceClientDao(): ReferenceClientDao
-    abstract fun clientAuditDao(): ClientAuditDao
     abstract fun saneamientoDao(): SaneamientoDao
     abstract fun pedidoRechazadoDao(): PedidoRechazadoDao
     abstract fun inventarioClienteDao(): InventarioClienteDao

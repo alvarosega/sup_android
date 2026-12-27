@@ -370,7 +370,7 @@ class PedidosRechazadosViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val file = _capturedPhotoFile.value
             if (file != null && file.exists() && file.length() > 0L) {
-                ExifMetadataHelper.ensureUploadSize(file)
+                ExifMetadataHelper.compressToJpeg75(file)
             }
             withContext(Dispatchers.Main) {
                 _capturedPhotoFile.value = file
@@ -393,7 +393,7 @@ class PedidosRechazadosViewModel @Inject constructor(
                         input.copyTo(output)
                     }
                 }
-                ExifMetadataHelper.ensureUploadSize(destinationFile)
+                ExifMetadataHelper.compressToJpeg75(destinationFile)
                 _capturedPhotoFile.value = destinationFile
             } catch (e: Exception) {
                 Log.e(TAG, "Error guardando foto desde galería", e)

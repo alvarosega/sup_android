@@ -265,6 +265,35 @@ object ExifMetadataHelper {
     }
 
     /**
+     * Comprime siempre in-place a JPEG calidad 75% respetando dimensiones (dentro del presupuesto),
+     * relación de aspecto, orientación EXIF y metadatos preservados (para fotos de cámara/galería).
+     */
+    fun compressToJpeg75(photoFile: File, maxBytes: Long = DEFAULT_MAX_UPLOAD_BYTES) {
+        if (!photoFile.exists() || photoFile.length() <= 0L) return
+        val beforeBytes = photoFile.length()
+        try {
+            val preservedTags = readPreservedExifTags(photoFile)
+            val compressed = compressFileToBudget(
+                photoFile = photoFile,
+                maxBytes = maxBytes,
+                initialQuality = JPEG_UPLOAD_QUALITY
+            )
+            if (!compressed) {
+                Log.w(TAG, "compressToJpeg75 no pudo decodificar ${photoFile.name} (${beforeBytes / 1024} KB)")
+                return
+            }
+            applyPreservedExifTags(photoFile, preservedTags)
+            Log.d(
+                TAG,
+                "compressToJpeg75 ${photoFile.name}: ${beforeBytes / 1024} KB -> ${photoFile.length() / 1024} KB (JPEG $JPEG_UPLOAD_QUALITY%)"
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error en compressToJpeg75 para ${photoFile.name}", t)
+            ensureUploadSize(photoFile, maxBytes)
+        }
+    }
+
+    /**
      * Red de seguridad in-place: si una foto acumulada offline o de galería supera [maxBytes]
      * o tiene orientación EXIF rotada, la normaliza y comprime en JPEG calidad 75% preservando EXIF.
      */

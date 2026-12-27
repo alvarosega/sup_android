@@ -175,8 +175,8 @@ class VisitaViewModel @Inject constructor(
                     }
                 }
 
-                // Fallback adicional: Si tampoco hay historial en ese endpoint, consultar el módulo Sugerido
-                if (rawList.isEmpty()) {
+                // Fallback adicional: Si tampoco hay historial en ese endpoint y el módulo Sugerido está activo
+                if (rawList.isEmpty() && isModuleActive(ModuleConfigManager.CODE_SUGERIDO)) {
                     val sugItems = sugeridoRepository.getSugeridoCliente(clienteId).getOrNull()?.sugeridos.orEmpty()
                     rawList = sugItems.mapIndexed { idx, sug ->
                         ProductoInventarioDto(
@@ -230,6 +230,7 @@ class VisitaViewModel @Inject constructor(
     }
 
     fun fetchAvanceCliente(clienteId: Long, ruta: String? = null, fechaCorte: String? = null) {
+        if (!isModuleActive(ModuleConfigManager.CODE_AVANCE_MENSUAL)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = apiService.getAvanceCliente(clienteId, ruta, fechaCorte)
