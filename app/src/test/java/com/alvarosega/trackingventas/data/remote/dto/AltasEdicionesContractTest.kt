@@ -40,6 +40,7 @@ class AltasEdicionesContractTest {
         assertTrue(allPaths.contains("api/altas/catalogos"))
         assertTrue(allPaths.contains("api/altas/historial"))
         assertTrue(allPaths.contains("api/altas"))
+        assertTrue(allPaths.contains("api/ediciones/clientes"))
         assertTrue(allPaths.contains("api/ediciones/cliente/{clienteId}"))
         assertTrue(allPaths.contains("api/ediciones"))
         assertTrue(allPaths.contains("api/ediciones/historial"))
@@ -49,6 +50,7 @@ class AltasEdicionesContractTest {
             "getAltasCatalogos",
             "getHistorialAltas",
             "postAlta",
+            "getEdicionesClientes",
             "getClienteEdicion",
             "postEdicion",
             "getHistorialEdiciones"
@@ -62,6 +64,89 @@ class AltasEdicionesContractTest {
                 headers.any { it.equals("Accept: application/json", ignoreCase = true) }
             )
         }
+    }
+
+    @Test
+    fun parsesEdicionesClientesListWithBackendEstadoAndAlertasOnly() {
+        val json = """
+            [
+              {
+                "cliente_id": 12345,
+                "nombre": "TIENDA DOÑA MARIA",
+                "dias_visita": ["Lunes", "Jueves"],
+                "doble_visita": true,
+                "latitud": -16.4839,
+                "longitud": -68.2089,
+                "estado_edicion": "SIN_EDICION",
+                "alertas": ["Sin número de celular ni teléfono de contacto"]
+              },
+              {
+                "cliente_id": 12346,
+                "nombre": "ALMACEN CENTRAL",
+                "dias_visita": ["Martes"],
+                "doble_visita": false,
+                "latitud": -16.4900,
+                "longitud": -68.2100,
+                "estado_edicion": "PENDIENTE",
+                "alertas": []
+              },
+              {
+                "cliente_id": 12347,
+                "nombre": "KIOSCO SUR",
+                "dias_visita": ["Miércoles"],
+                "doble_visita": false,
+                "latitud": -16.4950,
+                "longitud": -68.2150,
+                "estado_edicion": "APROBADO",
+                "alertas": []
+              },
+              {
+                "cliente_id": 12348,
+                "nombre": "MINIMARKET NORTE",
+                "dias_visita": ["Viernes"],
+                "doble_visita": false,
+                "latitud": -16.4990,
+                "longitud": -68.2200,
+                "estado_edicion": "RECHAZADO",
+                "alertas": ["Coordenadas fuera de zona"]
+              }
+            ]
+        """.trimIndent()
+
+        val listType = object : com.google.gson.reflect.TypeToken<List<ClienteEdicionItemDto>>() {}.type
+        val items: List<ClienteEdicionItemDto> = gson.fromJson(json, listType)
+
+        assertEquals(4, items.size)
+
+        val first = items[0]
+        assertEquals(12345L, first.clienteId)
+        assertEquals("TIENDA DOÑA MARIA", first.nombre)
+        assertEquals(listOf("Lunes", "Jueves"), first.diasVisita)
+        assertTrue(first.dobleVisita)
+        assertEquals(-16.4839, first.latitud, 0.0001)
+        assertEquals(-68.2089, first.longitud, 0.0001)
+        assertEquals(ClienteEdicionItemDto.ESTADO_SIN_EDICION, first.estadoNormalizado)
+        assertTrue(first.tieneAlertas)
+        assertEquals(listOf("Sin número de celular ni teléfono de contacto"), first.alertas)
+
+        assertEquals(ClienteEdicionItemDto.ESTADO_PENDIENTE, items[1].estadoNormalizado)
+        assertFalse(items[1].tieneAlertas)
+        assertEquals(ClienteEdicionItemDto.ESTADO_APROBADO, items[2].estadoNormalizado)
+        assertEquals(ClienteEdicionItemDto.ESTADO_RECHAZADO, items[3].estadoNormalizado)
+        assertEquals(listOf("Coordenadas fuera de zona"), items[3].alertas)
+
+        // Verifica que PlanRuteoEntityKt ya no define validaciones locales de datos incorrectos
+        val entityExtMethods = Class.forName("com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntityKt")
+            .declaredMethods
+            .map { it.name }
+        assertFalse(
+            "No debe existir validación local requiereCorreccion en el cliente Android",
+            entityExtMethods.contains("requiereCorreccion")
+        )
+        assertFalse(
+            "No debe existir validación local tieneDatosIncompletos en el cliente Android",
+            entityExtMethods.contains("tieneDatosIncompletos")
+        )
     }
 
     @Test
@@ -196,6 +281,7 @@ class AltasEdicionesContractTest {
             ItemAltaHistorialDto::class.java,
             ClienteEdicionResponseDto::class.java,
             ClienteEdicionDataDto::class.java,
+            ClienteEdicionItemDto::class.java,
             HistorialEdicionesResponseDto::class.java,
             ItemEdicionHistorialDto::class.java
         )

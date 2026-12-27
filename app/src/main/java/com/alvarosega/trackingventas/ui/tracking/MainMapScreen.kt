@@ -63,7 +63,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
-import com.alvarosega.trackingventas.data.local.entity.requiereCorreccion
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassBar
@@ -411,7 +410,7 @@ fun MainMapScreen(
                 if (detailLoaded != null) {
                     when {
                         detailLoaded.hasPendingReview -> StoreMarkerStatus.PENDING_REVIEW
-                        detailLoaded.requiereCorreccion() || detailLoaded.requiereSaneamiento -> StoreMarkerStatus.PENDING_SANEAMIENTO
+                        detailLoaded.getSaneamientoAlertas().isNotEmpty() || detailLoaded.requiereSaneamiento -> StoreMarkerStatus.PENDING_SANEAMIENTO
                         else -> StoreMarkerStatus.PENDING_OK
                     }
                 } else {
@@ -831,7 +830,8 @@ fun MainMapScreen(
 
                     val isInRange = (distToClient ?: Float.MAX_VALUE.toDouble()) <= PROXIMITY_RADIUS_METERS.toDouble()
                     val isCensoMode = mapMode == MapMode.CENSO
-                    val necesitaCorreccion = hasLoadedDetail && displayClient.requiereCorreccion()
+                    val backendAlertas = if (hasLoadedDetail) displayClient.getSaneamientoAlertas() else emptyList()
+                    val hasBackendAlertas = backendAlertas.isNotEmpty() || (hasLoadedDetail && (displayClient.requiereSaneamiento || displayClient.saneamientoObligatorio))
 
                     val cardBorderColor = if (!isCensoMode) {
                         if (displayClient.isVisited) IosSystemGreen else IosSystemBlue
@@ -839,7 +839,7 @@ fun MainMapScreen(
                         when {
                             displayClient.isVisited -> IosSystemGreen
                             hasLoadedDetail && displayClient.hasPendingReview -> IosSystemPurple
-                            hasLoadedDetail && (necesitaCorreccion || displayClient.requiereSaneamiento) -> IosSystemAmber
+                            hasBackendAlertas -> IosSystemAmber
                             else -> IosSystemBlue
                         }
                     }
@@ -984,9 +984,8 @@ fun MainMapScreen(
                                     }
 
                                     if (isCensoMode && hasLoadedDetail) {
-                                        val isSaneamientoRequerido = necesitaCorreccion || displayClient.requiereSaneamiento || displayClient.saneamientoObligatorio
                                         CensoEditButton(
-                                            isSaneamientoRequerido = isSaneamientoRequerido,
+                                            isSaneamientoRequerido = hasBackendAlertas,
                                             onClick = { onNavigateToEditarCliente(displayClient) }
                                         )
                                     }
@@ -1212,12 +1211,9 @@ fun MainMapScreen(
                                     }
                                 }
 
-                                // Caja de Alerta de Saneamiento solo en Modo Censo cuando el detalle fue cargado
-                                val isSaneamientoRequerido = hasLoadedDetail &&
-                                    (necesitaCorreccion || displayClient.requiereSaneamiento || displayClient.saneamientoObligatorio)
-                                if (isCensoMode && isSaneamientoRequerido) {
-                                    val alertas = displayClient.getSaneamientoAlertas()
-                                    val alertaTexto = if (alertas.isNotEmpty()) alertas.joinToString(" • ") else "Datos incompletos o pendientes de corrección."
+                                // Mostrar únicamente alertas entregadas por el backend (sin validaciones locales)
+                                if (isCensoMode && backendAlertas.isNotEmpty()) {
+                                    val alertaTexto = backendAlertas.joinToString(" • ")
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Box(
                                         modifier = Modifier

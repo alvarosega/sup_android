@@ -123,6 +123,34 @@ data class UbicacionVisitaDto(
 )
 
 /**
+ * Elemento de GET /api/ediciones/clientes (protegido con ETag / 304 Not Modified).
+ * Las alertas y estado_edicion provienen exclusivamente del backend.
+ */
+data class ClienteEdicionItemDto(
+    @SerializedName("cliente_id") val clienteId: Long = 0L,
+    @SerializedName("nombre") val nombre: String = "",
+    @SerializedName("dias_visita") val diasVisita: List<String> = emptyList(),
+    @SerializedName("doble_visita") val dobleVisita: Boolean = false,
+    @SerializedName("latitud") val latitud: Double = 0.0,
+    @SerializedName("longitud") val longitud: Double = 0.0,
+    @SerializedName("estado_edicion") val estadoEdicion: String = ESTADO_SIN_EDICION,
+    @SerializedName("alertas") val alertas: List<String> = emptyList()
+) {
+    val estadoNormalizado: String
+        get() = estadoEdicion.trim().uppercase(java.util.Locale.US).ifBlank { ESTADO_SIN_EDICION }
+
+    val tieneAlertas: Boolean
+        get() = alertas.isNotEmpty()
+
+    companion object {
+        const val ESTADO_SIN_EDICION = "SIN_EDICION"
+        const val ESTADO_PENDIENTE = "PENDIENTE"
+        const val ESTADO_APROBADO = "APROBADO"
+        const val ESTADO_RECHAZADO = "RECHAZADO"
+    }
+}
+
+/**
  * Respuesta de POST /api/altas y POST /api/ediciones (200 OK idempotente o 201 Created).
  */
 data class AltaEdicionStoreResponseDto(

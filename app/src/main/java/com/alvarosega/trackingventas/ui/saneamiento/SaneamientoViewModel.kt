@@ -105,6 +105,12 @@ class SaneamientoViewModel @Inject constructor(
         fetchAltasCatalogos()
 
         if (clientId != null && clientId > 0L) {
+            // Establecer inmediatamente el modo edición para que clientes fuera del plan del día también carguen limpio
+            _uiState.value = _uiState.value.copy(
+                clienteId = clientId,
+                esEdicion = true,
+                route = currentRoute
+            )
             viewModelScope.launch(Dispatchers.IO) {
                 val clienteOriginal = planRuteoDao.getClientById(clientId)
                 withContext(Dispatchers.Main) {
@@ -176,9 +182,14 @@ class SaneamientoViewModel @Inject constructor(
                             )
                         }
                         Log.d(TAG, "Datos de cliente #${clientId} cargados desde GET /api/ediciones/cliente/$clientId")
+                    } else if (clienteOriginal == null) {
+                        _errorMessage.value = "No se pudieron cargar los datos del cliente #$clientId (${resp.code()})."
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "No se pudo consultar API de edición de cliente (usando datos locales)", e)
+                    if (clienteOriginal == null) {
+                        _errorMessage.value = "Error de conexión al cargar datos del cliente #$clientId."
+                    }
                 }
             }
         } else {

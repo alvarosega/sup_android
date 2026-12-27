@@ -30,6 +30,7 @@ object Screen {
     const val LOGIN = "login"
     const val HOME = "home"
     const val MAP = "map?mode={mode}"
+    const val EDICIONES_CLIENTES = "ediciones_clientes"
     const val VISITA_REGISTRATION = "visita_registration"
     const val SANEAMIENTO_FORM = "saneamiento_form?clientId={clientId}"
     const val PEDIDOS_RECHAZADOS = "pedidos_rechazados"
@@ -82,7 +83,7 @@ fun AppNavGraph(
                     navController.navigate("map?mode=VISITAS")
                 },
                 onNavigateToEdicionCliente = {
-                    navController.navigate("map?mode=EDICION")
+                    navController.navigate(Screen.EDICIONES_CLIENTES)
                 },
                 onNavigateToPizarra = {
                     navController.navigate("pizarra_screen")
@@ -107,6 +108,22 @@ fun AppNavGraph(
                         popUpTo(0) { inclusive = true }
                         launchSingleTop = true
                     }
+                }
+            )
+        }
+
+        composable(Screen.EDICIONES_CLIENTES) {
+            val edicionesViewModel: com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesViewModel = hiltViewModel()
+            com.alvarosega.trackingventas.ui.saneamiento.EdicionesClientesScreen(
+                viewModel = edicionesViewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToEditarCliente = { clienteId ->
+                    navController.navigate("saneamiento_form?clientId=$clienteId")
+                },
+                onNavigateToAltaCliente = {
+                    navController.navigate("saneamiento_form")
                 }
             )
         }
