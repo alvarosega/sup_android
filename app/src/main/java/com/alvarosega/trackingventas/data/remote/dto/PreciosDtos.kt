@@ -11,6 +11,7 @@ data class ProductosPreciosResponse(
 data class ProductoPrecioItem(
     @SerializedName("producto") val producto: String = "",
     @SerializedName("categoria") val categoria: String = "",
+    @SerializedName("codigo_barra") val codigoBarra: String? = null,
     @SerializedName("precio_lista") val precioLista: Double? = null,
     @SerializedName("precio_marcaje") val precioMarcaje: Double? = null
 )

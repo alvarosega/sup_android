@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -13,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -50,15 +53,15 @@ fun PrecioProductosScreen(
     onNavigateBack: () -> Unit
 ) {
     val searchQuery by viewModel.searchQuery.collectAsState()
-    val lastQueriedText by viewModel.lastQueriedText.collectAsState()
+    val selectedCategoria by viewModel.selectedCategoria.collectAsState()
+    val categorias by viewModel.categorias.collectAsState()
     val soloConPrecio by viewModel.soloConPrecio.collectAsState()
     val productos by viewModel.productos.collectAsState()
+    val totalCatalogo by viewModel.totalCatalogo.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-    val hasSearched by viewModel.hasSearched.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
-
-    val canQuery = searchQuery.trim().length >= PrecioProductosViewModel.MIN_QUERY_LENGTH && !isLoading
 
     Column(
         modifier = Modifier
@@ -68,7 +71,7 @@ fun PrecioProductosScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // Barra Superior Glass
+        // Barra Superior Glass con botón Actualizar (ETag / 304)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -103,7 +106,33 @@ fun PrecioProductosScreen(
                 style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
             )
 
-            Box(modifier = Modifier.width(56.dp))
+            Box(
+                modifier = Modifier.width(56.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        color = IosSystemBlue,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    IconButton(
+                        onClick = { viewModel.refresh() },
+                        enabled = !isLoading,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Actualizar catálogo",
+                            tint = IosSystemBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
         }
 
         Column(
@@ -112,121 +141,106 @@ fun PrecioProductosScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Campo de búsqueda + Botón explícito "Consultar"
+            // Búsqueda instantánea en memoria (nombre, categoría o código de barras)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .glassCard(shape = RoundedCornerShape(14.dp), elevation = 3.dp)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .glassCard(shape = RoundedCornerShape(14.dp), elevation = 3.dp)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Buscar",
-                        tint = IosSystemBlue,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "Nombre, código ERP o barras...",
-                                style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { viewModel.onSearchQueryChange(it) },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = IosLabelPrimary
-                            ),
-                            cursorBrush = SolidColor(IosSystemBlue),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (canQuery) {
-                                        keyboardController?.hide()
-                                        viewModel.consultar()
-                                    }
-                                }
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { viewModel.onSearchQueryChange("") },
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Limpiar búsqueda",
-                                tint = IosLabelSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        keyboardController?.hide()
-                        viewModel.consultar()
-                    },
-                    enabled = canQuery,
-                    modifier = Modifier.height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = IosSystemBlue,
-                        disabledContainerColor = IosSystemBlue.copy(alpha = 0.35f)
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = "Buscar",
+                    tint = IosSystemBlue,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (searchQuery.isEmpty()) {
                         Text(
-                            text = "Consultar",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
+                            text = "Nombre, categoría o código de barras...",
+                            style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { viewModel.onSearchQueryChange(it) },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = IosLabelPrimary
+                        ),
+                        cursorBrush = SolidColor(IosSystemBlue),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { keyboardController?.hide() }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { viewModel.onSearchQueryChange("") },
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Limpiar búsqueda",
+                            tint = IosLabelSecondary,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
 
-            // Filtro opcional: Solo con precio + contador cuando hay consulta realizada
+            // Chips de categorías (filtrado local instantáneo)
+            if (categorias.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item(key = "cat_all") {
+                        FilterPill(
+                            label = "Todas",
+                            selected = selectedCategoria == null,
+                            onClick = { viewModel.selectCategoria(null) }
+                        )
+                    }
+                    items(items = categorias, key = { "cat_$it" }) { categoria ->
+                        FilterPill(
+                            label = categoria,
+                            selected = selectedCategoria == categoria,
+                            onClick = { viewModel.selectCategoria(categoria) }
+                        )
+                    }
+                }
+            }
+
+            // Filtro opcional: Solo con precio + contador local
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SoloConPrecioPill(
+                FilterPill(
+                    label = "Solo con precio",
                     selected = soloConPrecio,
                     onClick = { viewModel.toggleSoloConPrecio() }
                 )
 
-                if (hasSearched && !isLoading && errorMessage == null) {
+                if (totalCatalogo > 0 && !isLoading) {
+                    val countText = if (productos.size == totalCatalogo) {
+                        "$totalCatalogo producto${if (totalCatalogo == 1) "" else "s"}"
+                    } else {
+                        "${productos.size} de $totalCatalogo"
+                    }
                     Text(
-                        text = "${productos.size} resultado${if (productos.size == 1) "" else "s"}",
+                        text = countText,
                         style = TextStyle(
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -236,9 +250,36 @@ fun PrecioProductosScreen(
                 }
             }
 
-            // Contenido principal: solo muestra lo consultado explícitamente
+            // Aviso no bloqueante si falla un refresh manual teniendo catálogo en memoria
+            if (errorMessage != null && totalCatalogo > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(IosColors.SystemOrangeLight)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = errorMessage ?: "",
+                        style = TextStyle(fontSize = 12.sp, color = IosColors.SystemOrange, fontWeight = FontWeight.Medium),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Reintentar",
+                        style = TextStyle(fontSize = 12.sp, color = IosSystemBlue, fontWeight = FontWeight.Bold),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { viewModel.refresh() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            // Contenido principal
             when {
-                isLoading -> {
+                isLoading && totalCatalogo == 0 -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -249,14 +290,14 @@ fun PrecioProductosScreen(
                             CircularProgressIndicator(color = IosSystemBlue)
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Consultando precio...",
+                                text = "Descargando catálogo de precios...",
                                 style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary)
                             )
                         }
                     }
                 }
 
-                errorMessage != null -> {
+                errorMessage != null && totalCatalogo == 0 -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -272,7 +313,7 @@ fun PrecioProductosScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = errorMessage ?: "No se pudo consultar",
+                                text = errorMessage ?: "No se pudo cargar el catálogo",
                                 style = TextStyle(
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium,
@@ -281,58 +322,12 @@ fun PrecioProductosScreen(
                                 textAlign = TextAlign.Center
                             )
                             Button(
-                                onClick = {
-                                    keyboardController?.hide()
-                                    viewModel.consultar()
-                                },
-                                enabled = canQuery,
+                                onClick = { viewModel.refresh() },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = IosSystemBlue)
                             ) {
                                 Text("Reintentar", color = Color.White, fontWeight = FontWeight.Bold)
                             }
-                        }
-                    }
-                }
-
-                !hasSearched -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassSubtleCard(shape = RoundedCornerShape(18.dp))
-                                .padding(horizontal = 24.dp, vertical = 26.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = IosSystemBlue.copy(alpha = 0.75f),
-                                modifier = Modifier.size(34.dp)
-                            )
-                            Text(
-                                text = "Consulta puntual de precios",
-                                style = TextStyle(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IosLabelPrimary
-                                ),
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = "Escribe el nombre del producto, código ERP o código de barras y presiona Consultar.",
-                                style = TextStyle(
-                                    fontSize = 12.5.sp,
-                                    color = IosLabelSecondary
-                                ),
-                                textAlign = TextAlign.Center
-                            )
                         }
                     }
                 }
@@ -345,7 +340,11 @@ fun PrecioProductosScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "No se encontraron productos para \"$lastQueriedText\"",
+                            text = if (searchQuery.isNotBlank()) {
+                                "No se encontraron productos para \"${searchQuery.trim()}\""
+                            } else {
+                                "No hay productos que coincidan con los filtros seleccionados"
+                            },
                             style = TextStyle(
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
@@ -366,7 +365,7 @@ fun PrecioProductosScreen(
                     ) {
                         itemsIndexed(
                             items = productos,
-                            key = { index, item -> "${index}_${item.producto}" }
+                            key = { index, item -> "${index}_${item.codigoBarra.orEmpty()}_${item.producto}" }
                         ) { _, item ->
                             ProductoPrecioRowCard(item = item)
                         }
@@ -378,7 +377,8 @@ fun PrecioProductosScreen(
 }
 
 @Composable
-private fun SoloConPrecioPill(
+private fun FilterPill(
+    label: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
@@ -397,7 +397,7 @@ private fun SoloConPrecioPill(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "Solo con precio",
+            text = label,
             style = TextStyle(
                 fontSize = 11.5.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -436,9 +436,13 @@ private fun ProductoPrecioRowCard(item: ProductoPrecioItem) {
                 overflow = TextOverflow.Ellipsis
             )
 
-            if (item.categoria.isNotBlank()) {
+            val metaParts = buildList {
+                if (item.categoria.isNotBlank()) add(item.categoria)
+                item.codigoBarra?.trim()?.takeIf { it.isNotEmpty() }?.let { add("Cód: $it") }
+            }
+            if (metaParts.isNotEmpty()) {
                 Text(
-                    text = item.categoria,
+                    text = metaParts.joinToString(" • "),
                     style = TextStyle(
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,

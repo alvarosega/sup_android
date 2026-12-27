@@ -5,6 +5,7 @@ import com.alvarosega.trackingventas.data.remote.WorkdayStatusResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.AltasCatalogosResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.DistribuidorDto
 import com.alvarosega.trackingventas.data.remote.dto.MotivoRechazoDto
+import com.alvarosega.trackingventas.data.remote.dto.ProductoPrecioItem
 import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -271,11 +272,21 @@ class SessionPreferences @Inject constructor(
         return !distribuidoresRechazoSyncedInSession || getDistribuidoresRechazoDirect().isEmpty()
     }
 
+    @Volatile
+    private var productosPreciosCache: List<ProductoPrecioItem>? = null
+
+    fun saveProductosPrecios(productos: List<ProductoPrecioItem>) {
+        productosPreciosCache = productos
+    }
+
+    fun getProductosPreciosCache(): List<ProductoPrecioItem>? = productosPreciosCache
+
     fun clearSession() {
         workdayFetchedInSessionDate = null
         altasCatalogosSyncedInSession = false
         motivosRechazoSyncedInSession = false
         distribuidoresRechazoSyncedInSession = false
+        productosPreciosCache = null
         prefs.edit()
             .putBoolean(KEY_OPERATION_ACTIVE, false)
             .putString(KEY_ASSIGNED_ROUTE, "")

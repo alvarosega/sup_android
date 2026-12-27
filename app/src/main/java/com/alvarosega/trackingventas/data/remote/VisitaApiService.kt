@@ -213,7 +213,6 @@ interface VisitaApiService {
     suspend fun getProductosPrecios(
         @Query("q") query: String? = null,
         @Query("categoria") categoria: String? = null,
-        @Query("solo_con_precio") soloConPrecio: Boolean = false,
-        @Query("limit") limit: Int? = null
+        @Query("solo_con_precio") soloConPrecio: Int? = null
     ): Response<com.alvarosega.trackingventas.data.remote.dto.ProductosPreciosResponse>
 }
