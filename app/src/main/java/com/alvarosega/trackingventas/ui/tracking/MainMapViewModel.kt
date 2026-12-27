@@ -48,6 +48,12 @@ data class LocationPoint(
     val accuracy: Float = 0f
 )
 
+data class MapCameraState(
+    val latitude: Double,
+    val longitude: Double,
+    val zoomLevel: Double = 18.5
+)
+
 @HiltViewModel
 class MainMapViewModel @Inject constructor(
     private val locationClient: LocationClient,
@@ -83,8 +89,10 @@ class MainMapViewModel @Inject constructor(
         _mapMode.value = mode
     }
 
+    // Eagerly: mantiene los pines ya cargados en memoria mientras la app esté abierta en sesión,
+    // evitando el parpadeo inicial vacío cada vez que se entra al mapa.
     val allClients: StateFlow<List<PlanRuteoEntity>> = planRuteoDao.getPendingClientsByDay()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val filteredClients: StateFlow<List<PlanRuteoEntity>> = combine(allClients, _selectedFilter) { clients, filter ->
         when (filter) {
@@ -92,7 +100,25 @@ class MainMapViewModel @Inject constructor(
             MapFilterType.PENDIENTES -> clients.filter { !it.isVisited }
             MapFilterType.VISITADOS -> clients.filter { it.isVisited }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    @Volatile
+    private var _lastCameraState: MapCameraState? = null
+    val lastCameraState: MapCameraState?
+        get() = _lastCameraState
+
+    fun saveCameraState(latitude: Double, longitude: Double, zoomLevel: Double) {
+        if (latitude != 0.0 && longitude != 0.0 && zoomLevel in 5.0..22.0) {
+            _lastCameraState = MapCameraState(latitude, longitude, zoomLevel)
+        }
+    }
+
+    @Volatile
+    private var lastGpsUpdatedAtMs: Long = 0L
+
+    companion object {
+        private const val GPS_SILENT_FRESHNESS_MS = 30_000L
+    }
 
     private val _showAllClients = MutableStateFlow(false)
     val showAllClients: StateFlow<Boolean> = _showAllClients.asStateFlow()
@@ -219,7 +245,12 @@ class MainMapViewModel @Inject constructor(
     private val _isRefreshingGps = MutableStateFlow(false)
     val isRefreshingGps: StateFlow<Boolean> = _isRefreshingGps.asStateFlow()
 
-    private val _routeBoundary = MutableStateFlow<FronteraRutaDto?>(null)
+    private val _routeBoundary = MutableStateFlow<FronteraRutaDto?>(
+        mapDailyCacheManager.getFronteraForDate(
+            date = serverTimeManager.getBoliviaDate(),
+            route = sessionPreferences.getActiveRouteDirect().ifBlank { null }
+        )?.takeIf { it.hasBoundary }?.frontera
+    )
     val routeBoundary: StateFlow<FronteraRutaDto?> = _routeBoundary.asStateFlow()
 
     /**
@@ -297,7 +328,7 @@ class MainMapViewModel @Inject constructor(
         checkWorkdayStatus(forceRefresh = false)
         syncPlanRuteo(forceRefresh = false)
         fetchFronteraRuta(forceRefresh = false)
-        forceRefreshGps()
+        forceRefreshGps(silent = true)
     }
 
     fun refreshAppModules(forceRefresh: Boolean = true) {
@@ -366,9 +397,21 @@ class MainMapViewModel @Inject constructor(
         return false
     }
 
-    fun forceRefreshGps(onLocationFound: ((Double, Double) -> Unit)? = null) {
+    fun forceRefreshGps(
+        silent: Boolean = false,
+        onLocationFound: ((Double, Double) -> Unit)? = null
+    ) {
+        val nowMs = System.currentTimeMillis()
+        val existingLoc = _latestLocation.value
+        if (silent && existingLoc != null && (nowMs - lastGpsUpdatedAtMs) < GPS_SILENT_FRESHNESS_MS) {
+            return
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
-            _isRefreshingGps.value = true
+            val showSpinner = !silent || _latestLocation.value == null
+            if (showSpinner) {
+                _isRefreshingGps.value = true
+            }
             try {
                 val freshLocation = locationClient.getCurrentLocation()
                 val spoofReason = locationClient.consumeLastSpoofingReason()
@@ -376,6 +419,7 @@ class MainMapViewModel @Inject constructor(
                     _latestLocation.value = null
                     _statusMessage.value = "Ubicación simulada o Fake GPS detectado. Acción bloqueada."
                 } else if (freshLocation != null) {
+                    lastGpsUpdatedAtMs = System.currentTimeMillis()
                     _latestLocation.value = LocationPoint(
                         latitude = freshLocation.latitude,
                         longitude = freshLocation.longitude,
@@ -386,9 +430,13 @@ class MainMapViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                _statusMessage.value = "Error GPS: ${e.localizedMessage ?: "No disponible"}"
+                if (!silent) {
+                    _statusMessage.value = "Error GPS: ${e.localizedMessage ?: "No disponible"}"
+                }
             } finally {
-                _isRefreshingGps.value = false
+                if (showSpinner) {
+                    _isRefreshingGps.value = false
+                }
             }
         }
     }

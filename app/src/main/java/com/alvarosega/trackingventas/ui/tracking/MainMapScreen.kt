@@ -144,8 +144,20 @@ fun MainMapScreen(
     var selectedClientsGroup by remember { mutableStateOf<List<PlanRuteoEntity>>(emptyList()) }
     var selectedClientIndex by remember { mutableIntStateOf(0) }
     var selectedClientDistance by remember { mutableFloatStateOf(Float.MAX_VALUE) }
-    var hasCenteredOnInitialLocation by remember { mutableStateOf(false) }
+    val savedCamera = remember { viewModel.lastCameraState }
+    var hasCenteredOnInitialLocation by remember {
+        mutableStateOf(savedCamera != null || (latestLocation != null && latestLocation!!.latitude != 0.0 && latestLocation!!.longitude != 0.0))
+    }
     var showLegend by remember { mutableStateOf(true) }
+
+    val latestFilteredClients by rememberUpdatedState(filteredClients)
+    val latestIsOperationActive by rememberUpdatedState(isOperationActive)
+
+    // Capas independientes para evitar limpiar/reconstruir todos los marcadores en cada cambio de GPS o selección
+    val boundaryFolder = remember { FolderOverlay() }
+    val perimeterFolder = remember { FolderOverlay() }
+    val clientMarkersFolder = remember { FolderOverlay() }
+    val userMarkerFolder = remember { FolderOverlay() }
 
     val mapView = remember {
         MapView(context).apply {
@@ -153,15 +165,78 @@ fun MainMapScreen(
             setMultiTouchControls(true)
             val initialLoc = latestLocation
             val initialValidClients = filteredClients.filter { it.latitude != 0.0 && it.longitude != 0.0 }
-            val startPoint = when {
+            val (startPoint, startZoom) = when {
+                savedCamera != null ->
+                    GeoPoint(savedCamera.latitude, savedCamera.longitude) to savedCamera.zoomLevel
                 initialLoc != null && initialLoc.latitude != 0.0 && initialLoc.longitude != 0.0 ->
-                    GeoPoint(initialLoc.latitude, initialLoc.longitude)
+                    GeoPoint(initialLoc.latitude, initialLoc.longitude) to 18.5
                 initialValidClients.isNotEmpty() ->
-                    GeoPoint(initialValidClients.map { it.latitude }.average(), initialValidClients.map { it.longitude }.average())
-                else -> GeoPoint(-16.5000, -68.1500)
+                    GeoPoint(
+                        initialValidClients.map { it.latitude }.average(),
+                        initialValidClients.map { it.longitude }.average()
+                    ) to 18.5
+                else -> GeoPoint(-16.5000, -68.1500) to 18.5
             }
             controller.setCenter(startPoint)
-            controller.setZoom(18.5)
+            controller.setZoom(startZoom)
+
+            val mapTouchOverlay = MapEventsOverlay(object : MapEventsReceiver {
+                override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                    if (p == null) return false
+                    val currentClients = latestFilteredClients
+                    val nearest = currentClients.minByOrNull { client ->
+                        val res = FloatArray(1)
+                        Location.distanceBetween(p.latitude, p.longitude, client.latitude, client.longitude, res)
+                        res[0]
+                    }
+                    if (nearest != null) {
+                        val res = FloatArray(1)
+                        Location.distanceBetween(p.latitude, p.longitude, nearest.latitude, nearest.longitude, res)
+                        if (res[0] <= 60.0f) { // Amplia área táctil de 60m alrededor del pin
+                            val nearby = currentClients.filter { other ->
+                                val r = FloatArray(1)
+                                Location.distanceBetween(nearest.latitude, nearest.longitude, other.latitude, other.longitude, r)
+                                r[0] <= 30.0f
+                            }
+                            if (nearby.size > 1) {
+                                selectedClientsGroup = nearby
+                                selectedClientIndex = nearby.indexOf(nearest).coerceAtLeast(0)
+                                selectedClient = nearby[selectedClientIndex]
+                            } else {
+                                selectedClientsGroup = listOf(nearest)
+                                selectedClientIndex = 0
+                                selectedClient = nearest
+                            }
+                            controller.animateTo(GeoPoint(nearest.latitude, nearest.longitude))
+                            return true
+                        }
+                    }
+                    return false
+                }
+
+                override fun longPressHelper(p: GeoPoint?): Boolean = false
+            })
+
+            // Orden fijo de capas (fondo -> frente): frontera, eventos, perímetro, pines clientes, marcador usuario
+            overlays.add(boundaryFolder)
+            overlays.add(mapTouchOverlay)
+            overlays.add(perimeterFolder)
+            overlays.add(clientMarkersFolder)
+            overlays.add(userMarkerFolder)
+
+            addMapListener(object : MapListener {
+                override fun onScroll(event: ScrollEvent?): Boolean {
+                    val center = mapCenter
+                    viewModel.saveCameraState(center.latitude, center.longitude, zoomLevelDouble)
+                    return false
+                }
+
+                override fun onZoom(event: ZoomEvent?): Boolean {
+                    val center = mapCenter
+                    viewModel.saveCameraState(center.latitude, center.longitude, zoomLevelDouble)
+                    return false
+                }
+            })
         }
     }
 
@@ -184,18 +259,26 @@ fun MainMapScreen(
                     mapView.onResume()
                     if (isFirstResume) {
                         isFirstResume = false
+                        // Actualización silenciosa de GPS solo si pasó la ventana de frescura (sin spinner)
+                        viewModel.forceRefreshGps(silent = true)
                     } else {
                         viewModel.checkWorkdayStatus(forceRefresh = false)
-                        viewModel.forceRefreshGps()
+                        viewModel.forceRefreshGps(silent = true)
                         viewModel.syncPlanRuteo(forceRefresh = false)
                     }
                 }
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_PAUSE -> {
+                    val center = mapView.mapCenter
+                    viewModel.saveCameraState(center.latitude, center.longitude, mapView.zoomLevelDouble)
+                    mapView.onPause()
+                }
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            val center = mapView.mapCenter
+            viewModel.saveCameraState(center.latitude, center.longitude, mapView.zoomLevelDouble)
             lifecycleOwner.lifecycle.removeObserver(observer)
             mapView.onPause()
         }
@@ -216,6 +299,7 @@ fun MainMapScreen(
                 val avgLon = validClients.map { it.longitude }.average()
                 mapView.controller.setCenter(GeoPoint(avgLat, avgLon))
                 mapView.controller.setZoom(18.5)
+                viewModel.saveCameraState(avgLat, avgLon, 18.5)
             }
         }
     }
@@ -243,6 +327,7 @@ fun MainMapScreen(
             if (!hasCenteredOnInitialLocation && loc.latitude != 0.0 && loc.longitude != 0.0) {
                 mapView.controller.setCenter(GeoPoint(loc.latitude, loc.longitude))
                 mapView.controller.setZoom(18.5)
+                viewModel.saveCameraState(loc.latitude, loc.longitude, 18.5)
                 hasCenteredOnInitialLocation = true
             }
         }
@@ -255,18 +340,9 @@ fun MainMapScreen(
         }
     }
 
-    LaunchedEffect(
-        latestLocation,
-        filteredClients,
-        clientDetails,
-        doubleVisitClientIds,
-        selectedClient,
-        mapMode,
-        routeBoundary
-    ) {
-        val newOverlays = ArrayList<org.osmdroid.views.overlay.Overlay>(filteredClients.size + 5)
-
-        // Dibujo exclusivo del polígono oficial de frontera recibido desde GET /api/fronteras/ruta (si es 404 o vacío, no dibuja polígono)
+    // Capa 1: Polígono oficial de frontera (solo se redibuja si cambia routeBoundary)
+    LaunchedEffect(routeBoundary) {
+        boundaryFolder.items.clear()
         val polygonPoints = routeBoundary?.puntos
             ?.filter { it.latitud != 0.0 && it.longitud != 0.0 }
             ?.map { GeoPoint(it.latitud, it.longitud) }
@@ -285,48 +361,14 @@ fun MainMapScreen(
                 infoWindow = null
                 setOnClickListener { _, _, _ -> false }
             }
-            newOverlays.add(boundaryPolygon)
+            boundaryFolder.add(boundaryPolygon)
         }
+        mapView.postInvalidate()
+    }
 
-        // Receptor de toque en fondo del mapa con amplio área táctil de 60m para tocar pines fácilmente
-        val mapTouchOverlay = MapEventsOverlay(object : MapEventsReceiver {
-            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                if (p == null) return false
-                val nearest = filteredClients.minByOrNull { client ->
-                    val res = FloatArray(1)
-                    Location.distanceBetween(p.latitude, p.longitude, client.latitude, client.longitude, res)
-                    res[0]
-                }
-                if (nearest != null) {
-                    val res = FloatArray(1)
-                    Location.distanceBetween(p.latitude, p.longitude, nearest.latitude, nearest.longitude, res)
-                    if (res[0] <= 60.0f) { // Amplia área táctil de 60m alrededor del pin
-                        val nearby = filteredClients.filter { other ->
-                            val r = FloatArray(1)
-                            Location.distanceBetween(nearest.latitude, nearest.longitude, other.latitude, other.longitude, r)
-                            r[0] <= 30.0f
-                        }
-                        if (nearby.size > 1) {
-                            selectedClientsGroup = nearby
-                            selectedClientIndex = nearby.indexOf(nearest).coerceAtLeast(0)
-                            selectedClient = nearby[selectedClientIndex]
-                        } else {
-                            selectedClientsGroup = listOf(nearest)
-                            selectedClientIndex = 0
-                            selectedClient = nearest
-                        }
-                        mapView.controller.animateTo(GeoPoint(nearest.latitude, nearest.longitude))
-                        return true
-                    }
-                }
-                return false
-            }
-
-            override fun longPressHelper(p: GeoPoint?): Boolean = false
-        })
-        newOverlays.add(mapTouchOverlay)
-
-        // Perímetro del cliente seleccionado
+    // Capa 2: Perímetro de 150m del cliente seleccionado (solo se redibuja al seleccionar/cerrar pin)
+    LaunchedEffect(selectedClient) {
+        perimeterFolder.items.clear()
         selectedClient?.let { client ->
             val circlePoints = Polygon.pointsAsCircle(
                 GeoPoint(client.latitude, client.longitude),
@@ -341,39 +383,31 @@ fun MainMapScreen(
                 infoWindow = null
                 setOnClickListener { _, _, _ -> false }
             }
-            newOverlays.add(perimeter)
+            perimeterFolder.add(perimeter)
         }
+        mapView.postInvalidate()
+    }
 
-        // Marcadores ligeros de clientes (cliente_id, latitud, longitud)
+    // Capa 3: Marcadores de clientes (NO se reconstruyen al mover GPS ni al tocar un pin)
+    val censoDetailsKey = if (mapMode == MapMode.CENSO) clientDetails else null
+    LaunchedEffect(filteredClients, doubleVisitClientIds, mapMode, censoDetailsKey) {
+        clientMarkersFolder.items.clear()
+        val isCensoMode = mapMode == MapMode.CENSO
+
         filteredClients.forEach { client ->
             val clientPoint = GeoPoint(client.latitude, client.longitude)
-            val dist = if (latestLocation != null) {
-                val res = FloatArray(1)
-                Location.distanceBetween(
-                    latestLocation!!.latitude,
-                    latestLocation!!.longitude,
-                    client.latitude,
-                    client.longitude,
-                    res
-                )
-                res[0]
-            } else Float.MAX_VALUE
-
-            val isCensoMode = mapMode == MapMode.CENSO
-            val detailLoaded = clientDetails[client.clientId]
-            val effectivePin = detailLoaded ?: client
+            val detailLoaded = if (isCensoMode) clientDetails[client.clientId] else null
             val isOtherDay = client.status.equals("referencial", ignoreCase = true)
 
             val markerStatus = if (!isCensoMode) {
                 if (isOtherDay) {
                     StoreMarkerStatus.REFERENCIAL
-                } else if (effectivePin.isVisited) {
+                } else if (client.isVisited) {
                     StoreMarkerStatus.VISITED_OK
                 } else {
                     StoreMarkerStatus.PENDING_OK
                 }
             } else {
-                // En modo Censo solo colorea saneamiento/revisión si ya se cargó el detalle bajo demanda
                 if (detailLoaded != null) {
                     when {
                         detailLoaded.hasPendingReview -> StoreMarkerStatus.PENDING_REVIEW
@@ -393,7 +427,6 @@ fun MainMapScreen(
                 icon = getStoreMarkerDrawable(
                     context,
                     status = markerStatus,
-                    inRange = dist <= PROXIMITY_RADIUS_METERS,
                     hasDoubleVisit = doubleVisitClientIds.contains(client.clientId)
                 )
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
@@ -402,11 +435,12 @@ fun MainMapScreen(
                         Toast.makeText(context, "El GPS está desactivado. Actívalo para interactuar con las visitas.", Toast.LENGTH_SHORT).show()
                         return@setOnMarkerClickListener true
                     }
-                    if (!isOperationActive) {
+                    if (!latestIsOperationActive) {
                         Toast.makeText(context, "Fuera de horario laboral. No se pueden registrar visitas en este momento.", Toast.LENGTH_SHORT).show()
                         return@setOnMarkerClickListener true
                     }
-                    val nearby = filteredClients.filter { other ->
+                    val currentClients = latestFilteredClients
+                    val nearby = currentClients.filter { other ->
                         val res = FloatArray(1)
                         Location.distanceBetween(client.latitude, client.longitude, other.latitude, other.longitude, res)
                         res[0] <= 30.0f
@@ -424,10 +458,14 @@ fun MainMapScreen(
                     true
                 }
             }
-            newOverlays.add(marker)
+            clientMarkersFolder.add(marker)
         }
+        mapView.postInvalidate()
+    }
 
-        // Marcador del Vendedor (DIBUJADO AL FINAL PARA ESTAR SIEMPRE EN LA CAPA SUPERIOR)
+    // Capa 4: Marcador del vendedor (solo actualiza 1 marcador cuando cambia la ubicación GPS)
+    LaunchedEffect(latestLocation) {
+        userMarkerFolder.items.clear()
         latestLocation?.let { loc ->
             val userPoint = GeoPoint(loc.latitude, loc.longitude)
             val userMarker = Marker(mapView).apply {
@@ -439,11 +477,8 @@ fun MainMapScreen(
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                 setOnMarkerClickListener { _, _ -> true }
             }
-            newOverlays.add(userMarker)
+            userMarkerFolder.add(userMarker)
         }
-
-        mapView.overlays.clear()
-        mapView.overlays.addAll(newOverlays)
         mapView.postInvalidate()
     }
 
@@ -1380,10 +1415,9 @@ private object MarkerDrawableCache {
     fun getStoreMarker(
         context: Context,
         status: StoreMarkerStatus,
-        inRange: Boolean,
         hasDoubleVisit: Boolean = false
     ): Drawable {
-        val key = "$status-$inRange-$hasDoubleVisit"
+        val key = "$status-$hasDoubleVisit"
         val bitmap = storeBitmaps[key] ?: run {
             val redBorderPaint = if (hasDoubleVisit) {
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1539,6 +1573,5 @@ private fun getUserMarkerDrawable(context: Context): Drawable =
 private fun getStoreMarkerDrawable(
     context: Context,
     status: StoreMarkerStatus,
-    inRange: Boolean,
     hasDoubleVisit: Boolean = false
-): Drawable = MarkerDrawableCache.getStoreMarker(context, status, inRange, hasDoubleVisit)
+): Drawable = MarkerDrawableCache.getStoreMarker(context, status, hasDoubleVisit)

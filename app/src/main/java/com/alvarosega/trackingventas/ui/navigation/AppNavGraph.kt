@@ -74,8 +74,10 @@ fun AppNavGraph(
             )
         }
 
-        composable(Screen.HOME) {
+        composable(Screen.HOME) { homeBackStackEntry ->
+            val sharedMainMapViewModel: MainMapViewModel = hiltViewModel(homeBackStackEntry)
             HomeScreen(
+                viewModel = sharedMainMapViewModel,
                 onNavigateToMap = {
                     navController.navigate("map?mode=VISITAS")
                 },
@@ -159,7 +161,10 @@ fun AppNavGraph(
             )
         ) { backStackEntry ->
             val visitaViewModel: VisitaViewModel = hiltViewModel(backStackEntry)
-            val mainMapViewModel: MainMapViewModel = hiltViewModel(backStackEntry)
+            val homeBackStackEntry = remember(backStackEntry) {
+                navController.getBackStackEntry(Screen.HOME)
+            }
+            val mainMapViewModel: MainMapViewModel = hiltViewModel(homeBackStackEntry)
             val modeArg = backStackEntry.arguments?.getString("mode") ?: "VISITAS"
 
             LaunchedEffect(modeArg) {
