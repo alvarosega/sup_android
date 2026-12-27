@@ -1,6 +1,7 @@
 package com.alvarosega.trackingventas.di
 
 import android.content.Context
+import android.util.Log
 import com.alvarosega.trackingventas.BuildConfig
 import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.AuthInterceptor
@@ -51,7 +52,7 @@ object NetworkModule {
         }
         // OkHttp gestiona automáticamente Accept-Encoding: gzip e If-None-Match / 304 Not Modified
         // cuando tiene un Cache configurado y ningún interceptor añade Cache-Control: no-cache/no-store.
-        return OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder()
             .cache(httpCache)
             .connectTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
@@ -60,6 +61,33 @@ object NetworkModule {
             .retryOnConnectionFailure(true)
             .addInterceptor(authInterceptor)
             .addInterceptor(timeSyncInterceptor) // <-- Calibra la hora en cada petición HTTP
+
+        // Diagnóstico solo en DEBUG para verificar ETag / 304 Not Modified en Logcat (tag: HTTP_CACHE)
+        if (BuildConfig.DEBUG) {
+            builder.addInterceptor { chain ->
+                val request = chain.request()
+                val response = chain.proceed(request)
+                if (request.method.equals("GET", ignoreCase = true)) {
+                    val netCode = response.networkResponse?.code
+                    val hasCache = response.cacheResponse != null
+                    val etag = response.header("ETag") ?: "-"
+                    val source = when {
+                        netCode == 304 && hasCache -> "304_NOT_MODIFIED (0 bytes, reconstruido desde caché)"
+                        netCode == null && hasCache -> "CACHE_ONLY (0 bytes de red)"
+                        else -> "NETWORK_${netCode ?: response.code}"
+                    }
+                    val query = request.url.encodedQuery?.let { "?$it" }.orEmpty()
+                    Log.d(
+                        "HTTP_CACHE",
+                        "GET ${request.url.encodedPath}$query -> code=${response.code} | " +
+                            "networkResponse.code=$netCode | cacheResponse=${hasCache} | $source | ETag=$etag"
+                    )
+                }
+                response
+            }
+        }
+
+        return builder
             .addInterceptor(logging)
             .build()
     }

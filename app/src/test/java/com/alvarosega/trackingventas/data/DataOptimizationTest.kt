@@ -8,16 +8,24 @@ import com.alvarosega.trackingventas.data.remote.dto.PlanRuteoDto
 import com.alvarosega.trackingventas.data.remote.dto.PuntoDto
 import com.alvarosega.trackingventas.di.NetworkModule
 import com.alvarosega.trackingventas.util.ExifMetadataHelper
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.BufferedReader
 import java.io.File
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.nio.file.Files
 import java.util.Calendar
 import java.util.TimeZone
+import kotlin.concurrent.thread
 
 class DataOptimizationTest {
 
@@ -25,6 +33,113 @@ class DataOptimizationTest {
     fun networkModuleConfigures10MbHttpCache() {
         assertEquals("http_cache", NetworkModule.HTTP_CACHE_DIR_NAME)
         assertEquals(10L * 1024 * 1024, NetworkModule.HTTP_CACHE_SIZE_BYTES)
+    }
+
+    @Test
+    fun okHttpCacheRevalidatesWithETag304UsesGzipAndEvictsOnLogout() {
+        val cacheDir = Files.createTempDirectory("okhttp_etag_test").toFile()
+        val payload = """[{"cliente_id":12345,"latitud":-16.4839,"longitud":-68.2089,"doble_visita":true}]"""
+        val etag = "\"ruteo-v1\""
+        val capturedIfNoneMatch = mutableListOf<String?>()
+        val capturedAcceptEncoding = mutableListOf<String?>()
+
+        val serverSocket = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
+        val serverThread = thread(isDaemon = true) {
+            repeat(3) {
+                serverSocket.accept().use { socket ->
+                    val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+                    val headers = mutableMapOf<String, String>()
+                    reader.readLine() // Request line
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                        val colon = line.indexOf(':')
+                        if (colon > 0) {
+                            headers[line.substring(0, colon).trim().lowercase()] =
+                                line.substring(colon + 1).trim()
+                        }
+                    }
+
+                    val inm = headers["if-none-match"]
+                    capturedIfNoneMatch.add(inm)
+                    capturedAcceptEncoding.add(headers["accept-encoding"])
+
+                    val out = socket.getOutputStream()
+                    if (inm == etag) {
+                        val resp304 = (
+                            "HTTP/1.1 304 Not Modified\r\n" +
+                                "ETag: $etag\r\n" +
+                                "Cache-Control: private, must-revalidate\r\n" +
+                                "Connection: close\r\n\r\n"
+                            ).toByteArray(Charsets.UTF_8)
+                        out.write(resp304)
+                    } else {
+                        val bodyBytes = payload.toByteArray(Charsets.UTF_8)
+                        val resp200 = (
+                            "HTTP/1.1 200 OK\r\n" +
+                                "Content-Type: application/json\r\n" +
+                                "ETag: $etag\r\n" +
+                                "Cache-Control: private, must-revalidate\r\n" +
+                                "Content-Length: ${bodyBytes.size}\r\n" +
+                                "Connection: close\r\n\r\n"
+                            ).toByteArray(Charsets.UTF_8)
+                        out.write(resp200)
+                        out.write(bodyBytes)
+                    }
+                    out.flush()
+                }
+            }
+        }
+
+        val httpCache = Cache(cacheDir, NetworkModule.HTTP_CACHE_SIZE_BYTES)
+        val client = OkHttpClient.Builder()
+            .cache(httpCache)
+            .build()
+
+        try {
+            val url = "http://127.0.0.1:${serverSocket.localPort}/api/plan-ruteo"
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer test-token")
+                .build()
+
+            // 1ra petición: 200 OK desde red, guarda ETag y JSON en disco
+            client.newCall(req).execute().use { resp1 ->
+                assertEquals(200, resp1.code)
+                assertEquals(200, resp1.networkResponse?.code)
+                assertNull(resp1.cacheResponse)
+                assertEquals(payload, resp1.body?.string())
+            }
+
+            // 2da petición: OkHttp envía If-None-Match automáticamente -> 304 Not Modified + cacheResponse != null
+            client.newCall(req).execute().use { resp2 ->
+                assertEquals(200, resp2.code)
+                assertEquals(304, resp2.networkResponse?.code)
+                assertNotNull(resp2.cacheResponse)
+                assertEquals(payload, resp2.body?.string())
+            }
+
+            assertEquals(null, capturedIfNoneMatch[0])
+            assertEquals(etag, capturedIfNoneMatch[1])
+            assertEquals("gzip", capturedAcceptEncoding[0])
+            assertEquals("gzip", capturedAcceptEncoding[1])
+
+            // Simular Logout / 401: vaciar caché HTTP -> 3ra petición vuelve a pedir 200 limpio sin If-None-Match
+            client.cache?.evictAll()
+            client.newCall(req).execute().use { resp3 ->
+                assertEquals(200, resp3.code)
+                assertEquals(200, resp3.networkResponse?.code)
+                assertNull(resp3.cacheResponse)
+                assertEquals(payload, resp3.body?.string())
+            }
+            assertEquals(null, capturedIfNoneMatch[2])
+        } finally {
+            client.cache?.close()
+            serverSocket.close()
+            serverThread.join(2000)
+            cacheDir.deleteRecursively()
+        }
     }
 
     @Test
