@@ -3,6 +3,8 @@ package com.alvarosega.trackingventas.ui.saneamiento
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.location.Location
@@ -13,7 +15,6 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,7 +24,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
@@ -37,8 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -53,10 +51,18 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionItemDto
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassInputField
+import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.NexoTopBar
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
-import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
 import com.alvarosega.trackingventas.ui.theme.glassFloatingCard
+import com.alvarosega.trackingventas.ui.theme.glassPillButton
+import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
+import com.alvarosega.trackingventas.ui.theme.glassTintedButton
+import com.alvarosega.trackingventas.ui.theme.tabular
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -67,21 +73,14 @@ import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import java.util.Locale
 
-private val EdCardSurface get() = IosColors.CardSurface
-private val EdBorderSeparator get() = IosColors.BorderSeparator
 private val EdSystemBlue get() = IosColors.SystemBlue
-private val EdSystemBlueLight get() = IosColors.SystemBlueLight
 private val EdSystemGreen get() = IosColors.SystemGreen
-private val EdSystemGreenLight get() = IosColors.SystemGreenLight
 private val EdSystemRed get() = IosColors.SystemRed
-private val EdSystemRedLight get() = IosColors.SystemRedLight
 private val EdSystemAmber get() = IosColors.SystemAmber
 private val EdSystemAmberLight get() = IosColors.SystemAmberLight
 private val EdSystemPurple get() = IosColors.SystemPurple
-private val EdSystemPurpleLight get() = IosColors.SystemPurpleLight
 private val EdLabelPrimary get() = IosColors.LabelPrimary
 private val EdLabelSecondary get() = IosColors.LabelSecondary
-private val EdFillQuaternary get() = IosColors.FillQuaternary
 
 @Composable
 fun EdicionesClientesScreen(
@@ -164,55 +163,27 @@ fun EdicionesClientesScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .appGlassBackground()
-                .glassBar()
                 .statusBarsPadding()
                 .zIndex(10f)
         ) {
-            // TOP BAR
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            NexoTopBar(
+                title = "Edición de Clientes",
+                onNavigateBack = onNavigateBack
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onNavigateBack() }
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Volver",
-                        tint = EdSystemBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Panel", style = TextStyle(fontSize = 15.sp, color = EdSystemBlue))
-                }
-
-                Text(
-                    text = "Edición de Clientes",
-                    style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = EdLabelPrimary)
+                NexoGlassCircleButton(
+                    onClick = { viewModel.fetchClientes() },
+                    contentDescription = "Actualizar",
+                    icon = Icons.Default.Refresh,
+                    tint = EdSystemBlue,
+                    isLoading = uiState.isLoading
                 )
-
-                IconButton(onClick = { viewModel.fetchClientes() }) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(color = EdSystemBlue, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = "Actualizar", tint = EdSystemBlue)
-                    }
-                }
             }
 
             // CONTROLES: SELECTOR LISTA / MAPA + FILTROS (?dia=Lunes)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -223,8 +194,7 @@ fun EdicionesClientesScreen(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(EdFillQuaternary)
+                            .glassSubtleCard(shape = RoundedCornerShape(50))
                             .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -233,20 +203,33 @@ fun EdicionesClientesScreen(
                             EdicionesViewMode.MAPA to "Mapa"
                         ).forEach { (mode, label) ->
                             val selected = uiState.viewMode == mode
+                            val blueStart = if (IosColors.isDark) Color(0xFF3395FF) else Color(0xFF0E7BFF)
+                            val blueEnd = if (IosColors.isDark) Color(0xFF1560D4) else Color(0xFF0052C2)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) EdSystemBlue else Color.Transparent)
+                                    .then(
+                                        if (selected) {
+                                            Modifier.glassTintedButton(
+                                                accentStart = blueStart,
+                                                accentEnd = blueEnd,
+                                                shape = RoundedCornerShape(50)
+                                            )
+                                        } else {
+                                            Modifier.clip(RoundedCornerShape(50))
+                                        }
+                                    )
                                     .clickable { viewModel.setViewMode(mode) }
-                                    .padding(vertical = 7.dp),
+                                    .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) Color.White else EdLabelSecondary
+                                    style = TextStyle(
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) Color.White else EdLabelSecondary
+                                    ).tabular()
                                 )
                             }
                         }
@@ -255,15 +238,22 @@ fun EdicionesClientesScreen(
                     // Filtro local rápido sobre las alertas devueltas por el backend
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (uiState.soloConAlertas) EdSystemAmber else EdSystemAmberLight)
-                            .border(
-                                width = 0.8.dp,
-                                color = EdSystemAmber.copy(alpha = if (uiState.soloConAlertas) 1f else 0.45f),
-                                shape = RoundedCornerShape(10.dp)
+                            .then(
+                                if (uiState.soloConAlertas) {
+                                    Modifier.glassTintedButton(
+                                        accentStart = Color(0xFFFFA726),
+                                        accentEnd = Color(0xFFE67E00),
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                } else {
+                                    Modifier.glassPillButton(
+                                        tintColor = EdSystemAmber,
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                }
                             )
                             .clickable { viewModel.toggleSoloConAlertas() }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -309,33 +299,37 @@ fun EdicionesClientesScreen(
                 }
 
                 if (uiState.viewMode == EdicionesViewMode.LISTA) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
+                    Spacer(modifier = Modifier.height(10.dp))
+                    NexoGlassInputField(
                         value = uiState.searchQuery,
                         onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = { Text("Buscar por cliente, código o alerta...", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = EdLabelSecondary, modifier = Modifier.size(18.dp))
-                        },
-                        trailingIcon = {
-                            if (uiState.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Limpiar", tint = EdLabelSecondary, modifier = Modifier.size(16.dp))
+                        placeholder = "Buscar por cliente, código o alerta...",
+                        leadingIcon = Icons.Default.Search,
+                        trailingContent = if (uiState.searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = { viewModel.setSearchQuery("") },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Limpiar",
+                                        tint = EdLabelSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = EdCardSurface,
-                            unfocusedContainerColor = EdFillQuaternary,
-                            focusedBorderColor = EdSystemBlue,
-                            unfocusedBorderColor = EdBorderSeparator
-                        )
+                        } else null
                     )
                 }
             }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(IosColors.BorderSubtle)
+            )
         }
 
         // CONTENIDO PRINCIPAL: LISTA O MAPA (restringido a zIndex 0f y clipToBounds estricto)
@@ -423,12 +417,23 @@ private fun DiaChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val blueStart = if (IosColors.isDark) Color(0xFF3395FF) else Color(0xFF0E7BFF)
+    val blueEnd = if (IosColors.isDark) Color(0xFF1560D4) else Color(0xFF0052C2)
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) EdSystemBlue else EdFillQuaternary)
+            .then(
+                if (selected) {
+                    Modifier.glassTintedButton(
+                        accentStart = blueStart,
+                        accentEnd = blueEnd,
+                        shape = RoundedCornerShape(50)
+                    )
+                } else {
+                    Modifier.glassPillButton(shape = RoundedCornerShape(50))
+                }
+            )
             .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 6.dp)
+            .padding(horizontal = 13.dp, vertical = 6.dp)
     ) {
         Text(
             text = label,
@@ -449,7 +454,7 @@ private fun ClienteEdicionListItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(16.dp))
+            .glassCard(shape = RoundedCornerShape(20.dp))
             .clickable { onClick() }
             .padding(14.dp)
     ) {
@@ -468,7 +473,7 @@ private fun ClienteEdicionListItem(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Código #${item.clienteId}",
-                    style = TextStyle(fontSize = 12.sp, color = EdLabelSecondary, fontWeight = FontWeight.Medium)
+                    style = TextStyle(fontSize = 12.sp, color = EdLabelSecondary, fontWeight = FontWeight.Medium).tabular()
                 )
             }
 
@@ -484,32 +489,10 @@ private fun ClienteEdicionListItem(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item.diasVisita.forEach { dia ->
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(EdSystemBlueLight)
-                            .border(0.6.dp, EdSystemBlue.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = dia,
-                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = EdSystemBlue)
-                        )
-                    }
+                    NexoStatusPill(text = dia, accentColor = EdSystemBlue)
                 }
                 if (item.dobleVisita) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(EdSystemRedLight)
-                            .border(0.8.dp, EdSystemRed.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "2x",
-                            style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = EdSystemRed)
-                        )
-                    }
+                    NexoStatusPill(text = "2x", accentColor = EdSystemRed)
                 }
             }
         }
@@ -527,9 +510,11 @@ private fun BackendAlertasBox(alertas: List<String>) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .glassSubtleCard(
+                shape = RoundedCornerShape(14.dp),
+                borderColor = EdSystemAmber.copy(alpha = 0.45f)
+            )
             .background(EdSystemAmberLight)
-            .border(0.8.dp, EdSystemAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -555,48 +540,36 @@ private fun BackendAlertasBox(alertas: List<String>) {
 
 private data class EstadoBadgeStyle(
     val label: String,
-    val bgColor: Color,
-    val textColor: Color
+    val accentColor: Color
 )
 
 private fun resolveEstadoEdicionBadge(estado: String): EstadoBadgeStyle {
     return when (estado) {
         ClienteEdicionItemDto.ESTADO_PENDIENTE -> EstadoBadgeStyle(
             label = "PENDIENTE",
-            bgColor = EdSystemPurpleLight,
-            textColor = EdSystemPurple
+            accentColor = EdSystemPurple
         )
         ClienteEdicionItemDto.ESTADO_APROBADO -> EstadoBadgeStyle(
             label = "APROBADO",
-            bgColor = EdSystemGreenLight,
-            textColor = EdSystemGreen
+            accentColor = EdSystemGreen
         )
         ClienteEdicionItemDto.ESTADO_RECHAZADO -> EstadoBadgeStyle(
             label = "RECHAZADO",
-            bgColor = EdSystemRedLight,
-            textColor = EdSystemRed
+            accentColor = EdSystemRed
         )
         else -> EstadoBadgeStyle(
             label = "SIN EDICIÓN",
-            bgColor = EdFillQuaternary,
-            textColor = EdLabelSecondary
+            accentColor = EdLabelSecondary
         )
     }
 }
 
 @Composable
 private fun EstadoEdicionBadge(style: EstadoBadgeStyle) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(style.bgColor)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    ) {
-        Text(
-            text = style.label,
-            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = style.textColor)
-        )
-    }
+    NexoStatusPill(
+        text = style.label,
+        accentColor = style.accentColor
+    )
 }
 
 @Composable
@@ -604,13 +577,17 @@ private fun AltaClienteFloatingButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val blueStart = if (IosColors.isDark) Color(0xFF3395FF) else Color(0xFF0E7BFF)
+    val blueEnd = if (IosColors.isDark) Color(0xFF1560D4) else Color(0xFF0052C2)
     Box(
         modifier = modifier
-            .shadow(3.dp, RoundedCornerShape(10.dp))
-            .clip(RoundedCornerShape(10.dp))
-            .background(EdSystemBlue)
+            .glassTintedButton(
+                accentStart = blueStart,
+                accentEnd = blueEnd,
+                shape = RoundedCornerShape(50)
+            )
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -634,9 +611,10 @@ private fun EdicionesClientesMapView(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val isDark = IosColors.isDark
     val latestClientes by rememberUpdatedState(clientes)
     val markersFolder = remember { FolderOverlay() }
-    var showLegend by remember { mutableStateOf(true) }
+    var showLegend by remember { mutableStateOf(false) }
     var hasCenteredForDia by remember(selectedDia) { mutableStateOf(false) }
 
     val mapView = remember {
@@ -695,6 +673,13 @@ private fun EdicionesClientesMapView(
             overlays.add(touchOverlay)
             overlays.add(markersFolder)
         }
+    }
+
+    LaunchedEffect(isDark) {
+        mapView.overlayManager.tilesOverlay.setColorFilter(
+            if (isDark) createEdicionesDarkMapColorFilter() else null
+        )
+        mapView.invalidate()
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -795,9 +780,9 @@ private fun EdicionesClientesMapView(
 
                 Column(
                     modifier = Modifier
-                        .width(172.dp)
-                        .glassFloatingCard(shape = RoundedCornerShape(14.dp))
-                        .padding(10.dp),
+                        .width(176.dp)
+                        .glassFloatingCard(shape = RoundedCornerShape(18.dp))
+                        .padding(11.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
@@ -807,9 +792,11 @@ private fun EdicionesClientesMapView(
                     ) {
                         Text(
                             text = "EDICIONES (${clientes.size})",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = EdLabelSecondary
+                            style = TextStyle(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EdLabelSecondary
+                            ).tabular()
                         )
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -831,9 +818,9 @@ private fun EdicionesClientesMapView(
             } else {
                 Box(
                     modifier = Modifier
-                        .glassFloatingCard(shape = RoundedCornerShape(20.dp))
+                        .glassFloatingCard(shape = RoundedCornerShape(50))
                         .clickable { showLegend = true }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
                     Text("Leyenda", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = EdSystemBlue)
                 }
@@ -866,7 +853,7 @@ private fun EdicionesClientesMapView(
                 onClick = onNavigateToAltaCliente
             )
         } else {
-            // Tarjeta del cliente seleccionado en el mapa
+            // Tarjeta del cliente seleccionado en el mapa (compatible Modo Claro y Oscuro)
             val badgeStyle = resolveEstadoEdicionBadge(selectedClient.estadoNormalizado)
             val borderColor = when {
                 selectedClient.estadoNormalizado == ClienteEdicionItemDto.ESTADO_PENDIENTE -> EdSystemPurple
@@ -881,14 +868,9 @@ private fun EdicionesClientesMapView(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(
-                        width = 0.8.dp,
-                        brush = Brush.linearGradient(listOf(Color(0xC8FFFFFF), borderColor.copy(alpha = 0.48f))),
-                        shape = RoundedCornerShape(20.dp)
-                    )
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0xE0F2F8FF)))
+                    .glassFloatingCard(
+                        shape = RoundedCornerShape(22.dp),
+                        borderColor = borderColor.copy(alpha = 0.55f)
                     )
                     .padding(14.dp)
             ) {
@@ -907,7 +889,7 @@ private fun EdicionesClientesMapView(
                             )
                             Text(
                                 text = "Código #${selectedClient.clienteId}",
-                                style = TextStyle(fontSize = 12.sp, color = EdLabelSecondary)
+                                style = TextStyle(fontSize = 12.sp, color = EdLabelSecondary).tabular()
                             )
                         }
 
@@ -918,9 +900,8 @@ private fun EdicionesClientesMapView(
                             EstadoEdicionBadge(badgeStyle)
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(EdFillQuaternary)
+                                    .size(28.dp)
+                                    .glassPillButton(shape = CircleShape)
                                     .clickable { onSelectClient(null) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -930,27 +911,13 @@ private fun EdicionesClientesMapView(
                     }
 
                     if (selectedClient.diasVisita.isNotEmpty() || selectedClient.dobleVisita) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             selectedClient.diasVisita.forEach { dia ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(EdSystemBlueLight)
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
-                                    Text(dia, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = EdSystemBlue)
-                                }
+                                NexoStatusPill(text = dia, accentColor = EdSystemBlue)
                             }
                             if (selectedClient.dobleVisita) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(EdSystemRedLight)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text("2x", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = EdSystemRed)
-                                }
+                                NexoStatusPill(text = "2x", accentColor = EdSystemRed)
                             }
                         }
                     }
@@ -960,27 +927,33 @@ private fun EdicionesClientesMapView(
                         BackendAlertasBox(alertas = selectedClient.alertas)
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Button(
-                        onClick = { onEditClient(selectedClient) },
-                        colors = ButtonDefaults.buttonColors(containerColor = EdSystemPurple),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Editar Datos Cliente",
-                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        )
-                    }
+                    NexoPrimaryButton(
+                        text = "Editar Datos Cliente",
+                        leadingIcon = Icons.Default.Edit,
+                        accentStart = if (IosColors.isDark) Color(0xFF7D7AFF) else Color(0xFF6B69E8),
+                        accentEnd = if (IosColors.isDark) Color(0xFF4F4DC4) else Color(0xFF4745B5),
+                        onClick = { onEditClient(selectedClient) }
+                    )
                 }
             }
         }
     }
+}
+
+private fun createEdicionesDarkMapColorFilter(): ColorMatrixColorFilter {
+    val desaturate = ColorMatrix().apply { setSaturation(0.35f) }
+    val coolInvert = ColorMatrix(
+        floatArrayOf(
+            -0.86f, 0f, 0f, 0f, 226f,
+            0f, -0.85f, 0f, 0f, 229f,
+            0f, 0f, -0.82f, 0f, 232f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    desaturate.postConcat(coolInvert)
+    return ColorMatrixColorFilter(desaturate)
 }
 
 @Composable
@@ -988,7 +961,10 @@ private fun LegendRow(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.size(9.dp).background(color, CircleShape))
         Spacer(modifier = Modifier.width(6.dp))
-        Text(label, fontSize = 11.sp, color = EdLabelPrimary, fontWeight = FontWeight.Medium)
+        Text(
+            text = label,
+            style = TextStyle(fontSize = 11.sp, color = EdLabelPrimary, fontWeight = FontWeight.Medium).tabular()
+        )
     }
 }
 

@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -32,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -40,19 +40,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.alvarosega.trackingventas.data.local.entity.PedidoRechazadoEntity
-import com.alvarosega.trackingventas.data.remote.dto.MotivoRechazoDto
-import com.alvarosega.trackingventas.data.remote.dto.PreventaPendienteDto
 import com.alvarosega.trackingventas.ui.camera.VisitaCameraPreview
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.IosDimensions
+import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
+import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.NexoTopBar
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
-import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassPillButton
 import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
-import java.io.File
+import com.alvarosega.trackingventas.ui.theme.glassTintedButton
+import com.alvarosega.trackingventas.ui.theme.tabular
+import androidx.compose.foundation.text.BasicTextField
 
 // Tokens Glass Sobrio
-private val IosCardSurface get() = IosColors.CardSurface
 private val IosBorderSeparator get() = IosColors.BorderSeparator
 private val IosSystemBlue get() = IosColors.SystemBlue
 private val IosSystemGreen get() = IosColors.SystemGreen
@@ -60,7 +64,6 @@ private val IosSystemRed get() = IosColors.SystemRed
 private val IosSystemOrange get() = IosColors.SystemOrange
 private val IosLabelPrimary get() = IosColors.LabelPrimary
 private val IosLabelSecondary get() = IosColors.LabelSecondary
-private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,6 +145,7 @@ fun PedidosRechazadosScreen(
         val photoFile = remember(showCameraPreview) { viewModel.createPrivatePhotoFile() }
         VisitaCameraPreview(
             targetFile = photoFile,
+            title = "EVIDENCIA DE RECHAZO",
             onPhotoCaptured = {
                 viewModel.processCapturedPhoto {
                     showCameraPreview = false
@@ -162,44 +166,11 @@ fun PedidosRechazadosScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // TOP BAR GLASS SOBRIO
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .glassBar()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onNavigateBack() }
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Atrás",
-                    tint = IosSystemBlue,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Inicio", style = TextStyle(fontSize = 16.sp, color = IosSystemBlue))
-            }
-
-            Text(
-                text = "Pedidos Rechazados",
-                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
-            )
-
-            Box(
-                modifier = Modifier
-                    .width(60.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                IconButton(
+        NexoTopBar(
+            title = "Pedidos Rechazados",
+            onNavigateBack = onNavigateBack,
+            actions = {
+                NexoGlassCircleButton(
                     onClick = {
                         if (selectedTab == 0) {
                             viewModel.fetchPreventasPendientes()
@@ -207,62 +178,76 @@ fun PedidosRechazadosScreen(
                             viewModel.fetchHistorialRechazos(dias = 30)
                         }
                     },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Actualizar",
-                        tint = IosSystemBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                    contentDescription = "Actualizar",
+                    icon = Icons.Default.Refresh,
+                    tint = IosSystemBlue,
+                    isLoading = if (selectedTab == 0) isLoadingPreventas else isLoadingHistorial
+                )
             }
-        }
+        )
 
-        // SEGMENTED CONTROL TABS
+        // SEGMENTED CONTROL LIQUID GLASS
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(IosFillQuaternary)
-                .padding(3.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .glassSubtleCard(shape = RoundedCornerShape(50))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selectedTab == 0) IosCardSurface else Color.Transparent)
+                    .height(34.dp)
+                    .then(
+                        if (selectedTab == 0) {
+                            Modifier.glassTintedButton(
+                                accentStart = if (preventasPendientes.isNotEmpty()) IosSystemRed else IosSystemBlue,
+                                accentEnd = (if (preventasPendientes.isNotEmpty()) IosSystemRed else IosSystemBlue).copy(alpha = 0.84f),
+                                shape = RoundedCornerShape(50)
+                            )
+                        } else Modifier.clip(RoundedCornerShape(50))
+                    )
                     .clickable { selectedTab = 0 },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "Pendientes (${preventasPendientes.size})",
                     style = TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = if (selectedTab == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (preventasPendientes.isNotEmpty()) IosSystemRed else IosLabelPrimary
-                    )
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selectedTab == 0) FontWeight.SemiBold else FontWeight.Medium,
+                        color = when {
+                            selectedTab == 0 -> Color.White
+                            preventasPendientes.isNotEmpty() -> IosSystemRed
+                            else -> IosLabelPrimary
+                        }
+                    ).tabular()
                 )
             }
 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selectedTab == 1) IosCardSurface else Color.Transparent)
+                    .height(34.dp)
+                    .then(
+                        if (selectedTab == 1) {
+                            Modifier.glassTintedButton(
+                                accentStart = IosSystemBlue,
+                                accentEnd = IosSystemBlue.copy(alpha = 0.84f),
+                                shape = RoundedCornerShape(50)
+                            )
+                        } else Modifier.clip(RoundedCornerShape(50))
+                    )
                     .clickable { selectedTab = 1 },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "Historial ($historialCount)",
                     style = TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = if (selectedTab == 1) FontWeight.SemiBold else FontWeight.Normal,
-                        color = IosLabelPrimary
-                    )
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selectedTab == 1) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selectedTab == 1) Color.White else IosLabelPrimary
+                    ).tabular()
                 )
             }
         }
@@ -271,25 +256,40 @@ fun PedidosRechazadosScreen(
             // TAB 0: PREVENTAS RECHAZADAS PENDIENTES DE JUSTIFICAR
             if (isLoadingPreventas) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = IosSystemBlue)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Consultando preventas rechazadas...", color = IosLabelSecondary, fontSize = 14.sp)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = IosSystemBlue,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text("Consultando preventas rechazadas...", color = IosLabelSecondary, fontSize = 13.5.sp)
                     }
                 }
             } else if (preventasPendientes.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
+                        .padding(28.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(48.dp))
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("¡Excelente!", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = IosLabelPrimary)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("No tienes preventas rechazadas pendientes de justificar.", color = IosLabelSecondary, fontSize = 14.sp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassCard(shape = RoundedCornerShape(24.dp))
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Person, contentDescription = null, tint = IosSystemGreen, modifier = Modifier.size(40.dp))
+                        Text("Al día", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = IosLabelPrimary)
+                        Text(
+                            "No tienes preventas rechazadas pendientes de justificar.",
+                            color = IosLabelSecondary,
+                            fontSize = 13.sp
+                        )
                     }
                 }
             } else {
@@ -305,10 +305,21 @@ fun PedidosRechazadosScreen(
                             val isSel = pendingFilter == filter
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSel) IosSystemBlue else IosFillQuaternary)
+                                    .height(32.dp)
+                                    .then(
+                                        if (isSel) {
+                                            Modifier.glassTintedButton(
+                                                accentStart = IosSystemBlue,
+                                                accentEnd = IosSystemBlue.copy(alpha = 0.84f),
+                                                shape = RoundedCornerShape(50)
+                                            )
+                                        } else {
+                                            Modifier.glassPillButton(shape = RoundedCornerShape(50))
+                                        }
+                                    )
                                     .clickable { pendingFilter = filter }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .padding(horizontal = 13.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = when (filter) {
@@ -317,10 +328,10 @@ fun PedidosRechazadosScreen(
                                         else -> "Todos (${preventasPendientes.size})"
                                     },
                                     style = TextStyle(
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                                         color = if (isSel) Color.White else IosLabelPrimary
-                                    )
+                                    ).tabular()
                                 )
                             }
                         }
@@ -354,7 +365,7 @@ fun PedidosRechazadosScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .glassCard(shape = RoundedCornerShape(16.dp))
+                                .glassCard(shape = RoundedCornerShape(22.dp))
                                 .padding(16.dp)
                         ) {
                             Row(
@@ -365,42 +376,35 @@ fun PedidosRechazadosScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = preventa.clienteNombre ?: "Cliente #${preventa.clienteId}",
-                                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                                        style = TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "Preventa #${preventa.nroPreventa} • Ruta: ${preventa.ruta ?: "General"}",
-                                        style = TextStyle(fontSize = 13.sp, color = IosSystemBlue, fontWeight = FontWeight.SemiBold)
+                                        text = "Preventa #${preventa.nroPreventa} · Ruta: ${preventa.ruta ?: "General"}",
+                                        style = TextStyle(fontSize = 12.5.sp, color = IosSystemBlue, fontWeight = FontWeight.SemiBold).tabular()
                                     )
                                     Text(
-                                        text = "Fecha Preventa: ${preventa.fechaPreventa}",
-                                        style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary)
+                                        text = "Fecha: ${preventa.fechaPreventa}",
+                                        style = TextStyle(fontSize = 11.5.sp, color = IosLabelSecondary).tabular()
                                     )
                                 }
 
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (preventa.tipoSugerido == "TOTAL") IosColors.SystemRedLight else IosColors.SystemOrangeLight)
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = preventa.tipoSugerido ?: "RECHAZO",
-                                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (preventa.tipoSugerido == "TOTAL") IosSystemRed else IosSystemOrange)
-                                    )
-                                }
+                                NexoStatusPill(
+                                    text = preventa.tipoSugerido ?: "RECHAZO",
+                                    accentColor = if (preventa.tipoSugerido == "TOTAL") IosSystemRed else IosSystemOrange
+                                )
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "Preventa: Bs. ${preventa.montoTotalPreventa ?: 0.0} • Facturado: Bs. ${preventa.montoTotalFacturado ?: 0.0}",
-                                    style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary)
+                                    text = "Preventa: Bs. ${preventa.montoTotalPreventa ?: 0.0} · Facturado: Bs. ${preventa.montoTotalFacturado ?: 0.0}",
+                                    style = TextStyle(fontSize = 12.5.sp, color = IosLabelSecondary).tabular()
                                 )
                                 Text(
-                                    text = "Monto Rechazado: Bs. ${preventa.montoTotalRechazado ?: 0.0} (${preventa.totalItemsRechazados ?: (preventa.items?.size ?: 0)} ítems)",
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = IosSystemRed)
+                                    text = "Rechazado: Bs. ${preventa.montoTotalRechazado ?: 0.0} (${preventa.totalItemsRechazados ?: (preventa.items?.size ?: 0)} ítems)",
+                                    style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = IosSystemRed).tabular()
                                 )
                             }
 
@@ -411,15 +415,15 @@ fun PedidosRechazadosScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable { showDetails = !showDetails }
                                         .padding(vertical = 6.dp, horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = if (showDetails) "Ocultar detalle de productos (${rejectedItems.size})" else "Ver detalle de productos rechazados (${rejectedItems.size})",
-                                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
+                                        text = if (showDetails) "Ocultar productos (${rejectedItems.size})" else "Ver productos rechazados (${rejectedItems.size})",
+                                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = IosSystemBlue).tabular()
                                     )
                                     Icon(
                                         imageVector = if (showDetails) Icons.Default.ArrowDropDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -435,47 +439,40 @@ fun PedidosRechazadosScreen(
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(IosFillQuaternary)
-                                                .padding(8.dp)
+                                                .glassSubtleCard(shape = RoundedCornerShape(12.dp))
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            Text(item.productoNombre ?: "Producto", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = IosLabelPrimary)
+                                            Text(item.productoNombre ?: "Producto", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = IosLabelPrimary)
                                             Text(
-                                                text = "Pedidas: ${item.cantidadPreventa} • Facturadas: ${item.cantidadFacturada ?: 0} • Rechazadas: ${item.cantidadRechazada ?: 0}",
-                                                fontSize = 11.sp,
-                                                color = IosSystemRed,
-                                                fontWeight = FontWeight.SemiBold
+                                                text = "Pedidas: ${item.cantidadPreventa} · Facturadas: ${item.cantidadFacturada ?: 0} · Rechazadas: ${item.cantidadRechazada ?: 0}",
+                                                style = TextStyle(fontSize = 11.sp, color = IosSystemRed, fontWeight = FontWeight.SemiBold).tabular()
                                             )
                                             if ((item.montoRechazado ?: 0.0) > 0.0) {
-                                                Text("Monto Rechazado: Bs. ${item.montoRechazado}", fontSize = 11.sp, color = IosLabelSecondary)
+                                                Text(
+                                                    text = "Monto rechazado: Bs. ${item.montoRechazado}",
+                                                    style = TextStyle(fontSize = 11.sp, color = IosLabelSecondary).tabular()
+                                                )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Spacer(modifier = Modifier.height(5.dp))
                                     }
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Button(
-                                    onClick = {
-                                        viewModel.selectPreventa(preventa)
-                                        showJustifySheet = true
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = IosSystemRed),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Justificar Rechazo", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                            }
+                            NexoPrimaryButton(
+                                text = "Justificar Rechazo",
+                                leadingIcon = Icons.Default.Edit,
+                                accentStart = IosSystemRed,
+                                accentEnd = IosSystemRed.copy(alpha = 0.84f),
+                                onClick = {
+                                    viewModel.selectPreventa(preventa)
+                                    showJustifySheet = true
+                                },
+                                modifier = Modifier.height(42.dp)
+                            )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                     }
@@ -518,7 +515,7 @@ fun PedidosRechazadosScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .glassCard(shape = RoundedCornerShape(16.dp))
+                                    .glassCard(shape = RoundedCornerShape(20.dp))
                                     .padding(16.dp)
                             ) {
                                 Row(
@@ -528,28 +525,21 @@ fun PedidosRechazadosScreen(
                                 ) {
                                     Text(
                                         text = rechazo.clienteNombre ?: "Cliente #${rechazo.clienteId}",
-                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
+                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary),
                                         modifier = Modifier.weight(1f)
                                     )
 
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (rechazo.isSynced) IosColors.SystemGreenLight else IosColors.SystemOrangeLight)
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = if (rechazo.isSynced) "Sincronizado" else "Pendiente Sync",
-                                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (rechazo.isSynced) IosSystemGreen else IosSystemOrange)
-                                        )
-                                    }
+                                    NexoStatusPill(
+                                        text = if (rechazo.isSynced) "Sincronizado" else "Pendiente",
+                                        accentColor = if (rechazo.isSynced) IosSystemGreen else IosSystemOrange
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text("Motivo: ${rechazo.motivo} • Tipo: ${rechazo.tipoRechazo}", fontSize = 13.sp, color = IosSystemRed, fontWeight = FontWeight.SemiBold)
-                                Text("Fecha: ${rechazo.fechaRechazo}", fontSize = 12.sp, color = IosLabelSecondary)
+                                Text("Motivo: ${rechazo.motivo} · Tipo: ${rechazo.tipoRechazo}", fontSize = 12.5.sp, color = IosSystemRed, fontWeight = FontWeight.SemiBold)
+                                Text("Fecha: ${rechazo.fechaRechazo}", style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary).tabular())
                                 if (!rechazo.nroPreventa.isNullOrBlank()) {
-                                    Text("Preventa: #${rechazo.nroPreventa}", fontSize = 12.sp, color = IosSystemBlue)
+                                    Text("Preventa: #${rechazo.nroPreventa}", style = TextStyle(fontSize = 12.sp, color = IosSystemBlue).tabular())
                                 }
                                 if (!rechazo.comentarios.isNullOrBlank()) {
                                     Text("Obs: ${rechazo.comentarios}", fontSize = 12.sp, color = IosLabelSecondary)
@@ -563,7 +553,7 @@ fun PedidosRechazadosScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .glassCard(shape = RoundedCornerShape(16.dp))
+                                    .glassCard(shape = RoundedCornerShape(20.dp))
                                     .padding(16.dp)
                             ) {
                                 Row(
@@ -573,41 +563,33 @@ fun PedidosRechazadosScreen(
                                 ) {
                                     Text(
                                         text = item.clienteNombre ?: "Cliente #${item.clienteId}",
-                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
+                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary),
                                         modifier = Modifier.weight(1f)
                                     )
 
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(IosColors.SystemGreenLight)
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = "Sincronizado",
-                                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosSystemGreen)
-                                        )
-                                    }
+                                    NexoStatusPill(
+                                        text = "Sincronizado",
+                                        accentColor = IosSystemGreen
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Motivo: ${item.motivo}${item.tipoRechazo?.let { " • Tipo: $it" } ?: ""}",
-                                    fontSize = 13.sp,
+                                    text = "Motivo: ${item.motivo}${item.tipoRechazo?.let { " · Tipo: $it" } ?: ""}",
+                                    fontSize = 12.5.sp,
                                     color = IosSystemRed,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 item.fechaRechazo?.takeIf { it.isNotBlank() }?.let { fecha ->
-                                    Text("Fecha: $fecha", fontSize = 12.sp, color = IosLabelSecondary)
+                                    Text("Fecha: $fecha", style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary).tabular())
                                 }
                                 item.nroPreventa?.let { nro ->
-                                    Text("Preventa: #$nro", fontSize = 12.sp, color = IosSystemBlue)
+                                    Text("Preventa: #$nro", style = TextStyle(fontSize = 12.sp, color = IosSystemBlue).tabular())
                                 }
                                 if ((item.montoTotalRechazado ?: 0.0) > 0.0 || (item.totalItemsRechazados ?: 0) > 0) {
                                     Text(
                                         text = "Rechazado: Bs. ${item.montoTotalRechazado ?: 0.0} (${item.totalItemsRechazados ?: item.items.size} ítems)",
-                                        fontSize = 12.sp,
-                                        color = IosLabelSecondary
+                                        style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary).tabular()
                                     )
                                 }
                             }
@@ -684,34 +666,35 @@ fun PedidosRechazadosScreen(
                 // 2. MOTIVO PRINCIPAL
                 Text(
                     text = "MOTIVO DE RECHAZO (OBLIGATORIO)",
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selectedMotivo == null) IosSystemRed else IosLabelSecondary, letterSpacing = 0.5.sp)
+                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selectedMotivo == null) IosSystemRed else IosLabelSecondary, letterSpacing = 0.6.sp)
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = selectedMotivo?.nombre ?: "Seleccionar motivo...",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Motivo principal", color = IosLabelPrimary, fontWeight = FontWeight.SemiBold) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelPrimary) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = IosCardSurface,
-                            unfocusedContainerColor = IosCardSurface,
-                            focusedTextColor = IosLabelPrimary,
-                            unfocusedTextColor = IosLabelPrimary,
-                            unfocusedBorderColor = if (selectedMotivo == null) IosSystemRed else IosBorderSeparator
-                        )
-                    )
-
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .matchParentSize()
+                            .fillMaxWidth()
+                            .glassSubtleCard(
+                                shape = RoundedCornerShape(14.dp),
+                                borderColor = if (selectedMotivo == null) IosSystemRed.copy(alpha = 0.65f) else null
+                            )
                             .clickable { showMotivoDropdown = true }
-                    )
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = selectedMotivo?.nombre ?: "Seleccionar motivo...",
+                            style = TextStyle(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (selectedMotivo != null) IosLabelPrimary else IosLabelSecondary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelSecondary)
+                    }
 
                     DropdownMenu(
                         expanded = showMotivoDropdown,
@@ -735,34 +718,35 @@ fun PedidosRechazadosScreen(
                 // 3. DISTRIBUIDOR / REPARTIDOR
                 Text(
                     text = "DISTRIBUIDOR / REPARTIDOR (OBLIGATORIO)",
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selectedDistribuidor == null) IosSystemRed else IosLabelSecondary, letterSpacing = 0.5.sp)
+                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selectedDistribuidor == null) IosSystemRed else IosLabelSecondary, letterSpacing = 0.6.sp)
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = selectedDistribuidor?.nombre ?: "Seleccionar distribuidor...",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Distribuidor asignado", color = IosLabelPrimary, fontWeight = FontWeight.SemiBold) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelPrimary) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = IosCardSurface,
-                            unfocusedContainerColor = IosCardSurface,
-                            focusedTextColor = IosLabelPrimary,
-                            unfocusedTextColor = IosLabelPrimary,
-                            unfocusedBorderColor = if (selectedDistribuidor == null) IosSystemRed else IosBorderSeparator
-                        )
-                    )
-
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .matchParentSize()
+                            .fillMaxWidth()
+                            .glassSubtleCard(
+                                shape = RoundedCornerShape(14.dp),
+                                borderColor = if (selectedDistribuidor == null) IosSystemRed.copy(alpha = 0.65f) else null
+                            )
                             .clickable { showDistribuidorDropdown = true }
-                    )
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = selectedDistribuidor?.nombre ?: "Seleccionar distribuidor...",
+                            style = TextStyle(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (selectedDistribuidor != null) IosLabelPrimary else IosLabelSecondary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = IosLabelSecondary)
+                    }
 
                     DropdownMenu(
                         expanded = showDistribuidorDropdown,
@@ -786,16 +770,16 @@ fun PedidosRechazadosScreen(
                 // 3. PRODUCTOS DE LA PREVENTA
                 Text(
                     text = "PRODUCTOS A JUSTIFICAR (${itemsState.size})",
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
+                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = IosLabelSecondary, letterSpacing = 0.6.sp)
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                itemsState.forEachIndexed { index, editable ->
+                itemsState.forEachIndexed { _, editable ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .glassSubtleCard(shape = RoundedCornerShape(12.dp))
+                            .glassSubtleCard(shape = RoundedCornerShape(14.dp))
                             .padding(12.dp)
                     ) {
                         Row(
@@ -806,35 +790,24 @@ fun PedidosRechazadosScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = editable.item.productoNombre ?: "Producto",
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                                    style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Cód: ${editable.item.codigoProducto} • Precio: Bs. ${editable.item.precioUnitario}",
-                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary)
+                                    text = "Cód: ${editable.item.codigoProducto} · Bs. ${editable.item.precioUnitario}",
+                                    style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = IosLabelSecondary).tabular()
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Pedida: ${editable.item.cantidadPreventa} • Facturada: ${editable.item.cantidadFacturada ?: 0}",
-                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
+                                    text = "Pedida: ${editable.item.cantidadPreventa} · Facturada: ${editable.item.cantidadFacturada ?: 0}",
+                                    style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = IosSystemBlue).tabular()
                                 )
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (editable.cantidadRechazada > 0) IosColors.SystemRedLight else IosColors.SystemGreenLight)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = if (editable.cantidadRechazada > 0) "Rechazado: ${editable.cantidadRechazada}" else "Entregado: ${editable.item.cantidadFacturada ?: editable.item.cantidadPreventa}",
-                                    style = TextStyle(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (editable.cantidadRechazada > 0) IosSystemRed else IosSystemGreen
-                                    )
-                                )
-                            }
+                            NexoStatusPill(
+                                text = if (editable.cantidadRechazada > 0) "Rechazado: ${editable.cantidadRechazada}" else "Entregado: ${editable.item.cantidadFacturada ?: editable.item.cantidadPreventa}",
+                                accentColor = if (editable.cantidadRechazada > 0) IosSystemRed else IosSystemGreen
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -845,26 +818,34 @@ fun PedidosRechazadosScreen(
                 // 4. COMENTARIOS Y EVIDENCIA
                 Text(
                     text = "OBSERVACIONES Y FOTO DE EVIDENCIA",
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
+                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = IosLabelSecondary, letterSpacing = 0.6.sp)
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                OutlinedTextField(
-                    value = comentarios,
-                    onValueChange = { viewModel.setComentarios(it) },
-                    label = { Text("Comentarios u observaciones adicionales", color = IosLabelSecondary, fontWeight = FontWeight.Medium) },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 3,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = IosCardSurface,
-                        unfocusedContainerColor = IosCardSurface,
-                        focusedTextColor = IosLabelPrimary,
-                        unfocusedTextColor = IosLabelPrimary,
-                        unfocusedBorderColor = IosBorderSeparator
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 72.dp)
+                        .glassSubtleCard(shape = RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.TopStart
+                ) {
+                    if (comentarios.isEmpty()) {
+                        Text(
+                            text = "Comentarios u observaciones adicionales...",
+                            style = TextStyle(fontSize = 13.5.sp, color = IosLabelSecondary)
+                        )
+                    }
+                    BasicTextField(
+                        value = comentarios,
+                        onValueChange = { viewModel.setComentarios(it) },
+                        maxLines = 3,
+                        cursorBrush = SolidColor(IosSystemBlue),
+                        textStyle = TextStyle(fontSize = 14.sp, color = IosLabelPrimary),
+                        modifier = Modifier.fillMaxWidth()
                     )
-                )
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -873,9 +854,8 @@ fun PedidosRechazadosScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(IosCardSurface)
-                            .padding(8.dp)
+                            .glassSubtleCard(shape = RoundedCornerShape(14.dp))
+                            .padding(10.dp)
                     ) {
                         val photoPath = capturedPhotoFile?.absolutePath ?: ""
                         val bitmap = remember(photoPath) {
@@ -886,7 +866,8 @@ fun PedidosRechazadosScreen(
                             Box(
                                 modifier = Modifier
                                     .size(60.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(IosDimensions.GlassHairlineBorder, IosBorderSeparator, RoundedCornerShape(10.dp))
                             ) {
                                 Image(
                                     bitmap = bitmap.asImageBitmap(),
@@ -897,9 +878,10 @@ fun PedidosRechazadosScreen(
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
+                                        .padding(3.dp)
                                         .size(20.dp)
                                         .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.6f))
+                                        .background(Color.Black.copy(alpha = 0.65f))
                                         .clickable { viewModel.removeCapturedPhoto() },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -915,7 +897,12 @@ fun PedidosRechazadosScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
+                        NexoGlassButton(
+                            text = "Cámara",
+                            leadingIcon = Icons.Default.Add,
+                            tintColor = IosSystemBlue,
+                            modifier = Modifier.weight(1f),
+                            height = 44.dp,
                             onClick = {
                                 val hasPermission = ContextCompat.checkSelfPermission(
                                     context, Manifest.permission.CAMERA
@@ -925,55 +912,43 @@ fun PedidosRechazadosScreen(
                                 } else {
                                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                 }
-                            },
-                            modifier = Modifier.weight(1f).height(44.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = IosFillQuaternary)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = IosSystemBlue)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Cámara", color = IosSystemBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
+                            }
+                        )
 
-                        Button(
+                        NexoGlassButton(
+                            text = "Galería",
+                            tintColor = IosSystemBlue,
+                            modifier = Modifier.weight(1f),
+                            height = 44.dp,
                             onClick = {
                                 galleryLauncher.launch(
                                     androidx.activity.result.PickVisualMediaRequest(
                                         ActivityResultContracts.PickVisualMedia.ImageOnly
                                     )
                                 )
-                            },
-                            modifier = Modifier.weight(1f).height(44.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = IosFillQuaternary)
-                        ) {
-                            Text("🖼️ Galería", color = IosSystemBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
+                            }
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
                 // 5. BOTÓN CONFIRMAR Y ENVIAR JUSTIFICACIÓN
-                Button(
+                NexoPrimaryButton(
+                    text = "Confirmar y Enviar Justificación",
+                    accentStart = IosSystemRed,
+                    accentEnd = IosSystemRed.copy(alpha = 0.84f),
+                    enabled = !isSaving,
+                    isLoading = isSaving,
                     onClick = {
                         viewModel.guardarRechazo {
                             showJustifySheet = false
                         }
                     },
-                    enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IosSystemRed)
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
-                    } else {
-                        Text("Confirmar y Enviar Justificación", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
-                    }
-                }
+                    modifier = Modifier.height(50.dp)
+                )
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(28.dp))
             }
         }
     }

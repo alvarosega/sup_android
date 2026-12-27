@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -22,7 +24,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
@@ -46,9 +47,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
+import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.NexoTopBar
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
 import com.alvarosega.trackingventas.util.CatalogoTiposNegocio
 
 private val IosCardSurface get() = IosColors.CardSurface
@@ -59,11 +65,9 @@ private val IosSystemRed get() = IosColors.SystemRed
 private val IosSystemAmber get() = IosColors.SystemAmber
 private val IosAmberBackground get() = IosColors.SystemAmberLight
 private val IosAmberSurfaceTint get() = IosColors.SystemAmberLight
-private val IosGreenBackground get() = IosColors.SystemGreenLight
 private val IosSystemPurple get() = IosColors.SystemPurple
 private val IosLabelPrimary get() = IosColors.LabelPrimary
 private val IosLabelSecondary get() = IosColors.LabelSecondary
-private val IosFillQuaternary get() = IosColors.FillQuaternary
 
 @Composable
 fun SaneamientoFormScreen(
@@ -74,6 +78,7 @@ fun SaneamientoFormScreen(
     onSavedSuccessfully: () -> Unit
 ) {
     val context = LocalContext.current
+    val isDark = IosColors.isDark
     val formState by viewModel.uiState.collectAsState()
     val errorMsg by viewModel.errorMessage.collectAsState()
 
@@ -161,53 +166,14 @@ fun SaneamientoFormScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // TopBar Glass Sobrio
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .glassBar()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            NexoTopBar(
+                title = if (formState.esEdicion) "Edición de Cliente" else "Alta Cliente",
+                onNavigateBack = { if (!formState.isSaving) onNavigateBack() }
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { if (!formState.isSaving) onNavigateBack() }
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Atrás",
-                        tint = IosSystemBlue,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Cancelar", style = TextStyle(fontSize = 15.sp, color = IosSystemBlue))
-                }
-
-                Text(
-                    text = if (formState.esEdicion) "Edición de Cliente" else "Alta Cliente",
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary)
+                NexoStatusPill(
+                    text = if (formState.esEdicion) "EDITAR #${formState.clienteId}" else "ALTA",
+                    accentColor = if (formState.esEdicion) IosSystemAmber else IosSystemGreen
                 )
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (formState.esEdicion) IosAmberBackground else IosGreenBackground)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (formState.esEdicion) "EDITAR #${formState.clienteId}" else "ALTA",
-                        style = TextStyle(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (formState.esEdicion) IosSystemAmber else IosSystemGreen
-                        )
-                    )
-                }
             }
 
             // Formulario scrolleable con tarjetas estilo Glassmorphism
@@ -549,9 +515,7 @@ fun SaneamientoFormScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(IosCardSurface)
-                                    .border(1.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
+                                    .glassSubtleCard(shape = RoundedCornerShape(16.dp))
                                     .padding(12.dp)
                             ) {
                                 Column {
@@ -561,14 +525,7 @@ fun SaneamientoFormScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text("UBICACIÓN GPS DE VISITA / PREVENTA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosSystemPurple, letterSpacing = 0.5.sp)
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(IosGreenBackground)
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text("VISITA SEPARADA", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = IosSystemPurple)
-                                        }
+                                        NexoStatusPill(text = "VISITA SEPARADA", accentColor = IosSystemPurple)
                                     }
 
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -579,8 +536,8 @@ fun SaneamientoFormScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(280.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
                                     ) {
                                         if (locVisitaLat != null && locVisitaLon != null) {
                                             androidx.compose.ui.viewinterop.AndroidView(
@@ -594,6 +551,9 @@ fun SaneamientoFormScreen(
                                                         setMultiTouchControls(true)
                                                         zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
                                                         isTilesScaledToDpi = true
+                                                        overlayManager.tilesOverlay.setColorFilter(
+                                                            if (isDark) createFormDarkMapColorFilter() else null
+                                                        )
                                                         controller.setZoom(19.5)
                                                         val startPoint = org.osmdroid.util.GeoPoint(locVisitaLat, locVisitaLon)
                                                         controller.setCenter(startPoint)
@@ -655,6 +615,9 @@ fun SaneamientoFormScreen(
                                                     }
                                                 },
                                                 update = { mapView ->
+                                                    mapView.overlayManager.tilesOverlay.setColorFilter(
+                                                        if (isDark) createFormDarkMapColorFilter() else null
+                                                    )
                                                     val p = org.osmdroid.util.GeoPoint(locVisitaLat, locVisitaLon)
                                                     mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
                                                         .lastOrNull()?.position = p
@@ -680,19 +643,14 @@ fun SaneamientoFormScreen(
 
                                     Spacer(modifier = Modifier.height(10.dp))
 
-                                    OutlinedButton(
-                                        onClick = { viewModel.capturarGpsParaVisita() },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(42.dp),
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemPurple, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Recalcular GPS de Visita", fontSize = 13.sp, color = IosSystemPurple, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
+                                    NexoGlassButton(
+                                        text = "Recalcular GPS de Visita",
+                                        leadingIcon = Icons.Default.Place,
+                                        tintColor = IosSystemPurple,
+                                        height = 42.dp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = { viewModel.capturarGpsParaVisita() }
+                                    )
                                 }
                             }
                         }
@@ -783,9 +741,10 @@ fun SaneamientoFormScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(IosCardSurface)
-                            .border(1.dp, if (formState.gpsReady && loc != null) IosBorderSeparator else IosSystemAmber, RoundedCornerShape(12.dp))
+                            .glassSubtleCard(
+                                shape = RoundedCornerShape(16.dp),
+                                borderColor = if (formState.gpsReady && loc != null) null else IosSystemAmber.copy(alpha = 0.65f)
+                            )
                             .padding(12.dp)
                     ) {
                         Column {
@@ -795,19 +754,10 @@ fun SaneamientoFormScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("UBICACIÓN EN EL MAPA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IosLabelSecondary, letterSpacing = 0.5.sp)
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(if (formState.gpsReady && loc != null) IosGreenBackground else IosAmberBackground)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = if (formState.gpsReady && loc != null) "UBICACIÓN FIJADA" else "BUSCANDO GPS",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (formState.gpsReady && loc != null) IosSystemGreen else IosSystemAmber
-                                    )
-                                }
+                                NexoStatusPill(
+                                    text = if (formState.gpsReady && loc != null) "UBICACIÓN FIJADA" else "BUSCANDO GPS",
+                                    accentColor = if (formState.gpsReady && loc != null) IosSystemGreen else IosSystemAmber
+                                )
                             }
 
                             // Switch de Habilitar Corrección en Edición
@@ -849,8 +799,8 @@ fun SaneamientoFormScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(280.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(0.6.dp, IosBorderSeparator, RoundedCornerShape(12.dp))
                             ) {
                                 if (loc != null) {
                                     androidx.compose.ui.viewinterop.AndroidView(
@@ -864,6 +814,9 @@ fun SaneamientoFormScreen(
                                                 setMultiTouchControls(true)
                                                 zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
                                                 isTilesScaledToDpi = true
+                                                overlayManager.tilesOverlay.setColorFilter(
+                                                    if (isDark) createFormDarkMapColorFilter() else null
+                                                )
                                                 controller.setZoom(19.5)
                                                 val startPoint = org.osmdroid.util.GeoPoint(loc!!.latitude, loc!!.longitude)
                                                 controller.setCenter(startPoint)
@@ -942,6 +895,9 @@ fun SaneamientoFormScreen(
                                             }
                                         },
                                         update = { mapView ->
+                                            mapView.overlayManager.tilesOverlay.setColorFilter(
+                                                if (isDark) createFormDarkMapColorFilter() else null
+                                            )
                                             loc?.let { l ->
                                                 val p = org.osmdroid.util.GeoPoint(l.latitude, l.longitude)
                                                 mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
@@ -969,36 +925,29 @@ fun SaneamientoFormScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            OutlinedButton(
-                                onClick = { viewModel.capturarGpsParaAlta() },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Recalcular GPS", fontSize = 13.sp, color = IosSystemBlue, fontWeight = FontWeight.Bold)
-                                }
-                            }
+                            NexoGlassButton(
+                                text = "Recalcular GPS",
+                                leadingIcon = Icons.Default.Place,
+                                tintColor = IosSystemBlue,
+                                height = 44.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.capturarGpsParaAlta() }
+                            )
                         }
                     }
 
                     val isPhotoValid = formState.photoCaptured && viewModel.activePhotoFile != null
 
-                    val borderModifier = if (isPhotoValid) {
-                        Modifier.border(1.dp, IosBorderSeparator, RoundedCornerShape(8.dp))
-                    } else {
-                        Modifier.border(1.dp, IosSystemAmber, RoundedCornerShape(8.dp))
-                    }
-
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isPhotoValid) IosCardSurface else IosAmberSurfaceTint)
-                            .then(borderModifier)
+                            .glassSubtleCard(
+                                shape = RoundedCornerShape(16.dp),
+                                borderColor = if (isPhotoValid) null else IosSystemAmber.copy(alpha = 0.65f)
+                            )
+                            .then(
+                                if (isPhotoValid) Modifier else Modifier.background(IosAmberSurfaceTint)
+                            )
                             .padding(12.dp)
                     ) {
                         if (isPhotoValid) {
@@ -1016,14 +965,7 @@ fun SaneamientoFormScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text("Fotografía de Fachada", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = IosLabelSecondary)
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(IosGreenBackground)
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text("VÁLIDO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = IosSystemGreen)
-                                        }
+                                        NexoStatusPill(text = "VÁLIDO", accentColor = IosSystemGreen)
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Image(
@@ -1033,15 +975,16 @@ fun SaneamientoFormScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(180.dp)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                     )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    TextButton(
-                                        onClick = { dispatchCameraCapture() },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Repetir Fotografía", color = IosSystemBlue, fontWeight = FontWeight.SemiBold)
-                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    NexoGlassButton(
+                                        text = "Repetir Fotografía",
+                                        tintColor = IosSystemBlue,
+                                        height = 40.dp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = { dispatchCameraCapture() }
+                                    )
                                 }
                             }
                         } else {
@@ -1070,19 +1013,10 @@ fun SaneamientoFormScreen(
                                     }
                                 }
 
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(if (!formState.esEdicion) IosAmberBackground else IosFillQuaternary)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = if (!formState.esEdicion) "REQUERIDO" else "OPCIONAL",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (!formState.esEdicion) IosSystemAmber else IosLabelSecondary
-                                    )
-                                }
+                                NexoStatusPill(
+                                    text = if (!formState.esEdicion) "REQUERIDO" else "OPCIONAL",
+                                    accentColor = if (!formState.esEdicion) IosSystemAmber else IosLabelSecondary
+                                )
                             }
                         }
                     }
@@ -1096,36 +1030,31 @@ fun SaneamientoFormScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .glassBar()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Button(
+                NexoPrimaryButton(
+                    text = if (formState.esEdicion) "Guardar Edición de Cliente" else "Registrar Alta Cliente",
+                    enabled = isFormValid && !formState.isSaving,
+                    isLoading = formState.isSaving,
+                    accentStart = if (formState.esEdicion) {
+                        if (IosColors.isDark) Color(0xFF7D7AFF) else Color(0xFF6B69E8)
+                    } else {
+                        if (IosColors.isDark) Color(0xFF34D375) else Color(0xFF28B85B)
+                    },
+                    accentEnd = if (formState.esEdicion) {
+                        if (IosColors.isDark) Color(0xFF4F4DC4) else Color(0xFF4745B5)
+                    } else {
+                        if (IosColors.isDark) Color(0xFF1E9B4B) else Color(0xFF1A8F44)
+                    },
                     onClick = {
-                        if (!isFormValid || formState.isSaving) return@Button
+                        if (!isFormValid || formState.isSaving) return@NexoPrimaryButton
                         viewModel.guardarRegistro {
                             Toast.makeText(context, "Registro procesado con éxito", Toast.LENGTH_SHORT).show()
                             onSavedSuccessfully()
                         }
-                    },
-                    enabled = isFormValid && !formState.isSaving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (formState.esEdicion) IosSystemPurple else IosSystemGreen,
-                        disabledContainerColor = IosFillQuaternary
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(0.dp)
-                ) {
-                    if (formState.isSaving) {
-                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    } else {
-                        Text(
-                            text = if (formState.esEdicion) "Guardar Edición de Cliente" else "Registrar Alta Cliente",
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (isFormValid) Color.White else IosLabelSecondary)
-                        )
                     }
-                }
+                )
             }
         }
     }
@@ -1134,6 +1063,7 @@ fun SaneamientoFormScreen(
         val targetFile = remember(showCameraPreview) { viewModel.getOrCreatePrivatePhotoFile() }
         com.alvarosega.trackingventas.ui.camera.VisitaCameraPreview(
             targetFile = targetFile,
+            title = "FOTOGRAFÍA DE FACHADA",
             onPhotoCaptured = {
                 viewModel.processCapturedPhoto(sellerCode) {
                     showCameraPreview = false
@@ -1146,6 +1076,20 @@ fun SaneamientoFormScreen(
     }
 }
 
+private fun createFormDarkMapColorFilter(): ColorMatrixColorFilter {
+    val desaturate = ColorMatrix().apply { setSaturation(0.35f) }
+    val coolInvert = ColorMatrix(
+        floatArrayOf(
+            -0.86f, 0f, 0f, 0f, 226f,
+            0f, -0.85f, 0f, 0f, 229f,
+            0f, 0f, -0.82f, 0f, 232f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    desaturate.postConcat(coolInvert)
+    return ColorMatrixColorFilter(desaturate)
+}
+
 @Composable
 private fun GlassSectionContainer(
     title: String,
@@ -1154,8 +1098,8 @@ private fun GlassSectionContainer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(18.dp))
-            .padding(14.dp),
+            .glassCard(shape = RoundedCornerShape(22.dp))
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -1184,8 +1128,6 @@ private fun GlassSectionContainer(
     }
 }
 
-// From Uiverse.io by glisovic01 - https://uiverse.io/glisovic01/stale-chipmunk-33
-// MIT License, Copyright (c) glisovic01 (Filip Glišović)
 @Composable
 private fun AppleProFieldContainer(
     label: String,
@@ -1196,20 +1138,16 @@ private fun AppleProFieldContainer(
 ) {
     val needsAttention = isMandatory && !isValid
 
-    val borderModifier = if (needsAttention) {
-        Modifier.border(1.dp, IosSystemRed.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-    } else {
-        Modifier.border(0.9.dp, Color(0x99FFFFFF), RoundedCornerShape(10.dp))
-    }
-
-    val backgroundColor = if (needsAttention) Color(0x28B9382C) else Color(0x4DFFFFFF)
-
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(backgroundColor)
-            .then(borderModifier)
+            .glassSubtleCard(
+                shape = RoundedCornerShape(14.dp),
+                borderColor = if (needsAttention) IosSystemRed.copy(alpha = 0.65f) else null
+            )
+            .then(
+                if (needsAttention) Modifier.background(IosColors.SystemRedLight) else Modifier
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
@@ -1226,35 +1164,10 @@ private fun AppleProFieldContainer(
             )
 
             if (isMandatory) {
-                if (!isValid) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(IosColors.SystemRedLight)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "REQUERIDO",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = IosSystemRed
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(IosGreenBackground)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "VÁLIDO",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = IosSystemGreen
-                        )
-                    }
-                }
+                NexoStatusPill(
+                    text = if (!isValid) "REQUERIDO" else "VÁLIDO",
+                    accentColor = if (!isValid) IosSystemRed else IosSystemGreen
+                )
             }
         }
 

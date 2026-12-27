@@ -9,9 +9,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
@@ -34,20 +34,26 @@ import coil.compose.AsyncImage
 import com.alvarosega.trackingventas.data.remote.dto.ItemAltaHistorialDto
 import com.alvarosega.trackingventas.data.remote.dto.ItemEdicionHistorialDto
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.IosDimensions
+import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassInputField
+import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.NexoTopBar
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
-import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassPillButton
+import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
+import com.alvarosega.trackingventas.ui.theme.glassTintedButton
+import com.alvarosega.trackingventas.ui.theme.tabular
 import java.util.Locale
 
-private val IosCardSurface get() = IosColors.CardSurface
 private val IosBorderSeparator get() = IosColors.BorderSeparator
 private val IosSystemBlue get() = IosColors.SystemBlue
 private val IosSystemGreen get() = IosColors.SystemGreen
 private val IosSystemRed get() = IosColors.SystemRed
 private val IosSystemAmber get() = IosColors.SystemAmber
-private val IosAmberBackground get() = IosColors.SystemAmberLight
-private val IosGreenBackground get() = IosColors.SystemGreenLight
-private val IosRedBackground get() = IosColors.SystemRedLight
 private val IosLabelPrimary get() = IosColors.LabelPrimary
 private val IosLabelSecondary get() = IosColors.LabelSecondary
 private val IosFillQuaternary get() = IosColors.FillQuaternary
@@ -78,61 +84,33 @@ fun HistorialAltasScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // TOP BAR GLASS SOBRIO
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .glassBar()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onNavigateBack() }
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Atrás",
+            NexoTopBar(
+                title = if (uiState.activeTab == HistorialTab.ALTAS) "Historial de Altas" else "Historial de Ediciones",
+                onNavigateBack = onNavigateBack,
+                actions = {
+                    NexoGlassCircleButton(
+                        onClick = { viewModel.fetchCurrentTab() },
+                        contentDescription = "Actualizar",
+                        icon = Icons.Default.Refresh,
                         tint = IosSystemBlue,
-                        modifier = Modifier.size(20.dp)
+                        isLoading = uiState.isLoading
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Atrás", style = TextStyle(fontSize = 15.sp, color = IosSystemBlue))
                 }
+            )
 
-                Text(
-                    text = if (uiState.activeTab == HistorialTab.ALTAS) "Histórico de Altas" else "Histórico de Ediciones",
-                    style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
-                )
-
-                IconButton(onClick = { viewModel.fetchCurrentTab() }) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(color = IosSystemBlue, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = "Actualizar", tint = IosSystemBlue)
-                    }
-                }
-            }
-
-            // BARRA DE BÚSQUEDA, SELECTOR ALTAS/EDICIONES Y FILTROS RÁPIDOS
+            // CONTROLES LIQUID GLASS: PESTAÑAS + BUSCADOR + FILTROS
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassBar()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Selector de Pestaña: Altas / Ediciones
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(IosFillQuaternary)
-                        .padding(3.dp),
+                        .glassSubtleCard(shape = RoundedCornerShape(50))
+                        .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     listOf(
@@ -143,58 +121,59 @@ fun HistorialAltasScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) IosSystemBlue else Color.Transparent)
-                                .clickable { viewModel.selectTab(tab) }
-                                .padding(vertical = 8.dp),
+                                .height(34.dp)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.glassTintedButton(
+                                            accentStart = IosSystemBlue,
+                                            accentEnd = IosSystemBlue.copy(alpha = 0.84f),
+                                            shape = RoundedCornerShape(50)
+                                        )
+                                    } else Modifier.clip(RoundedCornerShape(50))
+                                )
+                                .clickable { viewModel.selectTab(tab) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = if (isSelected) Color.White else IosLabelSecondary
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Buscador
-                OutlinedTextField(
+                // Buscador Liquid Glass
+                NexoGlassInputField(
                     value = uiState.searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = {
-                        Text(
-                            if (uiState.activeTab == HistorialTab.ALTAS) {
-                                "Buscar por cliente, CI, NIT o dirección..."
-                            } else {
-                                "Buscar por cliente, código, celular o dirección..."
-                            },
-                            fontSize = 13.sp
-                        )
+                    placeholder = if (uiState.activeTab == HistorialTab.ALTAS) {
+                        "Buscar cliente, CI, NIT o dirección..."
+                    } else {
+                        "Buscar cliente, código, celular o dirección..."
                     },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = IosLabelSecondary, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = {
-                        if (uiState.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                Icon(Icons.Default.Close, contentDescription = "Limpiar", tint = IosLabelSecondary, modifier = Modifier.size(16.dp))
+                    leadingIcon = Icons.Default.Search,
+                    trailingContent = if (uiState.searchQuery.isNotEmpty()) {
+                        {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(IosFillQuaternary)
+                                    .clickable { viewModel.setSearchQuery("") },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Limpiar",
+                                    tint = IosLabelSecondary,
+                                    modifier = Modifier.size(13.dp)
+                                )
                             }
                         }
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = IosCardSurface,
-                        unfocusedContainerColor = IosFillQuaternary,
-                        focusedBorderColor = IosSystemBlue,
-                        unfocusedBorderColor = IosBorderSeparator
-                    )
+                    } else null
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
 
                 // Fila 1: Filtro de Días
                 Row(
@@ -206,56 +185,75 @@ fun HistorialAltasScreen(
                         val isSel = uiState.selectedDias == diasVal
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSel) IosSystemBlue else IosFillQuaternary)
+                                .height(30.dp)
+                                .then(
+                                    if (isSel) {
+                                        Modifier.glassTintedButton(
+                                            accentStart = IosSystemBlue,
+                                            accentEnd = IosSystemBlue.copy(alpha = 0.84f),
+                                            shape = RoundedCornerShape(50)
+                                        )
+                                    } else {
+                                        Modifier.glassPillButton(shape = RoundedCornerShape(50))
+                                    }
+                                )
                                 .clickable { viewModel.setDiasFilter(diasVal) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSel) Color.White else IosLabelSecondary
+                                style = TextStyle(
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSel) Color.White else IosLabelSecondary
+                                ).tabular()
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
-
                 // Fila 2: Filtro por Estado de Revisión
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     listOf("TODOS", "PENDIENTE", "APROBADO", "RECHAZADO").forEach { st ->
                         val isSel = uiState.selectedEstado == st
-                        val bgCol = when (st) {
-                            "PENDIENTE" -> if (isSel) IosSystemAmber else IosAmberBackground
-                            "APROBADO" -> if (isSel) IosSystemGreen else IosGreenBackground
-                            "RECHAZADO" -> if (isSel) IosSystemRed else IosRedBackground
-                            else -> if (isSel) IosLabelPrimary else IosFillQuaternary
-                        }
-                        val textCol = when (st) {
-                            "PENDIENTE" -> if (isSel) Color.White else IosSystemAmber
-                            "APROBADO" -> if (isSel) Color.White else IosSystemGreen
-                            "RECHAZADO" -> if (isSel) Color.White else IosSystemRed
-                            else -> if (isSel) Color.White else IosLabelSecondary
+                        val accent = when (st) {
+                            "PENDIENTE" -> IosSystemAmber
+                            "APROBADO" -> IosSystemGreen
+                            "RECHAZADO" -> IosSystemRed
+                            else -> IosSystemBlue
                         }
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(bgCol)
+                                .height(28.dp)
+                                .then(
+                                    if (isSel) {
+                                        Modifier.glassTintedButton(
+                                            accentStart = accent,
+                                            accentEnd = accent.copy(alpha = 0.84f),
+                                            shape = RoundedCornerShape(50)
+                                        )
+                                    } else {
+                                        Modifier.glassPillButton(
+                                            tintColor = if (st == "TODOS") null else accent,
+                                            shape = RoundedCornerShape(50)
+                                        )
+                                    }
+                                )
                                 .clickable { viewModel.setEstadoFilter(st) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = st,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textCol
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSel) Color.White else if (st == "TODOS") IosLabelSecondary else accent
                             )
                         }
                     }
@@ -408,11 +406,6 @@ private fun AltaCardItem(
     onClick: () -> Unit
 ) {
     val stateStr = (item.estadoRevision ?: "PENDIENTE").uppercase(Locale.US)
-    val stateBg = when (stateStr) {
-        "APROBADO" -> IosGreenBackground
-        "RECHAZADO" -> IosRedBackground
-        else -> IosAmberBackground
-    }
     val stateColor = when (stateStr) {
         "APROBADO" -> IosSystemGreen
         "RECHAZADO" -> IosSystemRed
@@ -422,7 +415,7 @@ private fun AltaCardItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(16.dp))
+            .glassCard(shape = RoundedCornerShape(20.dp))
             .clickable { onClick() }
             .padding(14.dp)
     ) {
@@ -442,8 +435,8 @@ private fun AltaCardItem(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(50.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(0.5.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(IosDimensions.GlassHairlineBorder, IosBorderSeparator, RoundedCornerShape(12.dp))
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                 }
@@ -451,13 +444,13 @@ private fun AltaCardItem(
                 Column {
                     Text(
                         text = item.cliente ?: "Alta de Cliente",
-                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${item.tipoNegocio ?: "Comercio"} • ${item.zona ?: "Zona"}",
+                        text = "${item.tipoNegocio ?: "Comercio"} · ${item.zona ?: "Zona"}",
                         style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium)
                     )
                 }
@@ -465,17 +458,10 @@ private fun AltaCardItem(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(stateBg)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = stateStr,
-                    style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = stateColor)
-                )
-            }
+            NexoStatusPill(
+                text = stateStr,
+                accentColor = stateColor
+            )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -496,7 +482,7 @@ private fun AltaCardItem(
             val dateStr = item.fecha ?: item.createdAt?.take(10) ?: ""
             Text(
                 text = dateStr,
-                style = TextStyle(fontSize = 11.sp, color = IosSystemBlue, fontWeight = FontWeight.Bold)
+                style = TextStyle(fontSize = 11.sp, color = IosSystemBlue, fontWeight = FontWeight.SemiBold).tabular()
             )
         }
     }
@@ -508,11 +494,6 @@ private fun EdicionCardItem(
     onClick: () -> Unit
 ) {
     val stateStr = (item.estadoRevision ?: "PENDIENTE").uppercase(Locale.US)
-    val stateBg = when (stateStr) {
-        "APROBADO" -> IosGreenBackground
-        "RECHAZADO" -> IosRedBackground
-        else -> IosAmberBackground
-    }
     val stateColor = when (stateStr) {
         "APROBADO" -> IosSystemGreen
         "RECHAZADO" -> IosSystemRed
@@ -522,7 +503,7 @@ private fun EdicionCardItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(16.dp))
+            .glassCard(shape = RoundedCornerShape(20.dp))
             .clickable { onClick() }
             .padding(14.dp)
     ) {
@@ -542,8 +523,8 @@ private fun EdicionCardItem(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(50.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(0.5.dp, IosBorderSeparator, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(IosDimensions.GlassHairlineBorder, IosBorderSeparator, RoundedCornerShape(12.dp))
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                 }
@@ -551,32 +532,25 @@ private fun EdicionCardItem(
                 Column {
                     Text(
                         text = item.cliente ?: "Edición de Cliente",
-                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary),
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    val codePrefix = item.clienteId?.let { "#$it • " } ?: ""
+                    val codePrefix = item.clienteId?.let { "#$it · " } ?: ""
                     Text(
-                        text = "$codePrefix${item.tipoNegocio ?: "Comercio"} • ${item.ruta ?: "Ruta"}",
-                        style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium)
+                        text = "$codePrefix${item.tipoNegocio ?: "Comercio"} · ${item.ruta ?: "Ruta"}",
+                        style = TextStyle(fontSize = 12.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium).tabular()
                     )
                 }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(stateBg)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = stateStr,
-                    style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = stateColor)
-                )
-            }
+            NexoStatusPill(
+                text = stateStr,
+                accentColor = stateColor
+            )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -599,7 +573,7 @@ private fun EdicionCardItem(
                 .joinToString(" ")
             Text(
                 text = dateStr,
-                style = TextStyle(fontSize = 11.sp, color = IosSystemBlue, fontWeight = FontWeight.Bold)
+                style = TextStyle(fontSize = 11.sp, color = IosSystemBlue, fontWeight = FontWeight.SemiBold).tabular()
             )
         }
     }
@@ -625,7 +599,7 @@ private fun AltaDetailSheetContent(
         ) {
             Text(
                 text = "Detalle de Alta #${item.id}",
-                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary).tabular()
             )
 
             IconButton(onClick = { onClose() }) {
@@ -643,18 +617,18 @@ private fun AltaDetailSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(IosDimensions.GlassHairlineBorder, IosBorderSeparator, RoundedCornerShape(16.dp))
             )
             Spacer(modifier = Modifier.height(14.dp))
         }
 
         Text(
             text = item.cliente ?: "Cliente",
-            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+            style = TextStyle(fontSize = 17.5.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
         )
         Text(
-            text = "Tipo: ${item.tipoNegocio ?: "-"} • Zona: ${item.zona ?: "-"}",
+            text = "Tipo: ${item.tipoNegocio ?: "-"} · Zona: ${item.zona ?: "-"}",
             style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium)
         )
 
@@ -663,17 +637,16 @@ private fun AltaDetailSheetContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(IosFillQuaternary)
-                .padding(12.dp),
+                .glassSubtleCard(shape = RoundedCornerShape(16.dp))
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val ciStr = if (!item.documentoIdentidad.isNullOrBlank()) "${item.documentoIdentidad} ${item.expedido ?: ""}".trim() else "No registrado"
-            Text("Documento / CI: $ciStr", fontSize = 12.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
+            Text("Documento / CI: $ciStr", style = TextStyle(fontSize = 12.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium).tabular())
             Text("Dirección: ${item.direccion ?: "-"}", fontSize = 12.sp, color = IosLabelPrimary)
             Text("Referencia: ${item.referencia ?: "-"}", fontSize = 12.sp, color = IosLabelPrimary)
-            Text("Contacto Celular: ${item.celular ?: item.telefono ?: "No registrado"}", fontSize = 12.sp, color = IosLabelPrimary)
-            Text("Fecha de Registro: ${item.createdAt ?: item.fecha ?: "-"}", fontSize = 12.sp, color = IosLabelPrimary)
+            Text("Contacto: ${item.celular ?: item.telefono ?: "No registrado"}", style = TextStyle(fontSize = 12.sp, color = IosLabelPrimary).tabular())
+            Text("Registro: ${item.createdAt ?: item.fecha ?: "-"}", style = TextStyle(fontSize = 12.sp, color = IosLabelPrimary).tabular())
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -684,35 +657,36 @@ private fun AltaDetailSheetContent(
         ) {
             val phone = item.celular?.ifBlank { null } ?: item.telefono?.ifBlank { null }
             if (!phone.isNullOrBlank()) {
-                Button(
+                NexoPrimaryButton(
+                    text = "Llamar",
+                    leadingIcon = Icons.Default.Call,
+                    accentStart = IosSystemGreen,
+                    accentEnd = IosSystemGreen.copy(alpha = 0.84f),
                     onClick = {
-                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-                        context.startActivity(intent)
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                            context.startActivity(intent)
+                        }
                     },
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen)
-                ) {
-                    Icon(Icons.Default.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Llamar", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                }
+                    modifier = Modifier.weight(1f).height(44.dp)
+                )
             }
 
             if (item.latitud != null && item.longitud != null) {
-                OutlinedButton(
+                NexoGlassButton(
+                    text = "Ver en Mapa",
+                    leadingIcon = Icons.Default.Place,
+                    tintColor = IosSystemBlue,
+                    height = 44.dp,
+                    modifier = Modifier.weight(1f),
                     onClick = {
-                        val gmmIntentUri = Uri.parse("geo:${item.latitud},${item.longitud}?q=${item.latitud},${item.longitud}(${item.cliente ?: "Cliente"})")
-                        val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-                        context.startActivity(mapIntent)
-                    },
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ver en Mapa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
-                }
+                        runCatching {
+                            val gmmIntentUri = Uri.parse("geo:${item.latitud},${item.longitud}?q=${item.latitud},${item.longitud}(${item.cliente ?: "Cliente"})")
+                            val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
+                            context.startActivity(mapIntent)
+                        }
+                    }
+                )
             }
         }
     }
@@ -738,7 +712,7 @@ private fun EdicionDetailSheetContent(
         ) {
             Text(
                 text = "Detalle de Edición #${item.id}",
-                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = IosLabelPrimary).tabular()
             )
 
             IconButton(onClick = { onClose() }) {
@@ -756,19 +730,19 @@ private fun EdicionDetailSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(0.8.dp, IosBorderSeparator, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(IosDimensions.GlassHairlineBorder, IosBorderSeparator, RoundedCornerShape(16.dp))
             )
             Spacer(modifier = Modifier.height(14.dp))
         }
 
         Text(
             text = item.cliente ?: "Cliente",
-            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+            style = TextStyle(fontSize = 17.5.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
         )
         Text(
-            text = "Cliente #${item.clienteId ?: "-"} • ${item.tipoNegocio ?: "-"} • Ruta: ${item.ruta ?: "-"}",
-            style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium)
+            text = "Cliente #${item.clienteId ?: "-"} · ${item.tipoNegocio ?: "-"} · Ruta: ${item.ruta ?: "-"}",
+            style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary, fontWeight = FontWeight.Medium).tabular()
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -776,19 +750,18 @@ private fun EdicionDetailSheetContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(IosFillQuaternary)
-                .padding(12.dp),
+                .glassSubtleCard(shape = RoundedCornerShape(16.dp))
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text("Estado: ${item.estadoRevision ?: "PENDIENTE"}", fontSize = 12.sp, color = IosLabelPrimary, fontWeight = FontWeight.Medium)
             Text("Dirección: ${item.direccion ?: "-"}", fontSize = 12.sp, color = IosLabelPrimary)
             Text("Referencia: ${item.referencia ?: "-"}", fontSize = 12.sp, color = IosLabelPrimary)
-            Text("Celular: ${item.celular ?: "No registrado"}", fontSize = 12.sp, color = IosLabelPrimary)
+            Text("Celular: ${item.celular ?: "No registrado"}", style = TextStyle(fontSize = 12.sp, color = IosLabelPrimary).tabular())
             val fechaHora = listOfNotNull(item.fecha, item.hora).filter { it.isNotBlank() }.joinToString(" ")
-            Text("Fecha de Edición: ${fechaHora.ifBlank { item.createdAt ?: "-" }}", fontSize = 12.sp, color = IosLabelPrimary)
+            Text("Edición: ${fechaHora.ifBlank { item.createdAt ?: "-" }}", style = TextStyle(fontSize = 12.sp, color = IosLabelPrimary).tabular())
             if (!item.revisadoAt.isNullOrBlank()) {
-                Text("Revisado: ${item.revisadoAt}", fontSize = 12.sp, color = IosLabelPrimary)
+                Text("Revisado: ${item.revisadoAt}", style = TextStyle(fontSize = 12.sp, color = IosLabelPrimary).tabular())
             }
         }
 
@@ -800,35 +773,36 @@ private fun EdicionDetailSheetContent(
         ) {
             val phone = item.celular?.ifBlank { null }
             if (!phone.isNullOrBlank()) {
-                Button(
+                NexoPrimaryButton(
+                    text = "Llamar",
+                    leadingIcon = Icons.Default.Call,
+                    accentStart = IosSystemGreen,
+                    accentEnd = IosSystemGreen.copy(alpha = 0.84f),
                     onClick = {
-                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-                        context.startActivity(intent)
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                            context.startActivity(intent)
+                        }
                     },
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IosSystemGreen)
-                ) {
-                    Icon(Icons.Default.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Llamar", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                }
+                    modifier = Modifier.weight(1f).height(44.dp)
+                )
             }
 
             if (item.latitud != null && item.longitud != null) {
-                OutlinedButton(
+                NexoGlassButton(
+                    text = "Ver en Mapa",
+                    leadingIcon = Icons.Default.Place,
+                    tintColor = IosSystemBlue,
+                    height = 44.dp,
+                    modifier = Modifier.weight(1f),
                     onClick = {
-                        val gmmIntentUri = Uri.parse("geo:${item.latitud},${item.longitud}?q=${item.latitud},${item.longitud}(${item.cliente ?: "Cliente"})")
-                        val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-                        context.startActivity(mapIntent)
-                    },
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Place, contentDescription = null, tint = IosSystemBlue, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ver en Mapa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = IosSystemBlue)
-                }
+                        runCatching {
+                            val gmmIntentUri = Uri.parse("geo:${item.latitud},${item.longitud}?q=${item.latitud},${item.longitud}(${item.cliente ?: "Cliente"})")
+                            val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
+                            context.startActivity(mapIntent)
+                        }
+                    }
+                )
             }
         }
     }
