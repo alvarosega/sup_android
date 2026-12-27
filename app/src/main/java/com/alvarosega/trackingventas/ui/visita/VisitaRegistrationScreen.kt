@@ -121,6 +121,8 @@ fun VisitaRegistrationScreen(
     var selectedUltimaVisitaForDetail by remember { mutableStateOf<UltimaVisitaItem?>(null) }
 
     val isInventarioActive = activeModules["inventario_cliente"] ?: true
+    val isSugeridoActive = activeModules["sugerido"] ?: true
+    val isAvanceMensualActive = activeModules["avance_mensual"] ?: true
 
     var selectedStatus by remember { mutableStateOf<String?>(null) }
     var selectedActivityType by remember { mutableStateOf(VisitaActivityType.EXHIBICION_POP) }
@@ -159,7 +161,7 @@ fun VisitaRegistrationScreen(
             if (productosHistorial.isEmpty()) {
                 viewModel.fetchHistorialProductos(newId)
             }
-            if (!isInventarioOnlyMode && sugeridoState?.clienteId != newId && !isLoadingSugerido) {
+            if (!isInventarioOnlyMode && isSugeridoActive && sugeridoState?.clienteId != newId && !isLoadingSugerido) {
                 sugeridoViewModel.fetchSugeridoCliente(
                     clienteId = newId,
                     onLoaded = { body ->
@@ -171,8 +173,14 @@ fun VisitaRegistrationScreen(
                             diaVisita = body.diaVisita
                         )
                     },
-                    onError = { viewModel.fetchAvanceCliente(newId) }
+                    onError = {
+                        if (isAvanceMensualActive) {
+                            viewModel.fetchAvanceCliente(newId)
+                        }
+                    }
                 )
+            } else if (!isInventarioOnlyMode && !isSugeridoActive && isAvanceMensualActive) {
+                viewModel.fetchAvanceCliente(newId)
             }
             if (!isInventarioOnlyMode && ultimasVisitasState?.clienteId?.toLong() != newId && !isLoadingUltimasVisitas) {
                 viewModel.fetchUltimasVisitasCliente(newId)
@@ -442,8 +450,9 @@ fun VisitaRegistrationScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // MODO REGISTRO DE VISITA: 1. PEDIDO SUGERIDO (ASÍNCRONO EN SEGUNDO PLANO)
-                    if (isLoadingSugerido) {
+                    // MODO REGISTRO DE VISITA: 1. PEDIDO SUGERIDO (ASÍNCRONO EN SEGUNDO PLANO — SOLO SI `sugerido` ACTIVO)
+                    if (isSugeridoActive) {
+                        if (isLoadingSugerido) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -852,6 +861,7 @@ fun VisitaRegistrationScreen(
                         }
 
                         Spacer(modifier = Modifier.height(18.dp))
+                    }
                     }
 
                     // MODO REGISTRO DE VISITA: 2. Estado de Atención

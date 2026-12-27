@@ -85,6 +85,8 @@ class MainMapViewModel @Inject constructor(
     val workdayLimitTime: StateFlow<String?> = sessionPreferences.workdayLimitTime
     val workdayStatus: StateFlow<WorkdayStatusResponseDto?> = sessionPreferences.workdayStatus
     val activeModules: StateFlow<Map<String, Boolean>> = moduleConfigManager.activeModules
+    val homeMenuSections: StateFlow<List<com.alvarosega.trackingventas.data.local.HomeMenuSection>> =
+        moduleConfigManager.homeMenuSections
 
     // Cola Offline (Outbox) — contador reactivo en vivo para barra superior y vista "Pendientes de sincronizar"
     val pendingOutboxCount: StateFlow<Int> = syncOutboxDao.observePendingCount()
@@ -166,6 +168,12 @@ class MainMapViewModel @Inject constructor(
     val edicionesResumen: StateFlow<EdicionesResumenResponseDto?> = _edicionesResumen.asStateFlow()
 
     fun fetchEdicionesResumen() {
+        if (!isModuleActive(com.alvarosega.trackingventas.data.local.ModuleConfigManager.CODE_EDICIONES) &&
+            !isModuleActive(com.alvarosega.trackingventas.data.local.ModuleConfigManager.CODE_ALTAS)
+        ) {
+            _edicionesResumen.value = null
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = visitaApiService.getEdicionesResumen()
@@ -184,6 +192,10 @@ class MainMapViewModel @Inject constructor(
     val pendingRechazosCount: StateFlow<Int> = _pendingRechazosCount.asStateFlow()
 
     fun fetchPedidosRechazadosResumen() {
+        if (!isModuleActive(com.alvarosega.trackingventas.data.local.ModuleConfigManager.CODE_PEDIDOS_RECHAZADOS)) {
+            _pendingRechazosCount.value = 0
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = visitaApiService.getPedidosRechazadosResumen()
@@ -245,11 +257,15 @@ class MainMapViewModel @Inject constructor(
                         }
                     }
                     val avanceDeferred = async {
-                        try {
-                            visitaApiService.getAvanceCliente(clientId)
-                        } catch (e: Exception) {
-                            Log.w("MAP_DETAIL", "Error consultando GET /api/avance/mensual/clientes/$clientId", e)
+                        if (!isModuleActive(com.alvarosega.trackingventas.data.local.ModuleConfigManager.CODE_AVANCE_MENSUAL)) {
                             null
+                        } else {
+                            try {
+                                visitaApiService.getAvanceCliente(clientId)
+                            } catch (e: Exception) {
+                                Log.w("MAP_DETAIL", "Error consultando GET /api/avance/mensual/clientes/$clientId", e)
+                                null
+                            }
                         }
                     }
                     Pair(clienteDeferred.await(), avanceDeferred.await())

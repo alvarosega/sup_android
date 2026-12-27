@@ -77,6 +77,7 @@ interface AuthApiService {
     @POST("api/logout")
     suspend fun logout(): Response<okhttp3.ResponseBody>
 
+    @Headers("Accept: application/json")
     @GET("api/app/modulos")
     suspend fun getAppModules(): Response<com.alvarosega.trackingventas.data.remote.dto.ModulesResponseDto>
 

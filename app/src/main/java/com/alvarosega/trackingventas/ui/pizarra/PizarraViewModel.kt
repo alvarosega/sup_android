@@ -3,6 +3,7 @@ package com.alvarosega.trackingventas.ui.pizarra
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
@@ -22,7 +23,8 @@ class PizarraViewModel @Inject constructor(
     private val apiService: VisitaApiService,
     private val authApiService: AuthApiService,
     private val sessionPreferences: SessionPreferences,
-    private val serverTimeManager: ServerTimeManager
+    private val serverTimeManager: ServerTimeManager,
+    private val moduleConfigManager: ModuleConfigManager
 ) : ViewModel() {
 
     companion object {
@@ -75,6 +77,9 @@ class PizarraViewModel @Inject constructor(
     }
 
     fun fetchRutaAvance() {
+        if (!moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_AVANCE_MENSUAL)) {
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = apiService.getRutaAvance()
@@ -92,6 +97,12 @@ class PizarraViewModel @Inject constructor(
     }
 
     fun fetchPizarraResumen(fecha: String? = null) {
+        if (!moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_AVANCE_MENSUAL) &&
+            !moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_PIZARRA) &&
+            !moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_AVANCE_DIARIO)
+        ) {
+            return
+        }
         refreshCurrentTime()
         fetchWorkdaySchedule()
         fetchRutaAvance()

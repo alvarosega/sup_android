@@ -114,8 +114,8 @@ class InventarioViewModel @Inject constructor(
                     }
                 }
 
-                // Fallback adicional: Si tampoco hay historial en ese endpoint, consultar el módulo Sugerido
-                if (rawList.isEmpty()) {
+                // Fallback adicional: Si tampoco hay historial en ese endpoint, consultar el módulo Sugerido (si está activo)
+                if (rawList.isEmpty() && moduleConfigManager.isModuleActive(ModuleConfigManager.CODE_SUGERIDO)) {
                     val sugItems = sugeridoRepository.getSugeridoCliente(clienteId).getOrNull()?.sugeridos.orEmpty()
                     rawList = sugItems.mapIndexed { idx, sug ->
                         ProductoInventarioDto(

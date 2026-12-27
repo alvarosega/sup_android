@@ -45,6 +45,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.alvarosega.trackingventas.BuildConfig
+import com.alvarosega.trackingventas.data.local.HomeMenuSection
+import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.ui.pizarra.PizarraSemaforoCalculator
 import com.alvarosega.trackingventas.ui.pizarra.SemaforoNivel
 import com.alvarosega.trackingventas.ui.tracking.MainMapViewModel
@@ -80,6 +82,7 @@ fun HomeScreen(
     val statusMsg by viewModel.statusMessage.collectAsState()
     val pendingRechazosCount by viewModel.pendingRechazosCount.collectAsState()
     val activeModules by viewModel.activeModules.collectAsState()
+    val homeMenuSections by viewModel.homeMenuSections.collectAsState()
     val edicionesResumen by viewModel.edicionesResumen.collectAsState()
     val pendingOutboxCount by viewModel.pendingOutboxCount.collectAsState()
     val failedValidationCount by viewModel.failedValidationCount.collectAsState()
@@ -451,66 +454,7 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val isVisitasModuleActive = viewModel.isModuleActive("visitas") || viewModel.isModuleActive("ruteo")
-
-            // Botón Glass Translúcido: Visitas
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 58.dp)
-                    .then(
-                        if (isVisitasModuleActive && isOperationActive) {
-                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
-                        } else {
-                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
-                        }
-                    )
-                    .clickable {
-                        if (!isVisitasModuleActive) {
-                            Toast.makeText(context, "Módulo de Visitas deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
-                        if (!isOperationActive) {
-                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
-                        runWithLocationPermission {
-                            if (!viewModel.isGpsEnabled()) {
-                                Toast.makeText(context, "El GPS está desactivado. Actívalo para acceder al Plan de Rutas.", Toast.LENGTH_LONG).show()
-                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                return@runWithLocationPermission
-                            }
-                            onNavigateToMap()
-                        }
-                    }
-                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Visitas",
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isVisitasModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary,
-                        letterSpacing = (-0.2).sp
-                    )
-                )
-
-                if (!isVisitasModuleActive || !isOperationActive) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = IosLabelSecondary.copy(alpha = 0.75f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Semáforo de desempeño ponderado según horario laboral -> solo colorea el borde del botón
+            // Semáforo de desempeño ponderado según horario laboral -> solo colorea el borde de Pizarra
             val pizarraKpis = pizarraState?.miRuta?.kpis
             val pizarraSemaforo = remember(
                 isOperationActive,
@@ -537,370 +481,409 @@ fun HomeScreen(
                 else -> null
             }
 
-            // Botón Glass Translúcido: Pizarra Unilever
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 58.dp)
-                    .then(
-                        if (isOperationActive) {
-                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
-                        } else {
-                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
-                        }
-                    )
-                    .then(
-                        if (semaforoBorderColor != null) {
-                            Modifier.border(
-                                width = 2.dp,
-                                color = semaforoBorderColor,
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .clickable {
-                        if (!isOperationActive) {
-                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
-                        onNavigateToPizarra()
-                    }
-                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Pizarra Unilever",
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary,
-                        letterSpacing = (-0.2).sp
-                    )
-                )
-
-                val scoreTotal = pizarraState?.miRuta?.scoreTotal
-                if (!isOperationActive) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = IosLabelSecondary.copy(alpha = 0.75f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else if (scoreTotal != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(IosColors.SystemBlue.copy(alpha = 0.14f))
-                            .border(0.5.dp, IosColors.SystemBlue.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "$scoreTotal / 80 pts",
-                            style = TextStyle(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = IosSystemBlue
-                            )
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val isSaneamientoModuleActive = viewModel.isModuleActive("saneamiento")
             var isAltaExpanded by remember { mutableStateOf(false) }
 
-            // Botón Desplegable Glass Translúcido: Alta Cliente
+            val isAltasActive = remember(activeModules) {
+                viewModel.isModuleActive(ModuleConfigManager.CODE_ALTAS)
+            }
+            val isEdicionesActive = remember(activeModules) {
+                viewModel.isModuleActive(ModuleConfigManager.CODE_EDICIONES)
+            }
+
+            // Menú principal dinámico: muestra/oculta cada módulo según `is_active` y ordena por `order`
+            // (los códigos retirados `tracking`, `oportunidades` y `saneamiento` son ignorados siempre).
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (isSaneamientoModuleActive && isOperationActive) {
-                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
-                        } else {
-                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
-                        }
-                    )
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Cabecera Principal
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 58.dp)
-                        .clickable {
-                            if (!isSaneamientoModuleActive) {
-                                Toast.makeText(context, "Módulo de Alta Cliente deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
-                                return@clickable
-                            }
-                            if (!isOperationActive) {
-                                Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                return@clickable
-                            }
-                            isAltaExpanded = !isAltaExpanded
-                        }
-                        .padding(horizontal = 20.dp, vertical = 17.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val totalConAlertas = edicionesResumen?.totalConAlertas ?: 0
-
-                    Text(
-                        text = "Alta Cliente",
-                        modifier = Modifier.weight(1f),
-                        style = TextStyle(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isSaneamientoModuleActive && isOperationActive) IosLabelPrimary else IosLabelSecondary,
-                            letterSpacing = (-0.2).sp
-                        )
-                    )
-
-                    if (isSaneamientoModuleActive && totalConAlertas > 0) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(IosColors.SystemAmberLight)
-                                .border(0.8.dp, IosColors.SystemAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "$totalConAlertas alertas",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = IosColors.SystemAmber
-                            )
-                        }
-                    }
-
-                    Icon(
-                        imageVector = if (!isSaneamientoModuleActive || !isOperationActive) Icons.Default.Lock else if (isAltaExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = IosLabelSecondary.copy(alpha = 0.85f),
-                        modifier = Modifier.size(if (!isSaneamientoModuleActive || !isOperationActive) 18.dp else 22.dp)
-                    )
-                }
-
-                // Sub-opciones Desplegables Glass
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = isAltaExpanded && isSaneamientoModuleActive && isOperationActive,
-                    enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-                    exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-
-                        // Opción 1: Registrar Alta
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassSubtleCard(shape = RoundedCornerShape(13.dp))
-                                .clickable {
-                                    runWithLocationPermission {
-                                        if (!viewModel.isGpsEnabled()) {
-                                            Toast.makeText(context, "El GPS está desactivado. Actívalo para registrar Altas.", Toast.LENGTH_LONG).show()
-                                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                            return@runWithLocationPermission
+                homeMenuSections.forEach { section ->
+                    when (section) {
+                        HomeMenuSection.VISITAS -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 58.dp)
+                                    .then(
+                                        if (isOperationActive) {
+                                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
+                                        } else {
+                                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
                                         }
-                                        onNavigateToAltaCliente()
-                                    }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Registrar Alta",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = IosLabelPrimary
-                            )
-                        }
-
-                        // Opción 2: Edición Cliente
-                        val alertasEdicion = edicionesResumen?.totalConAlertas ?: 0
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassSubtleCard(shape = RoundedCornerShape(13.dp))
-                                .clickable {
-                                    runWithLocationPermission {
-                                        if (!viewModel.isGpsEnabled()) {
-                                            Toast.makeText(context, "El GPS está desactivado. Actívalo para editar Clientes.", Toast.LENGTH_LONG).show()
-                                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                            return@runWithLocationPermission
+                                    )
+                                    .clickable {
+                                        if (!isOperationActive) {
+                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                            return@clickable
                                         }
-                                        onNavigateToEdicionCliente()
+                                        runWithLocationPermission {
+                                            if (!viewModel.isGpsEnabled()) {
+                                                Toast.makeText(context, "El GPS está desactivado. Actívalo para acceder al Plan de Rutas.", Toast.LENGTH_LONG).show()
+                                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                                return@runWithLocationPermission
+                                            }
+                                            onNavigateToMap()
+                                        }
                                     }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Edición Cliente",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = IosLabelPrimary
-                            )
+                                    .padding(horizontal = 20.dp, vertical = 17.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Visitas",
+                                    modifier = Modifier.weight(1f),
+                                    style = TextStyle(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary,
+                                        letterSpacing = (-0.2).sp
+                                    )
+                                )
 
-                            if (alertasEdicion > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(IosColors.SystemAmber)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "$alertasEdicion",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                if (!isOperationActive) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = IosLabelSecondary.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
                         }
 
-                        // Opción 3: Histórico de Altas
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassSubtleCard(shape = RoundedCornerShape(13.dp))
-                                .clickable { onNavigateToHistorialAltas() }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Histórico Altas / Ediciones",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = IosLabelPrimary
-                            )
+                        HomeMenuSection.PIZARRA_AVANCE -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 58.dp)
+                                    .then(
+                                        if (isOperationActive) {
+                                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
+                                        } else {
+                                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
+                                        }
+                                    )
+                                    .then(
+                                        if (semaforoBorderColor != null) {
+                                            Modifier.border(
+                                                width = 2.dp,
+                                                color = semaforoBorderColor,
+                                                shape = RoundedCornerShape(18.dp)
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clickable {
+                                        if (!isOperationActive) {
+                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                            return@clickable
+                                        }
+                                        onNavigateToPizarra()
+                                    }
+                                    .padding(horizontal = 20.dp, vertical = 17.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Pizarra Unilever",
+                                    modifier = Modifier.weight(1f),
+                                    style = TextStyle(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary,
+                                        letterSpacing = (-0.2).sp
+                                    )
+                                )
+
+                                val scoreTotal = pizarraState?.miRuta?.scoreTotal
+                                if (!isOperationActive) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = IosLabelSecondary.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else if (scoreTotal != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(IosColors.SystemBlue.copy(alpha = 0.14f))
+                                            .border(0.5.dp, IosColors.SystemBlue.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "$scoreTotal / 80 pts",
+                                            style = TextStyle(
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = IosSystemBlue
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeMenuSection.ALTAS_EDICIONES -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (isOperationActive) {
+                                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
+                                        } else {
+                                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
+                                        }
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 58.dp)
+                                        .clickable {
+                                            if (!isOperationActive) {
+                                                Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                                return@clickable
+                                            }
+                                            isAltaExpanded = !isAltaExpanded
+                                        }
+                                        .padding(horizontal = 20.dp, vertical = 17.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    val totalConAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0
+
+                                    Text(
+                                        text = "Alta Cliente",
+                                        modifier = Modifier.weight(1f),
+                                        style = TextStyle(
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary,
+                                            letterSpacing = (-0.2).sp
+                                        )
+                                    )
+
+                                    if (totalConAlertas > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(end = 8.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(IosColors.SystemAmberLight)
+                                                .border(0.8.dp, IosColors.SystemAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = "$totalConAlertas alertas",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = IosColors.SystemAmber
+                                            )
+                                        }
+                                    }
+
+                                    Icon(
+                                        imageVector = if (!isOperationActive) Icons.Default.Lock else if (isAltaExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = IosLabelSecondary.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(if (!isOperationActive) 18.dp else 22.dp)
+                                    )
+                                }
+
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = isAltaExpanded && isOperationActive,
+                                    enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                                    exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (isAltasActive) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .glassSubtleCard(shape = RoundedCornerShape(13.dp))
+                                                    .clickable {
+                                                        runWithLocationPermission {
+                                                            if (!viewModel.isGpsEnabled()) {
+                                                                Toast.makeText(context, "El GPS está desactivado. Actívalo para registrar Altas.", Toast.LENGTH_LONG).show()
+                                                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                                                return@runWithLocationPermission
+                                                            }
+                                                            onNavigateToAltaCliente()
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Registrar Alta",
+                                                    fontSize = 14.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = IosLabelPrimary
+                                                )
+                                            }
+                                        }
+
+                                        if (isEdicionesActive) {
+                                            val alertasEdicion = edicionesResumen?.totalConAlertas ?: 0
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .glassSubtleCard(shape = RoundedCornerShape(13.dp))
+                                                    .clickable {
+                                                        runWithLocationPermission {
+                                                            if (!viewModel.isGpsEnabled()) {
+                                                                Toast.makeText(context, "El GPS está desactivado. Actívalo para editar Clientes.", Toast.LENGTH_LONG).show()
+                                                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                                                return@runWithLocationPermission
+                                                            }
+                                                            onNavigateToEdicionCliente()
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = "Edición Cliente",
+                                                    fontSize = 14.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = IosLabelPrimary
+                                                )
+
+                                                if (alertasEdicion > 0) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .background(IosColors.SystemAmber)
+                                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "$alertasEdicion",
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color.White
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .glassSubtleCard(shape = RoundedCornerShape(13.dp))
+                                                .clickable { onNavigateToHistorialAltas() }
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Histórico Altas / Ediciones",
+                                                fontSize = 14.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = IosLabelPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeMenuSection.PEDIDOS_RECHAZADOS -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 58.dp)
+                                    .glassCard(shape = RoundedCornerShape(18.dp))
+                                    .clickable { onNavigateToRechazos() }
+                                    .padding(horizontal = 20.dp, vertical = 17.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Pedidos Rechazados",
+                                    modifier = Modifier.weight(1f),
+                                    style = TextStyle(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IosLabelPrimary,
+                                        letterSpacing = (-0.2).sp
+                                    )
+                                )
+
+                                if (pendingRechazosCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(IosSystemRed.copy(alpha = 0.85f))
+                                            .border(0.5.dp, Color(0x80FFFFFF), CircleShape)
+                                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "$pendingRechazosCount",
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeMenuSection.PRECIOS -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 58.dp)
+                                    .glassCard(shape = RoundedCornerShape(18.dp))
+                                    .clickable { onNavigateToPrecioProductos() }
+                                    .padding(horizontal = 20.dp, vertical = 17.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Precio Productos",
+                                    modifier = Modifier.weight(1f),
+                                    style = TextStyle(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IosLabelPrimary,
+                                        letterSpacing = (-0.2).sp
+                                    )
+                                )
+                            }
+                        }
+
+                        HomeMenuSection.INNOVACIONES -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 58.dp)
+                                    .glassCard(shape = RoundedCornerShape(18.dp))
+                                    .clickable { onNavigateToInnovaciones() }
+                                    .padding(horizontal = 20.dp, vertical = 17.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Innovaciones",
+                                    modifier = Modifier.weight(1f),
+                                    style = TextStyle(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IosLabelPrimary,
+                                        letterSpacing = (-0.2).sp
+                                    )
+                                )
+                            }
                         }
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val isRechazosModuleActive = viewModel.isModuleActive("pedidos_rechazados")
-
-            // Botón Glass Translúcido: Pedidos Rechazados
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 58.dp)
-                    .then(
-                        if (isRechazosModuleActive) {
-                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
-                        } else {
-                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
-                        }
-                    )
-                    .clickable {
-                        if (!isRechazosModuleActive) {
-                            Toast.makeText(context, "Módulo de Pedidos Rechazados deshabilitado para tu ruta por supervisión", Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
-                        onNavigateToRechazos()
-                    }
-                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Pedidos Rechazados",
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isRechazosModuleActive) IosLabelPrimary else IosLabelSecondary,
-                        letterSpacing = (-0.2).sp
-                    )
-                )
-
-                if (!isRechazosModuleActive) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = IosLabelSecondary.copy(alpha = 0.75f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else if (pendingRechazosCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(IosSystemRed.copy(alpha = 0.85f))
-                            .border(0.5.dp, Color(0x80FFFFFF), CircleShape)
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$pendingRechazosCount",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Botón Glass Translúcido: Precio Productos (consulta rápida de precios)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 58.dp)
-                    .glassCard(shape = RoundedCornerShape(18.dp))
-                    .clickable { onNavigateToPrecioProductos() }
-                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Precio Productos",
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = IosLabelPrimary,
-                        letterSpacing = (-0.2).sp
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Botón Glass Translúcido: Innovaciones (lanzamientos del mes + galería de fotos y precios)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 58.dp)
-                    .glassCard(shape = RoundedCornerShape(18.dp))
-                    .clickable { onNavigateToInnovaciones() }
-                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Innovaciones",
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = IosLabelPrimary,
-                        letterSpacing = (-0.2).sp
-                    )
-                )
             }
 
             Spacer(modifier = Modifier.height(28.dp))
