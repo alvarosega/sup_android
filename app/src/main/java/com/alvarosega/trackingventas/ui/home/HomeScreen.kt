@@ -845,7 +845,7 @@ private fun RenderHomeBentoTile(
                 glyph = NexoGlyph.EDIT_CLIENT,
                 accentColor = IosColors.SystemAmber,
                 badgeText = if (edicionesAlertas > 0) "$edicionesAlertas" else null,
-                badgeColor = IosColors.SystemAmber,
+                badgeColor = IosColors.SystemRed,
                 badgeFilled = true,
                 isLocked = !isOperationActive,
                 isWide = isWide,

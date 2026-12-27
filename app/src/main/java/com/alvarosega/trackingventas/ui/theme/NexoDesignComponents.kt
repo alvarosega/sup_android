@@ -722,12 +722,32 @@ fun NexoStatusPill(
     showDot: Boolean = false,
     filled: Boolean = false
 ) {
-    val containerColor = if (filled) {
-        accentColor.copy(alpha = 0.90f)
-    } else {
-        accentColor.copy(alpha = if (IosColors.isDark) 0.18f else 0.11f)
+    if (filled) {
+        // Burbuja de alerta sólida estilo iOS (circular en 1 dígito, píldora en 2+ dígitos)
+        Box(
+            modifier = modifier
+                .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
+                .clip(RoundedCornerShape(50))
+                .background(accentColor)
+                .border(0.5.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
+                .padding(horizontal = 6.5.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = TextStyle(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                ).tabular(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        return
     }
-    val contentColor = if (filled) Color.White else accentColor
+
+    val containerColor = accentColor.copy(alpha = if (IosColors.isDark) 0.18f else 0.11f)
 
     Row(
         modifier = modifier
@@ -741,7 +761,7 @@ fun NexoStatusPill(
             Box(
                 modifier = Modifier
                     .size(5.5.dp)
-                    .background(contentColor, CircleShape)
+                    .background(accentColor, CircleShape)
             )
         }
         Text(
@@ -749,7 +769,7 @@ fun NexoStatusPill(
             style = TextStyle(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = contentColor
+                color = accentColor
             ).tabular(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1227,33 +1247,47 @@ fun NexoBentoTile(
                 }
             }
 
-            if (isLocked) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = IosColors.LabelTertiary,
-                    modifier = Modifier.size(15.dp)
-                )
-            } else if (!badgeText.isNullOrBlank()) {
-                NexoStatusPill(
-                    text = badgeText,
-                    accentColor = badgeColor,
-                    showDot = false,
-                    filled = badgeFilled
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .glassPillButton(shape = CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = IosColors.LabelSecondary,
-                        modifier = Modifier.size(17.dp)
+            val showAlertBubble = !badgeText.isNullOrBlank() && badgeFilled
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (showAlertBubble) {
+                    NexoStatusPill(
+                        text = badgeText,
+                        accentColor = badgeColor,
+                        showDot = false,
+                        filled = true
                     )
+                }
+                if (isLocked) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = IosColors.LabelTertiary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                } else if (!showAlertBubble && !badgeText.isNullOrBlank()) {
+                    NexoStatusPill(
+                        text = badgeText,
+                        accentColor = badgeColor,
+                        showDot = false,
+                        filled = false
+                    )
+                } else if (!showAlertBubble) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .glassPillButton(shape = CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = IosColors.LabelSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1286,20 +1320,34 @@ fun NexoBentoTile(
                     modifier = Modifier.size(24.dp)
                 )
 
-                if (isLocked) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = IosColors.LabelTertiary.copy(alpha = 0.75f),
-                        modifier = Modifier.size(14.dp)
-                    )
-                } else if (!badgeText.isNullOrBlank()) {
-                    NexoStatusPill(
-                        text = badgeText,
-                        accentColor = badgeColor,
-                        showDot = false,
-                        filled = badgeFilled
-                    )
+                val showAlertBubble = !badgeText.isNullOrBlank() && badgeFilled
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (showAlertBubble) {
+                        NexoStatusPill(
+                            text = badgeText,
+                            accentColor = badgeColor,
+                            showDot = false,
+                            filled = true
+                        )
+                    }
+                    if (isLocked) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = IosColors.LabelTertiary.copy(alpha = 0.75f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    } else if (!showAlertBubble && !badgeText.isNullOrBlank()) {
+                        NexoStatusPill(
+                            text = badgeText,
+                            accentColor = badgeColor,
+                            showDot = false,
+                            filled = false
+                        )
+                    }
                 }
             }
 
