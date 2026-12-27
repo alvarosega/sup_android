@@ -20,21 +20,17 @@ import java.util.concurrent.TimeUnit
 object SyncScheduler {
 
     const val OUTBOX_UNIQUE_WORK_NAME = "SyncOutboxWorker"
-    const val WIFI_3D_PREFETCH_WORK_NAME = "Wifi3dPrefetchWorker"
 
     private val LEGACY_PARALLEL_WORKER_NAMES = listOf(
         "VisitaSyncWorker",
         "InventarioSyncWorker",
         "RechazoSyncWorker",
-        "SaneamientoSyncWorker"
+        "SaneamientoSyncWorker",
+        "Wifi3dPrefetchWorker"
     )
 
     private fun networkConstraints(): Constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
-        .build()
-
-    private fun unmeteredWifiConstraints(): Constraints = Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.UNMETERED)
         .build()
 
     /**
@@ -77,20 +73,6 @@ object SyncScheduler {
         )
     }
 
-    /**
-     * Programa la descarga en segundo plano de modelos 3D `.glb` EXCLUSIVAMENTE en red WiFi (UNMETERED).
-     */
-    fun enqueueWifi3dPrefetch(context: Context) {
-        val request = OneTimeWorkRequestBuilder<Wifi3dPrefetchWorker>()
-            .setConstraints(unmeteredWifiConstraints())
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            WIFI_3D_PREFETCH_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
-            request
-        )
-    }
-
     // Compatibilidad con llamadores existentes: todos canalizan al único SyncOutboxWorker con KEEP.
     fun enqueueVisitaSync(
         context: Context,
@@ -125,7 +107,7 @@ object SyncScheduler {
 
     /**
      * Cancela al arranque cualquier trabajo previo de WorkManager del módulo retirado de
-     * tracking GPS y los antiguos 4 workers paralelos para que solo opere `SyncOutboxWorker`.
+     * tracking GPS, prefetch 3D retirado y los antiguos 4 workers paralelos.
      */
     fun cancelLegacyTrackingWork(context: Context) {
         try {

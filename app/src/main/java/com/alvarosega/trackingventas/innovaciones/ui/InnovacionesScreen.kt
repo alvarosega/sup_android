@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -24,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -40,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
-import com.alvarosega.trackingventas.innovaciones.data.local.InnovacionModelCacheManager
 import com.alvarosega.trackingventas.innovaciones.data.remote.dto.InnovacionDto
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
@@ -49,7 +46,6 @@ import com.alvarosega.trackingventas.ui.theme.glassCard
 import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
 
 private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemGreen = IosColors.SystemGreen
 private val IosSystemAmber = IosColors.SystemAmber
 private val IosLabelPrimary = IosColors.LabelPrimary
 private val IosLabelSecondary = IosColors.LabelSecondary
@@ -71,14 +67,7 @@ fun InnovacionesScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
-    val cachedModelIds by viewModel.cachedModelIds.collectAsState()
-    val downloadingModels by viewModel.downloadingModels.collectAsState()
-    val uncached3dCount by viewModel.uncached3dCount.collectAsState()
-    val isBatchPrefetching by viewModel.isBatchPrefetching.collectAsState()
-    val batchPrefetchStatus by viewModel.batchPrefetchStatus.collectAsState()
-    val active3dViewer by viewModel.active3dViewer.collectAsState()
-    val activeImageViewer by viewModel.activeImageViewer.collectAsState()
-    val imageViewerWifiNotice by viewModel.imageViewerWifiNotice.collectAsState()
+    val activeGalleryItem by viewModel.activeGalleryItem.collectAsState()
     val statusToast by viewModel.statusToast.collectAsState()
 
     LaunchedEffect(statusToast) {
@@ -88,35 +77,11 @@ fun InnovacionesScreen(
         }
     }
 
-    // Diálogo de Visor 3D interactivo (Filament local 0 bytes de red)
-    active3dViewer?.let { (item, file) ->
-        Innovacion3DViewerDialog(
-            item = item,
-            modelFile = file,
-            onDismiss = { viewModel.close3dViewer() },
-            onSwitchToImage = if (item.hasImage) {
-                { viewModel.onOpenImageDetail(item) }
-            } else {
-                null
-            }
-        )
-    }
-
-    // Diálogo de Visor de Imagen ampliable + detalle comercial
-    activeImageViewer?.let { item ->
+    // Galería carrusel horizontal con zoom táctil (1:N fotos)
+    activeGalleryItem?.let { item ->
         InnovacionImageViewerDialog(
             item = item,
-            is3dCached = cachedModelIds.contains(item.id),
-            wifiNotice = imageViewerWifiNotice,
-            onDismiss = { viewModel.closeImageViewer() },
-            onOpen3d = if (item.hasValid3dModel) {
-                {
-                    viewModel.closeImageViewer()
-                    viewModel.onOpen3dModel(item)
-                }
-            } else {
-                null
-            }
+            onDismiss = { viewModel.closeGallery() }
         )
     }
 
@@ -206,7 +171,7 @@ fun InnovacionesScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Buscador local instantáneo (0 bytes de red)
+            // Buscador local instantáneo en memoria (0 bytes de red)
             if (totalCount > 2 || searchQuery.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -226,7 +191,7 @@ fun InnovacionesScreen(
                     Box(modifier = Modifier.weight(1f)) {
                         if (searchQuery.isEmpty()) {
                             Text(
-                                text = "Buscar lanzamiento, marca o categoría...",
+                                text = "Buscar producto, marca, categoría o código...",
                                 style = TextStyle(fontSize = 13.sp, color = IosLabelSecondary),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -282,63 +247,6 @@ fun InnovacionesScreen(
                             selected = selectedMarca == marca,
                             onClick = { viewModel.selectMarca(marca) }
                         )
-                    }
-                }
-            }
-
-            // Botón dedicado para descargar modelos 3D pendientes SOLO con WiFi
-            if (uncached3dCount > 0 || isBatchPrefetching) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(IosColors.SystemBlueLight)
-                        .border(0.8.dp, IosSystemBlue.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                        .clickable(enabled = !isBatchPrefetching) { viewModel.downloadAll3dOnWifi() }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isBatchPrefetching) {
-                                batchPrefetchStatus ?: "Descargando modelos 3D con WiFi..."
-                            } else {
-                                "Descargar modelos 3D con WiFi ($uncached3dCount)"
-                            },
-                            style = TextStyle(
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = IosSystemBlue
-                            )
-                        )
-                        Text(
-                            text = "Nunca usa datos móviles · Quedan disponibles 100% offline",
-                            style = TextStyle(fontSize = 11.sp, color = IosLabelSecondary)
-                        )
-                    }
-                    if (isBatchPrefetching) {
-                        CircularProgressIndicator(
-                            color = IosSystemBlue,
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(IosSystemBlue)
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = "Solo WiFi",
-                                style = TextStyle(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            )
-                        }
                     }
                 }
             }
@@ -449,19 +357,7 @@ fun InnovacionesScreen(
                         ) { item ->
                             InnovacionCard(
                                 item = item,
-                                is3dCached = cachedModelIds.contains(item.id),
-                                downloadProgress = downloadingModels[item.id],
-                                onCardClick = {
-                                    if (item.hasImage) {
-                                        viewModel.onOpenImageDetail(item)
-                                    } else if (item.hasValid3dModel) {
-                                        viewModel.onOpen3dModel(item)
-                                    } else {
-                                        viewModel.onOpenImageDetail(item)
-                                    }
-                                },
-                                onOpen3dClick = { viewModel.onOpen3dModel(item) },
-                                onCancelDownload = { viewModel.cancelModelDownload(item.id) }
+                                onCardClick = { viewModel.onOpenGallery(item) }
                             )
                         }
                     }
@@ -503,16 +399,11 @@ private fun BrandFilterPill(
 @Composable
 private fun InnovacionCard(
     item: InnovacionDto,
-    is3dCached: Boolean,
-    downloadProgress: Float?,
-    onCardClick: () -> Unit,
-    onOpen3dClick: () -> Unit,
-    onCancelDownload: () -> Unit
+    onCardClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val sizeText = remember(item.modelo3dSizeBytes) {
-        InnovacionModelCacheManager.formatBytes(item.modelo3dSizeBytes)
-    }
+    val firstFoto = remember(item.id, item.fotos) { item.orderedFotos.firstOrNull() }
+    val photoCount = item.effectiveTotalFotos
 
     Column(
         modifier = Modifier
@@ -522,19 +413,19 @@ private fun InnovacionCard(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Cabecera visual: Fotografía (Coil con caché en disco) o placeholder limpio "Modelo 3D"
+        // Cabecera visual: Primera foto del producto (Coil con caché en disco -> 0 bytes offline)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(176.dp)
+                .height(186.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0xFFEAF0F8))
         ) {
-            if (item.hasImage) {
-                val cacheKey = "${item.imagenUrl}_${item.updatedAt.orEmpty()}"
+            if (firstFoto != null) {
+                val cacheKey = "${firstFoto.photoUrl}_${item.updatedAt.orEmpty()}"
                 val request = remember(cacheKey) {
                     ImageRequest.Builder(context)
-                        .data(item.imagenUrl)
+                        .data(firstFoto.photoUrl)
                         .memoryCacheKey(cacheKey)
                         .diskCacheKey(cacheKey)
                         .diskCachePolicy(CachePolicy.ENABLED)
@@ -544,60 +435,10 @@ private fun InnovacionCard(
                 }
                 AsyncImage(
                     model = request,
-                    contentDescription = item.titulo,
+                    contentDescription = firstFoto.caption?.takeIf { it.isNotBlank() } ?: item.titulo,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-            } else if (item.tieneModelo3d) {
-                // Placeholder limpio de "Modelo 3D" cuando imagen_url == null
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFFDDE9FA), Color(0xFFEFF4FC), Color(0xFFD6E4F8))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(62.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(IosSystemBlue.copy(alpha = 0.14f))
-                                .border(1.2.dp, IosSystemBlue.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "3D",
-                                style = TextStyle(
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = IosSystemBlue,
-                                    letterSpacing = 1.sp
-                                )
-                            )
-                        }
-                        Text(
-                            text = "Modelo 3D interactivo",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = IosSystemBlue
-                            )
-                        )
-                        if (sizeText.isNotEmpty() && !is3dCached) {
-                            Text(
-                                text = "Descarga bajo demanda · $sizeText",
-                                style = TextStyle(fontSize = 11.sp, color = IosLabelSecondary)
-                            )
-                        }
-                    }
-                }
             } else {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -610,70 +451,74 @@ private fun InnovacionCard(
                 }
             }
 
-            // Badges superiores (Destacado + 3D)
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (item.destacado) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(IosSystemAmber)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "Destacado",
-                            style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        )
-                    }
+            // Badge Destacado (arriba izquierda)
+            if (item.destacado) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(IosSystemAmber)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "Destacado",
+                        style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    )
                 }
             }
 
-            if (item.tieneModelo3d) {
-                Row(
+            // Badge con total_fotos (arriba derecha)
+            if (photoCount > 0) {
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (is3dCached) IosSystemGreen else IosSystemBlue)
+                        .background(Color(0xB80E131B))
                         .border(0.6.dp, Color(0x80FFFFFF), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
-                    if (is3dCached) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
                     Text(
-                        text = if (is3dCached) "3D Offline" else "3D",
+                        text = if (photoCount == 1) "1 foto" else "$photoCount fotos",
                         style = TextStyle(
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            letterSpacing = 0.4.sp
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
+                    )
+                }
+            }
+
+            // Caption de la foto principal (abajo izquierda)
+            firstFoto?.caption?.trim()?.takeIf { it.isNotEmpty() }?.let { cap ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xA6000000))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = cap,
+                        style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = Color.White),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
 
-        // Título, marca y categoría
+        // Título, marca, categoría y código de barras
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val brandAndCategory = listOfNotNull(
                 item.marca?.trim()?.takeIf { it.isNotEmpty() },
@@ -705,6 +550,17 @@ private fun InnovacionCard(
                 overflow = TextOverflow.Ellipsis
             )
 
+            item.codigoBarra?.trim()?.takeIf { it.isNotEmpty() }?.let { ean ->
+                Text(
+                    text = "EAN: $ean",
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = IosLabelSecondary
+                    )
+                )
+            }
+
             if (!item.descripcion.isNullOrBlank()) {
                 Text(
                     text = item.descripcion.trim(),
@@ -715,7 +571,7 @@ private fun InnovacionCard(
             }
         }
 
-        // Precios Lista y Marcaje
+        // Precios Lista y Marcaje en vivo
         if (item.precioLista != null || item.precioMarcaje != null) {
             InnovacionPricesRow(
                 precioLista = item.precioLista,
@@ -723,117 +579,18 @@ private fun InnovacionCard(
             )
         }
 
-        // Acción 3D bajo demanda (con barra de progreso durante descarga)
-        if (item.hasValid3dModel) {
-            if (downloadProgress != null) {
-                val pct = (downloadProgress * 100f).toInt().coerceIn(0, 100)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(IosColors.SystemBlueLight)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val sizeSuffix = if (sizeText.isNotEmpty()) " ($sizeText)" else ""
-                        Text(
-                            text = "Descargando modelo 3D$sizeSuffix · $pct%",
-                            style = TextStyle(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = IosSystemBlue
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "Cancelar",
-                            style = TextStyle(
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = IosColors.SystemRed
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onCancelDownload() }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { downloadProgress.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = IosSystemBlue,
-                        trackColor = Color.White.copy(alpha = 0.7f)
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = onOpen3dClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (is3dCached) IosSystemGreen else IosSystemBlue
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-                    ) {
-                        val buttonText = when {
-                            is3dCached -> "Ver en 3D (Offline)"
-                            sizeText.isNotEmpty() -> "Ver en 3D (WiFi · $sizeText)"
-                            else -> "Ver en 3D (Solo WiFi)"
-                        }
-                        Text(
-                            text = buttonText,
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        )
-                    }
-
-                    if (item.hasImage) {
-                        Box(
-                            modifier = Modifier
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IosColors.FillQuaternary)
-                                .clickable { onCardClick() }
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Ver Foto",
-                                style = TextStyle(
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = IosLabelPrimary
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-        } else if (item.hasImage) {
+        // Indicador de galería táctil
+        if (item.hasPhotos) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
                 Text(
-                    text = "Tocar para ampliar foto y detalle ›",
+                    text = if (photoCount > 1) {
+                        "Tocar para abrir galería ($photoCount fotos) ›"
+                    } else {
+                        "Tocar para ampliar foto y detalle ›"
+                    },
                     style = TextStyle(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,

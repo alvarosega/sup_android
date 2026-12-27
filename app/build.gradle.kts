@@ -109,12 +109,6 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
     implementation("androidx.camera:camera-view:$cameraXVersion")
 
-    // Coil para carga de imágenes en Compose
+    // Coil para carga y caché en disco de imágenes en Compose
     implementation("io.coil-kt:coil-compose:2.6.0")
-
-    // Filament 3D para visor nativo offline de modelos .glb (compatible con compileSdk 35)
-    val filamentVersion = "1.56.0"
-    implementation("com.google.android.filament:filament-android:$filamentVersion")
-    implementation("com.google.android.filament:gltfio-android:$filamentVersion")
-    implementation("com.google.android.filament:filament-utils-android:$filamentVersion")
 }

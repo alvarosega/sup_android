@@ -1,15 +1,14 @@
 package com.alvarosega.trackingventas.worker
 
 import com.alvarosega.trackingventas.di.NetworkModule
-import com.alvarosega.trackingventas.innovaciones.data.local.InnovacionModelCacheManager
 import com.alvarosega.trackingventas.util.ExifMetadataHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Verificación unitaria de las 5 reglas críticas de arquitectura Offline-First,
- * cola anti-saturación (`SyncOutboxWorker`), consumo mínimo de datos y `.glb` solo WiFi.
+ * Verificación unitaria de la arquitectura Offline-First,
+ * cola anti-saturación (`SyncOutboxWorker`) y consumo mínimo de datos.
  */
 class OfflineOutboxArchitectureTest {
 
@@ -17,7 +16,7 @@ class OfflineOutboxArchitectureTest {
     fun `SyncUploadCoordinator mantiene limites anti-saturacion estrictos`() {
         assertEquals(15, SyncUploadCoordinator.MAX_ITEMS_PER_BATCH)
         assertEquals(10L, SyncUploadCoordinator.NEXT_BATCH_DELAY_SECONDS)
-        assertTrue(SyncUploadCoordinator.RETRY_BACKOFF_SECONDS >= 30L)
+        assertEquals(30L, SyncUploadCoordinator.RETRY_BACKOFF_SECONDS)
         assertEquals(1_000L, SyncUploadCoordinator.MIN_INITIAL_JITTER_MS)
         assertEquals(5_000L, SyncUploadCoordinator.MAX_INITIAL_JITTER_MS)
         assertEquals(1_500L, SyncUploadCoordinator.MIN_INTER_UPLOAD_PAUSE_MS)
@@ -70,21 +69,10 @@ class OfflineOutboxArchitectureTest {
     }
 
     @Test
-    fun `SyncScheduler centraliza cola unica y prefetch 3D en WiFi`() {
+    fun `SyncScheduler centraliza cola unica y OkHttp mantiene cache 10MB`() {
         assertEquals("SyncOutboxWorker", SyncScheduler.OUTBOX_UNIQUE_WORK_NAME)
-        assertEquals("Wifi3dPrefetchWorker", SyncScheduler.WIFI_3D_PREFETCH_WORK_NAME)
-    }
-
-    @Test
-    fun `NetworkModule y almacenamiento offline cumplen reglas de ahorro de datos`() {
         assertEquals(10L * 1024 * 1024, NetworkModule.HTTP_CACHE_SIZE_BYTES)
         assertEquals("http_cache", NetworkModule.HTTP_CACHE_DIR_NAME)
         assertEquals("pending_uploads", ExifMetadataHelper.PENDING_UPLOADS_DIR_NAME)
-        assertEquals(
-            "El modelo 3D se descargará cuando estés conectado a WiFi",
-            InnovacionModelCacheManager.WIFI_REQUIRED_MESSAGE
-        )
-        val wifiEx = InnovacionModelCacheManager.WifiRequiredException()
-        assertEquals(InnovacionModelCacheManager.WIFI_REQUIRED_MESSAGE, wifiEx.message)
     }
 }

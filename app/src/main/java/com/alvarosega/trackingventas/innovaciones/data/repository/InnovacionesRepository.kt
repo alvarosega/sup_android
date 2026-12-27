@@ -4,9 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.alvarosega.trackingventas.data.local.dao.InnovacionDao
 import com.alvarosega.trackingventas.data.local.entity.InnovacionEntity
-import com.alvarosega.trackingventas.innovaciones.data.local.InnovacionModelCacheManager
 import com.alvarosega.trackingventas.innovaciones.data.remote.InnovacionesApiService
 import com.alvarosega.trackingventas.innovaciones.data.remote.dto.InnovacionDto
+import com.alvarosega.trackingventas.innovaciones.data.remote.dto.InnovacionFotoDto
 import com.alvarosega.trackingventas.innovaciones.data.remote.dto.InnovacionesResponseDto
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -16,11 +16,16 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Repositorio offline-first del módulo Innovaciones (múltiples fotografías + precios en vivo).
+ * - Consulta `GET /api/innovaciones` aprovechando ETag / 304 Not Modified de OkHttp.
+ * - Persiste el listado en Room (`innovacion_local`) para consulta 100% offline.
+ * - Las fotografías se cachean en disco automáticamente con Coil (50 MB en `coil_image_cache`).
+ */
 @Singleton
 class InnovacionesRepository @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val apiService: InnovacionesApiService,
-    private val modelCacheManager: InnovacionModelCacheManager,
     private val innovacionDao: InnovacionDao
 ) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -33,6 +38,7 @@ class InnovacionesRepository @Inject constructor(
         private const val TAG = "INNOVACIONES_REPO"
         private const val PREFS_NAME = "innovaciones_snapshot_prefs"
         private const val KEY_SNAPSHOT_JSON = "last_innovaciones_response_json"
+        private const val LEGACY_3D_DIR = "innovaciones_3d"
     }
 
     fun getCachedSnapshot(): InnovacionesResponseDto? {
@@ -84,11 +90,26 @@ class InnovacionesRepository @Inject constructor(
     }
 
     /**
-     * Consulta GET /api/innovaciones aprovechando automáticamente OkHttp Cache / ETag 304.
-     * Solo guarda JSON ligero en Room (NUNCA descarga archivos `.glb` automáticamente).
+     * Limpia cualquier directorio legado `innovaciones_3d` que pudiera quedar en disco tras
+     * retirar el soporte 3D `.glb`.
+     */
+    private fun cleanupLegacy3dCacheIfPresent() {
+        try {
+            val legacyDir = File(context.filesDir, LEGACY_3D_DIR)
+            if (legacyDir.exists()) {
+                legacyDir.deleteRecursively()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Consulta `GET /api/innovaciones` aprovechando automáticamente OkHttp Cache / ETag 304
+     * y persiste la respuesta en Room para operación 100% offline.
      */
     suspend fun fetchInnovaciones(mes: String? = null): Result<InnovacionesResponseDto> =
         withContext(Dispatchers.IO) {
+            cleanupLegacy3dCacheIfPresent()
             try {
                 val response = apiService.getInnovaciones(mes = mes)
                 Log.d(
@@ -97,16 +118,22 @@ class InnovacionesRepository @Inject constructor(
                 )
                 val body = response.body()
                 if (response.isSuccessful && body != null) {
-                    val sorted = body.copy(
-                        data = body.data.sortedWith(
+                    val normalizedItems = body.data
+                        .map { item ->
+                            item.copy(
+                                fotos = item.fotos
+                                    .filter { it.hasValidUrl }
+                                    .sortedWith(compareBy<InnovacionFotoDto> { it.orden }.thenBy { it.id })
+                            )
+                        }
+                        .sortedWith(
                             compareByDescending<InnovacionDto> { it.destacado }
                                 .thenBy { it.orden }
                                 .thenBy { it.id }
                         )
-                    )
+                    val sorted = body.copy(data = normalizedItems)
                     if (mes.isNullOrBlank()) {
                         saveSnapshot(sorted)
-                        modelCacheManager.cleanupStaleModels(sorted.data)
                     }
                     Result.success(sorted)
                 } else {
@@ -119,15 +146,4 @@ class InnovacionesRepository @Inject constructor(
                 Result.failure(e)
             }
         }
-
-    fun isWifiConnected(): Boolean = modelCacheManager.isWifiAvailable()
-
-    fun getCachedModelFile(item: InnovacionDto): File? = modelCacheManager.getCachedModelFile(item)
-
-    fun getCachedModelIds(items: List<InnovacionDto>): Set<Long> = modelCacheManager.getCachedIds(items)
-
-    suspend fun getOrDownloadModel(
-        item: InnovacionDto,
-        onProgress: (Float) -> Unit
-    ): Result<File> = modelCacheManager.getOrDownloadModel(item, onProgress)
 }

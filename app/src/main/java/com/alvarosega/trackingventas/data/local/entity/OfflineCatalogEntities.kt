@@ -48,7 +48,7 @@ data class PreventaPendienteEntity(
 )
 
 /**
- * Caché persistente en Room del JSON ligero de GET /api/innovaciones (sin descargar .glb).
+ * Caché persistente en Room del listado ligero de GET /api/innovaciones (múltiples fotos + precios).
  */
 @Entity(tableName = "innovacion_local")
 data class InnovacionEntity(

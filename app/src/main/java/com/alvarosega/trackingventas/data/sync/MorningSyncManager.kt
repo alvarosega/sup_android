@@ -42,7 +42,7 @@ data class MorningSyncResult(
  *
  * Reglas:
  * - Secuencial (evita ráfagas de red en paralelo).
- * - NUNCA descarga modelos 3D `.glb` (solo el JSON ligero de `/api/innovaciones`).
+ * - Guarda en Room el listado ligero de `/api/innovaciones` (las fotos se cachean bajo demanda en Coil).
  * - Si un paso falla por falta de señal, conserva el caché existente en Room y continúa.
  */
 @Singleton
@@ -200,7 +200,7 @@ class MorningSyncManager @Inject constructor(
                 Log.w(TAG, "Paso 5 (/api/productos/precios) omitido por red", e)
             }
 
-            // 6. Innovaciones JSON ligero (GET /api/innovaciones — NUNCA descarga .glb aquí)
+            // 6. Innovaciones JSON ligero (GET /api/innovaciones -> Room; fotos se cachean en Coil al visualizar)
             try {
                 if (innovacionesRepository.fetchInnovaciones().isSuccess) ok++
             } catch (e: Exception) {

@@ -880,7 +880,7 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Botón Glass Translúcido: Innovaciones (lanzamientos del mes + Visor 3D)
+            // Botón Glass Translúcido: Innovaciones (lanzamientos del mes + galería de fotos y precios)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -901,22 +901,6 @@ fun HomeScreen(
                         letterSpacing = (-0.2).sp
                     )
                 )
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(IosColors.SystemBlueLight)
-                        .border(0.6.dp, IosSystemBlue.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "3D",
-                        color = IosSystemBlue,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(28.dp))
