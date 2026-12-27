@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -47,17 +48,20 @@ import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.ui.pizarra.PizarraSemaforoCalculator
 import com.alvarosega.trackingventas.ui.pizarra.SemaforoNivel
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.IosDimensions
 import com.alvarosega.trackingventas.ui.theme.LocalNexoThemeController
 import com.alvarosega.trackingventas.ui.theme.NexoBentoHeroTile
 import com.alvarosega.trackingventas.ui.theme.NexoBentoTile
 import com.alvarosega.trackingventas.ui.theme.NexoBrandMark
 import com.alvarosega.trackingventas.ui.theme.NexoGlassActionCapsule
+import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
 import com.alvarosega.trackingventas.ui.theme.NexoGlyph
 import com.alvarosega.trackingventas.ui.theme.NexoOfflineOutboxBanner
 import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
 import com.alvarosega.trackingventas.ui.theme.NexoVectorGlyph
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassPillButton
 import com.alvarosega.trackingventas.ui.theme.tabular
 import com.alvarosega.trackingventas.ui.tracking.MainMapViewModel
 import com.alvarosega.trackingventas.worker.SyncScheduler
@@ -236,7 +240,6 @@ fun HomeScreen(
         }
     }
 
-    // Semáforo ponderado de Pizarra Unilever
     val pizarraKpis = pizarraState?.miRuta?.kpis
     val pizarraSemaforo = remember(
         isOperationActive,
@@ -305,7 +308,7 @@ fun HomeScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Cabecera minimalista: marca limpia + cápsula flotante Liquid Glass (Tema · Sync · Salir)
+            // 1. Cabecera minimalista + cápsula Liquid Glass (Tema · Sync · Salir)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -319,7 +322,7 @@ fun HomeScreen(
                         painter = painterResource(id = R.drawable.ic_tdb_logo),
                         contentDescription = "Logo NEXO by TDB",
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(28.dp)
                             .clip(RoundedCornerShape(8.dp))
                     )
                     NexoBrandMark(compact = true)
@@ -346,7 +349,7 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 2. Línea silenciosa de identidad y horario (sin tarjeta redundante: el Bento Grid domina)
+            // 2. Línea silenciosa de identidad y horario laboral
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -358,7 +361,7 @@ fun HomeScreen(
                     text = displaySeller,
                     modifier = Modifier.weight(1f),
                     style = TextStyle(
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = IosColors.LabelPrimary,
                         letterSpacing = (-0.15).sp
@@ -375,7 +378,7 @@ fun HomeScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(6.5.dp)
                             .background(
                                 when {
                                     isOperationActive -> IosColors.SystemGreen
@@ -388,7 +391,7 @@ fun HomeScreen(
                     Text(
                         text = workdayShortText,
                         style = TextStyle(
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = IosColors.LabelSecondary
                         ).tabular(),
@@ -397,7 +400,7 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Banner de cola segura offline (solo aparece si hay pendientes o error 422)
+            // 3. Banner de cola segura offline (si existen registros pendientes o error 422)
             if (pendingOutboxCount > 0 || failedValidationCount > 0) {
                 Spacer(modifier = Modifier.height(14.dp))
                 NexoOfflineOutboxBanner(
@@ -413,7 +416,7 @@ fun HomeScreen(
             // 4. Bento Grid Liquid Glass (orden y visibilidad estrictos de GET /api/app/modulos)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 bentoRows.forEach { row ->
                     when (row) {
@@ -505,7 +508,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(IntrinsicSize.Max),
-                                horizontalArrangement = Arrangement.spacedBy(13.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 RenderHomeBentoTile(
                                     section = row.left,
@@ -593,7 +596,7 @@ fun HomeScreen(
                 Text(
                     text = "NEXO by TDB · MARHDIMACEA",
                     style = TextStyle(
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = IosColors.LabelTertiary,
                         letterSpacing = 1.4.sp
@@ -605,7 +608,7 @@ fun HomeScreen(
                     style = TextStyle(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Normal,
-                        color = IosColors.LabelTertiary.copy(alpha = 0.78f)
+                        color = IosColors.LabelTertiary.copy(alpha = 0.72f)
                     ).tabular(),
                     textAlign = TextAlign.Center
                 )
@@ -626,10 +629,10 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .padding(top = 12.dp, bottom = 6.dp)
-                            .width(38.dp)
-                            .height(4.dp)
+                            .width(36.dp)
+                            .height(3.5.dp)
                             .clip(CircleShape)
-                            .background(IosColors.LabelTertiary.copy(alpha = 0.35f))
+                            .background(IosColors.LabelTertiary.copy(alpha = 0.30f))
                     )
                 }
             ) {
@@ -643,17 +646,17 @@ fun HomeScreen(
                     Text(
                         text = "Alta Cliente",
                         style = TextStyle(
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = IosColors.LabelPrimary,
-                            letterSpacing = (-0.3).sp
+                            letterSpacing = (-0.25).sp
                         )
                     )
 
                     Spacer(modifier = Modifier.height(2.dp))
 
                     if (isAltasActive) {
-                        AltasSheetActionCard(
+                        AltasSheetActionButton(
                             title = "Registrar Alta",
                             subtitle = "Nuevo cliente con GPS y fachada",
                             glyph = NexoGlyph.ADD_CLIENT,
@@ -677,12 +680,12 @@ fun HomeScreen(
                     }
 
                     if (isEdicionesActive) {
-                        AltasSheetActionCard(
+                        AltasSheetActionButton(
                             title = "Edición Cliente",
                             subtitle = if (alertasEdicion > 0) {
                                 "$alertasEdicion cliente(s) con alertas"
                             } else {
-                                "Actualizar datos, GPS o fotografía"
+                                "Actualizar datos, GPS o foto"
                             },
                             glyph = NexoGlyph.EDIT_CLIENT,
                             accentColor = IosColors.SystemAmber,
@@ -705,7 +708,7 @@ fun HomeScreen(
                         )
                     }
 
-                    AltasSheetActionCard(
+                    AltasSheetActionButton(
                         title = "Histórico Altas / Ediciones",
                         subtitle = "Estado de solicitudes enviadas",
                         glyph = NexoGlyph.HISTORY,
@@ -716,7 +719,15 @@ fun HomeScreen(
                         }
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    NexoGlassButton(
+                        text = "Cerrar",
+                        onClick = { showAltasSheet = false },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }
@@ -733,66 +744,71 @@ fun HomeScreen(
             )
         }
 
-        // Modal de Cierre de Sesión Liquid Glass
+        // Modal Liquid Glass de Cierre de Sesión con botones píldora
         if (showLogoutDialog) {
-            AlertDialog(
-                onDismissRequest = { if (!isLoggingOut) showLogoutDialog = false },
-                title = {
+            Dialog(onDismissRequest = { if (!isLoggingOut) showLogoutDialog = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(IosColors.DialogGlassSurface)
+                        .border(
+                            IosDimensions.GlassHairlineBorder,
+                            IosColors.GlassStrongBorderGradient,
+                            RoundedCornerShape(28.dp)
+                        )
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     Text(
-                        text = "Cerrar Sesión",
+                        text = "Cerrar sesión",
                         style = TextStyle(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = IosColors.LabelPrimary
                         )
                     )
-                },
-                text = {
                     Text(
                         text = if (pendingOutboxCount > 0 || failedValidationCount > 0) {
                             "Tienes registros pendientes guardados de forma segura en el dispositivo. Se pausará el envío hasta tu próximo inicio de sesión y no se borrarán."
                         } else {
                             "¿Deseas cerrar sesión en NEXO by TDB?"
                         },
-                        style = TextStyle(fontSize = 14.sp, color = IosColors.LabelSecondary)
+                        style = TextStyle(
+                            fontSize = 13.5.sp,
+                            color = IosColors.LabelSecondary,
+                            lineHeight = 19.sp
+                        )
                     )
-                },
-                confirmButton = {
-                    TextButton(
-                        enabled = !isLoggingOut,
-                        onClick = {
-                            isLoggingOut = true
-                            viewModel.logout(
-                                onComplete = {
-                                    isLoggingOut = false
-                                    showLogoutDialog = false
-                                    onLogout()
-                                }
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = if (isLoggingOut) "Cerrando..." else "Cerrar Sesión",
-                            color = IosColors.SystemRed,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        enabled = !isLoggingOut,
-                        onClick = { showLogoutDialog = false }
-                    ) {
-                        Text(
+                        NexoGlassButton(
                             text = "Cancelar",
-                            color = IosColors.SystemBlue,
-                            fontWeight = FontWeight.Medium
+                            enabled = !isLoggingOut,
+                            onClick = { showLogoutDialog = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        NexoGlassButton(
+                            text = if (isLoggingOut) "Saliendo..." else "Salir",
+                            enabled = !isLoggingOut,
+                            tintColor = IosColors.SystemRed,
+                            onClick = {
+                                isLoggingOut = true
+                                viewModel.logout(
+                                    onComplete = {
+                                        isLoggingOut = false
+                                        showLogoutDialog = false
+                                        onLogout()
+                                    }
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                },
-                containerColor = IosColors.DialogGlassSurface,
-                shape = RoundedCornerShape(24.dp)
-            )
+                }
+            }
         }
     }
 }
@@ -822,12 +838,9 @@ private fun RenderHomeBentoTile(
             if (isHero) {
                 NexoBentoHeroTile(
                     title = "Visitas",
-                    subtitle = if (isOperationActive) {
-                        "Mapa GPS y registro en ruta"
-                    } else {
-                        outOfScheduleMessage
-                    },
+                    subtitle = if (isOperationActive) "Mapa GPS y ruta" else outOfScheduleMessage,
                     glyph = NexoGlyph.VISITAS,
+                    actionLabel = "Ruta",
                     badgeText = if (isOperationActive && activeRoute.isNotBlank()) activeRoute else null,
                     isLocked = !isOperationActive,
                     onClick = onVisitasClick,
@@ -926,7 +939,7 @@ private fun RenderHomeBentoTile(
 }
 
 @Composable
-private fun AltasSheetActionCard(
+private fun AltasSheetActionButton(
     title: String,
     subtitle: String,
     glyph: NexoGlyph,
@@ -937,26 +950,17 @@ private fun AltasSheetActionCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .glassCard(shape = RoundedCornerShape(20.dp), elevation = 2.dp)
+            .glassCard(shape = RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(accentColor.copy(alpha = if (IosColors.isDark) 0.20f else 0.12f))
-                .border(0.75.dp, IosColors.BorderSeparator, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            NexoVectorGlyph(
-                glyph = glyph,
-                tint = accentColor,
-                modifier = Modifier.size(19.dp)
-            )
-        }
+        NexoVectorGlyph(
+            glyph = glyph,
+            tint = accentColor,
+            modifier = Modifier.size(22.dp)
+        )
 
         Column(
             modifier = Modifier.weight(1f),
@@ -965,7 +969,7 @@ private fun AltasSheetActionCard(
             Text(
                 text = title,
                 style = TextStyle(
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = IosColors.LabelPrimary
                 )
@@ -973,7 +977,7 @@ private fun AltasSheetActionCard(
             Text(
                 text = subtitle,
                 style = TextStyle(
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     color = IosColors.LabelTertiary
                 ),
                 maxLines = 1,
@@ -989,12 +993,19 @@ private fun AltasSheetActionCard(
                 filled = true
             )
         } else {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = IosColors.LabelTertiary,
-                modifier = Modifier.size(19.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .glassPillButton(shape = CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = IosColors.LabelSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }

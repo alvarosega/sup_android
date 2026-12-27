@@ -44,6 +44,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.alvarosega.trackingventas.BuildConfig
 import com.alvarosega.trackingventas.R
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.IosDimensions
 import com.alvarosega.trackingventas.ui.theme.NexoBrandMark
 import com.alvarosega.trackingventas.ui.theme.NexoGlassInputField
 import com.alvarosega.trackingventas.ui.theme.NexoGlyph
@@ -95,7 +96,6 @@ fun LoginScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // Control discreto de Modo Claro / Oscuro en la esquina superior derecha
         NexoThemeToggleButton(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -110,7 +110,7 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(modifier = Modifier.height(64.dp))
+            Spacer(modifier = Modifier.height(68.dp))
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -118,36 +118,29 @@ fun LoginScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(84.dp)
-                        .glassCard(
-                            shape = RoundedCornerShape(24.dp),
-                            elevation = 8.dp
-                        ),
+                        .size(78.dp)
+                        .glassCard(shape = RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_tdb_logo),
                         contentDescription = "Logo NEXO by TDB",
                         modifier = Modifier
-                            .size(58.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(13.dp))
                     )
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 NexoBrandMark(compact = false)
 
                 Spacer(modifier = Modifier.height(34.dp))
 
-                // Contenedor Liquid Glass minimalista
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .glassCard(
-                            shape = RoundedCornerShape(28.dp),
-                            elevation = 8.dp
-                        )
+                        .glassCard(shape = RoundedCornerShape(28.dp))
                         .padding(horizontal = 20.dp, vertical = 22.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -186,7 +179,7 @@ fun LoginScreen(
                         trailingContent = {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
                                     .clickable { passwordVisible = !passwordVisible },
                                 contentAlignment = Alignment.Center
@@ -194,7 +187,7 @@ fun LoginScreen(
                                 NexoVectorGlyph(
                                     glyph = if (passwordVisible) NexoGlyph.EYE_OPEN else NexoGlyph.EYE_CLOSED,
                                     tint = IosColors.LabelTertiary,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -221,8 +214,8 @@ fun LoginScreen(
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(IosColors.SystemRedLight)
                                     .border(
-                                        0.8.dp,
-                                        IosColors.SystemRed.copy(alpha = 0.35f),
+                                        IosDimensions.GlassHairlineBorder,
+                                        IosColors.SystemRed.copy(alpha = 0.40f),
                                         RoundedCornerShape(14.dp)
                                     )
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -243,12 +236,11 @@ fun LoginScreen(
                 }
             }
 
-            // Pie mínimo
             Text(
                 text = "NEXO by TDB · v${BuildConfig.VERSION_NAME}",
                 modifier = Modifier.padding(top = 28.dp, bottom = 20.dp),
                 style = TextStyle(
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = IosColors.LabelTertiary,
                     letterSpacing = 0.6.sp

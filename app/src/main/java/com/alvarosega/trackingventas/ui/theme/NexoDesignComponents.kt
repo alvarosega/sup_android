@@ -75,7 +75,7 @@ fun NexoVectorGlyph(
     Canvas(modifier = modifier.defaultMinSize(22.dp)) {
         val w = size.width
         val h = size.height
-        val strokePx = (w * 0.088f).coerceAtLeast(1.7.dp.toPx())
+        val strokePx = (w * 0.082f).coerceAtLeast(1.6.dp.toPx())
         val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
         when (glyph) {
@@ -96,7 +96,7 @@ fun NexoVectorGlyph(
                     style = stroke
                 )
                 drawLine(
-                    color = tint.copy(alpha = 0.65f),
+                    color = tint.copy(alpha = 0.60f),
                     start = Offset(w * 0.26f, h * 0.90f),
                     end = Offset(w * 0.74f, h * 0.90f),
                     strokeWidth = strokePx,
@@ -106,7 +106,7 @@ fun NexoVectorGlyph(
 
             NexoGlyph.PIZARRA -> {
                 drawLine(
-                    color = tint.copy(alpha = 0.75f),
+                    color = tint.copy(alpha = 0.70f),
                     start = Offset(w * 0.14f, h * 0.86f),
                     end = Offset(w * 0.86f, h * 0.86f),
                     strokeWidth = strokePx,
@@ -198,7 +198,7 @@ fun NexoVectorGlyph(
                 )
                 drawCircle(
                     color = tint,
-                    radius = strokePx * 0.60f,
+                    radius = strokePx * 0.58f,
                     center = Offset(w * 0.50f, h * 0.68f)
                 )
             }
@@ -386,7 +386,7 @@ fun NexoVectorGlyph(
 }
 
 /**
- * Marca minimalista "NEXO by TDB" sin cajas ni ruido visual.
+ * Marca minimalista "NEXO by TDB".
  */
 @Composable
 fun NexoBrandMark(
@@ -394,42 +394,41 @@ fun NexoBrandMark(
     compact: Boolean = false
 ) {
     if (compact) {
-        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = "NEXO",
-                    style = TextStyle(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        color = IosColors.LabelPrimary,
-                        letterSpacing = 3.sp
-                    )
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = "NEXO",
+                style = TextStyle(
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                    color = IosColors.LabelPrimary,
+                    letterSpacing = 3.sp
                 )
-                Text(
-                    text = "by TDB",
-                    modifier = Modifier.padding(bottom = 2.dp),
-                    style = TextStyle(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = IosColors.LabelTertiary,
-                        letterSpacing = 0.4.sp
-                    )
+            )
+            Text(
+                text = "by TDB",
+                modifier = Modifier.padding(bottom = 2.dp),
+                style = TextStyle(
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = IosColors.LabelTertiary,
+                    letterSpacing = 0.4.sp
                 )
-            }
+            )
         }
     } else {
         Column(
             modifier = modifier,
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
                 text = "NEXO",
                 style = TextStyle(
-                    fontSize = 34.sp,
+                    fontSize = 33.sp,
                     fontWeight = FontWeight.Black,
                     color = IosColors.LabelPrimary,
                     letterSpacing = 6.sp
@@ -438,8 +437,8 @@ fun NexoBrandMark(
             Text(
                 text = "by TDB",
                 style = TextStyle(
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     color = IosColors.LabelTertiary,
                     letterSpacing = 2.2.sp
                 )
@@ -454,7 +453,7 @@ fun NexoBrandMark(
 @Composable
 fun NexoThemeToggleButton(
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp
+    size: Dp = 38.dp
 ) {
     val controller = LocalNexoThemeController.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -469,7 +468,7 @@ fun NexoThemeToggleButton(
         modifier = modifier
             .scale(scale)
             .size(size)
-            .glassCard(shape = CircleShape, elevation = 4.dp)
+            .glassPillButton(shape = CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -480,14 +479,13 @@ fun NexoThemeToggleButton(
         NexoVectorGlyph(
             glyph = if (controller.isDark) NexoGlyph.SUN else NexoGlyph.MOON,
             tint = if (controller.isDark) Color(0xFFFFD36E) else IosColors.LabelPrimary,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(17.dp)
         )
     }
 }
 
 /**
- * Cápsula flotante Liquid Glass (estilo barra de controles iOS 26) que agrupa acciones
- * rápidas con separadores finos y sin multiplicar tarjetas en la cabecera.
+ * Cápsula flotante Liquid Glass (estilo barra de controles iOS 26) con borde hairline `0.45.dp`.
  */
 @Composable
 fun NexoGlassActionCapsule(
@@ -502,15 +500,14 @@ fun NexoGlassActionCapsule(
 ) {
     Row(
         modifier = modifier
-            .height(42.dp)
-            .glassCard(shape = RoundedCornerShape(50), elevation = 5.dp)
-            .padding(horizontal = 4.dp),
+            .height(38.dp)
+            .glassPillButton(shape = RoundedCornerShape(50))
+            .padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Alternar Modo Oscuro / Claro
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onToggleTheme),
             contentAlignment = Alignment.Center
@@ -518,21 +515,20 @@ fun NexoGlassActionCapsule(
             NexoVectorGlyph(
                 glyph = if (isDark) NexoGlyph.SUN else NexoGlyph.MOON,
                 tint = if (isDark) Color(0xFFFFD36E) else IosColors.LabelPrimary,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
 
         Box(
             modifier = Modifier
-                .width(0.6.dp)
-                .height(16.dp)
+                .width(0.45.dp)
+                .height(14.dp)
                 .background(IosColors.BorderSubtle)
         )
 
-        // Actualizar día
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .clickable(enabled = !isSyncing, onClick = onSyncClick),
             contentAlignment = Alignment.Center
@@ -540,30 +536,29 @@ fun NexoGlassActionCapsule(
             if (isSyncing) {
                 CircularProgressIndicator(
                     color = IosColors.SystemBlue,
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp
+                    modifier = Modifier.size(15.dp),
+                    strokeWidth = 1.8.dp
                 )
             } else {
                 Icon(
                     imageVector = syncIcon,
                     contentDescription = "Actualizar día",
                     tint = IosColors.LabelPrimary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
 
         Box(
             modifier = Modifier
-                .width(0.6.dp)
-                .height(16.dp)
+                .width(0.45.dp)
+                .height(14.dp)
                 .background(IosColors.BorderSubtle)
         )
 
-        // Cerrar Sesión
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onLogoutClick),
             contentAlignment = Alignment.Center
@@ -571,15 +566,77 @@ fun NexoGlassActionCapsule(
             Icon(
                 imageVector = logoutIcon,
                 contentDescription = "Cerrar Sesión",
-                tint = IosColors.SystemRed.copy(alpha = 0.88f),
-                modifier = Modifier.size(18.dp)
+                tint = IosColors.SystemRed.copy(alpha = 0.85f),
+                modifier = Modifier.size(17.dp)
             )
         }
     }
 }
 
 /**
- * Botón circular Liquid Glass con micro-escala táctil.
+ * Botón píldora Liquid Glass reutilizable (translúcido puro o con tinte sutil, borde `0.45.dp`).
+ */
+@Composable
+fun NexoGlassButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tintColor: Color? = null,
+    textColor: Color = tintColor ?: IosColors.LabelPrimary,
+    leadingIcon: ImageVector? = null,
+    height: Dp = 44.dp
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
+        label = "glass_pill_btn_scale"
+    )
+
+    Box(
+        modifier = modifier
+            .scale(scale)
+            .height(height)
+            .glassPillButton(tintColor = tintColor, shape = RoundedCornerShape(50))
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (enabled) textColor else textColor.copy(alpha = 0.45f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = TextStyle(
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (enabled) textColor else textColor.copy(alpha = 0.45f)
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Botón circular Liquid Glass con borde `0.45.dp`.
  */
 @Composable
 fun NexoGlassCircleButton(
@@ -588,7 +645,7 @@ fun NexoGlassCircleButton(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
+    size: Dp = 38.dp,
     enabled: Boolean = true,
     isLoading: Boolean = false
 ) {
@@ -604,7 +661,7 @@ fun NexoGlassCircleButton(
         modifier = modifier
             .scale(scale)
             .size(size)
-            .glassCard(shape = CircleShape, elevation = 4.dp)
+            .glassPillButton(shape = CircleShape)
             .clickable(
                 enabled = enabled && !isLoading,
                 interactionSource = interactionSource,
@@ -616,15 +673,15 @@ fun NexoGlassCircleButton(
         if (isLoading) {
             CircularProgressIndicator(
                 color = tint,
-                modifier = Modifier.size(17.dp),
-                strokeWidth = 2.dp
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 1.8.dp
             )
         } else {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -641,28 +698,32 @@ fun NexoStatusPill(
     showDot: Boolean = false,
     filled: Boolean = false
 ) {
-    val containerColor = if (filled) accentColor else accentColor.copy(alpha = if (IosColors.isDark) 0.20f else 0.12f)
+    val containerColor = if (filled) {
+        accentColor.copy(alpha = 0.90f)
+    } else {
+        accentColor.copy(alpha = if (IosColors.isDark) 0.18f else 0.11f)
+    }
     val contentColor = if (filled) Color.White else accentColor
 
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(containerColor)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (showDot) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(5.5.dp)
                     .background(contentColor, CircleShape)
             )
         }
         Text(
             text = text,
             style = TextStyle(
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor
             ).tabular(),
@@ -673,7 +734,7 @@ fun NexoStatusPill(
 }
 
 /**
- * Botón CTA principal Liquid Glass.
+ * Botón CTA principal Liquid Glass en formato píldora con menisco especular y borde `0.5.dp`.
  */
 @Composable
 fun NexoPrimaryButton(
@@ -689,23 +750,23 @@ fun NexoPrimaryButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !isLoading) 0.98f else 1f,
+        targetValue = if (isPressed && enabled && !isLoading) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
         label = "primary_btn_scale"
     )
 
-    val effectiveStart = if (enabled) accentStart else accentStart.copy(alpha = 0.45f)
-    val effectiveEnd = if (enabled) accentEnd else accentEnd.copy(alpha = 0.45f)
+    val effectiveStart = if (enabled) accentStart else accentStart.copy(alpha = 0.42f)
+    val effectiveEnd = if (enabled) accentEnd else accentEnd.copy(alpha = 0.42f)
 
     Box(
         modifier = modifier
             .scale(scale)
             .fillMaxWidth()
-            .height(52.dp)
+            .height(50.dp)
             .glassTintedButton(
                 accentStart = effectiveStart,
                 accentEnd = effectiveEnd,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(50)
             )
             .clickable(
                 enabled = enabled && !isLoading,
@@ -718,26 +779,26 @@ fun NexoPrimaryButton(
         if (isLoading) {
             CircularProgressIndicator(
                 color = Color.White,
-                strokeWidth = 2.2.dp,
-                modifier = Modifier.size(20.dp)
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(19.dp)
             )
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 if (leadingIcon != null) {
                     Icon(
                         imageVector = leadingIcon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
                 Text(
                     text = text,
                     style = TextStyle(
-                        fontSize = 15.5.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                         letterSpacing = 0.1.sp
@@ -749,7 +810,7 @@ fun NexoPrimaryButton(
 }
 
 /**
- * Campo de texto cristalino minimalista adaptable a Modo Claro y Modo Oscuro.
+ * Campo de texto cristalino minimalista con borde hairline `0.45.dp`.
  */
 @Composable
 fun NexoGlassInputField(
@@ -765,28 +826,28 @@ fun NexoGlassInputField(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val dark = IosColors.isDark
-    val shape = RoundedCornerShape(15.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     val containerBg = when {
-        dark && isFocused -> Color(0x26FFFFFF)
-        dark -> Color(0x14FFFFFF)
-        isFocused -> Color(0xDEFFFFFF)
-        else -> Color(0x8CFFFFFF)
+        dark && isFocused -> Color(0x21FFFFFF)
+        dark -> Color(0x10FFFFFF)
+        isFocused -> Color(0xB8FFFFFF)
+        else -> Color(0x61FFFFFF)
     }
     val borderColor = when {
-        isFocused -> IosColors.SystemBlue.copy(alpha = 0.85f)
+        isFocused -> IosColors.SystemBlue.copy(alpha = 0.78f)
         dark -> Color(0x24FFFFFF)
-        else -> Color(0xB8FFFFFF)
+        else -> Color(0xA6FFFFFF)
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(50.dp)
             .clip(shape)
             .background(containerBg)
             .border(
-                width = if (isFocused) 1.2.dp else 0.8.dp,
+                width = if (isFocused) 0.9.dp else IosDimensions.GlassHairlineBorder,
                 color = borderColor,
                 shape = shape
             )
@@ -797,9 +858,9 @@ fun NexoGlassInputField(
             imageVector = leadingIcon,
             contentDescription = null,
             tint = if (isFocused) IosColors.SystemBlue else IosColors.LabelTertiary,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(11.dp))
         Box(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterStart
@@ -808,7 +869,7 @@ fun NexoGlassInputField(
                 Text(
                     text = placeholder,
                     style = TextStyle(
-                        fontSize = 15.sp,
+                        fontSize = 14.5.sp,
                         color = IosColors.LabelTertiary,
                         fontWeight = FontWeight.Normal
                     )
@@ -821,7 +882,7 @@ fun NexoGlassInputField(
                 visualTransformation = visualTransformation,
                 cursorBrush = SolidColor(IosColors.SystemBlue),
                 textStyle = TextStyle(
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = IosColors.LabelPrimary
                 ),
@@ -840,7 +901,7 @@ fun NexoGlassInputField(
 }
 
 /**
- * Banner minimalista de cola segura offline (Outbox 1 por 1), adaptable a Claro/Oscuro.
+ * Banner minimalista de cola segura offline con botón píldora Liquid Glass.
  */
 @Composable
 fun NexoOfflineOutboxBanner(
@@ -864,35 +925,28 @@ fun NexoOfflineOutboxBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .glassCard(
-                shape = RoundedCornerShape(20.dp),
-                elevation = 4.dp
-            )
-            .border(
-                width = 1.dp,
-                color = accentColor.copy(alpha = 0.42f),
-                shape = RoundedCornerShape(20.dp)
-            )
+            .glassCard(shape = RoundedCornerShape(22.dp))
+            .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
             .clickable { onOpenDetails() }
-            .padding(horizontal = 15.dp, vertical = 12.dp),
+            .padding(horizontal = 15.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(7.dp)
                     .background(accentColor, CircleShape)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = labelText,
                     style = TextStyle(
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = IosColors.LabelPrimary
                     ).tabular(),
@@ -900,42 +954,29 @@ fun NexoOfflineOutboxBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Cola segura 1 a 1 · Toca para detalle",
+                    text = "Cola segura 1 a 1",
                     style = TextStyle(
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         color = IosColors.LabelTertiary
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
             }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(accentColor.copy(alpha = if (IosColors.isDark) 0.24f else 0.14f))
-                .clickable {
-                    if (pendingOutboxCount > 0) onSyncNow() else onOpenDetails()
-                }
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = if (pendingOutboxCount > 0) "Sincronizar" else "Revisar",
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accentColor
-                )
-            )
-        }
+        NexoGlassButton(
+            text = if (pendingOutboxCount > 0) "Sincronizar" else "Revisar",
+            tintColor = accentColor,
+            height = 34.dp,
+            onClick = { if (pendingOutboxCount > 0) onSyncNow() else onOpenDetails() }
+        )
     }
 }
 
 /**
- * Tarjeta Hero Bento Liquid Glass: translucidez pura con halo refractivo sutil (sin bloque opaco).
+ * Tarjeta Hero Bento Liquid Glass con botón píldora cristalino táctil integrado.
  */
 @Composable
 fun NexoBentoHeroTile(
@@ -944,6 +985,7 @@ fun NexoBentoHeroTile(
     glyph: NexoGlyph,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    actionLabel: String = "Abrir",
     badgeText: String? = null,
     isLocked: Boolean = false
 ) {
@@ -955,15 +997,9 @@ fun NexoBentoHeroTile(
         label = "bento_hero_scale"
     )
 
-    val dark = IosColors.isDark
     val effectiveAccent = if (isLocked) IosColors.LabelTertiary else IosColors.SystemBlue
-    val lensBg = if (isLocked) {
-        if (dark) Color(0x12FFFFFF) else Color(0x4DFFFFFF)
-    } else {
-        effectiveAccent.copy(alpha = if (dark) 0.20f else 0.11f)
-    }
 
-    Row(
+    Column(
         modifier = modifier
             .scale(scale)
             .fillMaxWidth()
@@ -977,80 +1013,103 @@ fun NexoBentoHeroTile(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(lensBg)
-                .border(
-                    width = 0.8.dp,
-                    color = if (isLocked) IosColors.BorderSubtle else effectiveAccent.copy(alpha = 0.28f),
-                    shape = CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            NexoVectorGlyph(
-                glyph = glyph,
-                tint = effectiveAccent,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Text(
-                    text = title,
-                    style = TextStyle(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isLocked) IosColors.LabelSecondary else IosColors.LabelPrimary,
-                        letterSpacing = (-0.3).sp
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                NexoVectorGlyph(
+                    glyph = glyph,
+                    tint = effectiveAccent,
+                    modifier = Modifier.size(26.dp)
                 )
-                if (!badgeText.isNullOrBlank()) {
-                    NexoStatusPill(
-                        text = badgeText,
-                        accentColor = effectiveAccent,
-                        showDot = false
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = TextStyle(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isLocked) IosColors.LabelSecondary else IosColors.LabelPrimary,
+                                letterSpacing = (-0.3).sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!badgeText.isNullOrBlank()) {
+                            NexoStatusPill(
+                                text = badgeText,
+                                accentColor = effectiveAccent,
+                                showDot = false
+                            )
+                        }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = IosColors.LabelSecondary
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            Text(
-                text = subtitle,
-                style = TextStyle(
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = IosColors.LabelSecondary
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
 
-        Icon(
-            imageVector = if (isLocked) Icons.Default.Lock else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = IosColors.LabelTertiary,
-            modifier = Modifier.size(if (isLocked) 16.dp else 20.dp)
-        )
+            Spacer(modifier = Modifier.width(10.dp))
+
+            if (isLocked) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = IosColors.LabelTertiary,
+                    modifier = Modifier.size(16.dp)
+                )
+            } else {
+                // Botón píldora Liquid Glass táctil dentro del Hero
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .glassPillButton(tintColor = IosColors.SystemBlue, shape = RoundedCornerShape(50))
+                        .padding(start = 13.dp, end = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = IosColors.SystemBlue
+                        )
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = IosColors.SystemBlue,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
 /**
- * Celda modular Bento Grid ultra-minimalista: cristal puro, lente circular delicado,
- * tipografía limpia y acento cromático solo donde comunica significado.
+ * Celda modular Bento Grid ultra-minimalista: ícono limpio directo sobre el cristal
+ * (sin cajas interiores), borde hairline `0.45.dp` y botón píldora opcional en modo ancho.
  */
 @Composable
 fun NexoBentoTile(
@@ -1070,18 +1129,12 @@ fun NexoBentoTile(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
+        targetValue = if (isPressed) 0.965f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 550f),
         label = "bento_tile_scale"
     )
 
-    val dark = IosColors.isDark
     val effectiveIconTint = if (isLocked) IosColors.LabelTertiary else accentColor
-    val lensBg = if (isLocked) {
-        if (dark) Color(0x10FFFFFF) else Color(0x45FFFFFF)
-    } else {
-        if (dark) Color(0x1AFFFFFF) else Color(0x80FFFFFF)
-    }
 
     if (isWide) {
         Row(
@@ -1098,24 +1151,15 @@ fun NexoBentoTile(
                     indication = null,
                     onClick = onClick
                 )
-                .padding(horizontal = 18.dp, vertical = 17.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(lensBg)
-                    .border(0.75.dp, IosColors.BorderSeparator, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                NexoVectorGlyph(
-                    glyph = glyph,
-                    tint = effectiveIconTint,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
+            NexoVectorGlyph(
+                glyph = glyph,
+                tint = effectiveIconTint,
+                modifier = Modifier.size(24.dp)
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -1135,7 +1179,7 @@ fun NexoBentoTile(
                 Text(
                     text = subtitle,
                     style = TextStyle(
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Normal,
                         color = IosColors.LabelTertiary
                     ),
@@ -1149,7 +1193,7 @@ fun NexoBentoTile(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = IosColors.LabelTertiary,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             } else if (!badgeText.isNullOrBlank()) {
                 NexoStatusPill(
@@ -1159,19 +1203,26 @@ fun NexoBentoTile(
                     filled = badgeFilled
                 )
             } else {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = IosColors.LabelTertiary,
-                    modifier = Modifier.size(19.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .glassPillButton(shape = CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = IosColors.LabelSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
             }
         }
     } else {
         Column(
             modifier = modifier
                 .scale(scale)
-                .defaultMinSize(minHeight = 142.dp)
+                .defaultMinSize(minHeight = 132.dp)
                 .glassBentoCard(
                     accentColor = accentColor,
                     isLocked = isLocked,
@@ -1182,7 +1233,7 @@ fun NexoBentoTile(
                     indication = null,
                     onClick = onClick
                 )
-                .padding(16.dp),
+                .padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -1190,27 +1241,18 @@ fun NexoBentoTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(lensBg)
-                        .border(0.75.dp, IosColors.BorderSeparator, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    NexoVectorGlyph(
-                        glyph = glyph,
-                        tint = effectiveIconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                NexoVectorGlyph(
+                    glyph = glyph,
+                    tint = effectiveIconTint,
+                    modifier = Modifier.size(24.dp)
+                )
 
                 if (isLocked) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = IosColors.LabelTertiary.copy(alpha = 0.8f),
-                        modifier = Modifier.size(15.dp)
+                        tint = IosColors.LabelTertiary.copy(alpha = 0.75f),
+                        modifier = Modifier.size(14.dp)
                     )
                 } else if (!badgeText.isNullOrBlank()) {
                     NexoStatusPill(
@@ -1222,7 +1264,7 @@ fun NexoBentoTile(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -1254,7 +1296,7 @@ fun NexoBentoTile(
 }
 
 /**
- * Barra superior Liquid Glass unificada para las pantallas internas de NEXO by TDB.
+ * Barra superior Liquid Glass unificada para pantallas internas.
  */
 @Composable
 fun NexoTopBar(
@@ -1276,7 +1318,7 @@ fun NexoTopBar(
             contentDescription = "Volver",
             icon = Icons.AutoMirrored.Filled.ArrowBack,
             tint = IosColors.LabelPrimary,
-            size = 40.dp
+            size = 38.dp
         )
 
         Column(
@@ -1286,7 +1328,7 @@ fun NexoTopBar(
             Text(
                 text = title,
                 style = TextStyle(
-                    fontSize = 18.sp,
+                    fontSize = 17.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = IosColors.LabelPrimary,
                     letterSpacing = (-0.3).sp

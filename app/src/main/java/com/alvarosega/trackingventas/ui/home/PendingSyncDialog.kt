@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,17 +29,14 @@ import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
 import com.alvarosega.trackingventas.data.local.entity.SyncOutboxStatus
 import com.alvarosega.trackingventas.data.local.entity.SyncOutboxType
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.IosDimensions
+import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
 import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
 import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
 import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.glassPillButton
 import com.alvarosega.trackingventas.ui.theme.tabular
 
-/**
- * Modal "Pendientes de sincronizar":
- * - Muestra todos los registros en cola segura (`PENDING`) y los rechazados por validación (`FAILED_VALIDATION` HTTP 422).
- * - Nunca borra silenciosamente un registro: muestra el error exacto devuelto por el servidor y permite reintentar.
- * - Incluye botón "Sincronizar ahora" con política `ExistingWorkPolicy.KEEP` (1 por 1, anti-saturación).
- */
 @Composable
 fun PendingSyncDialog(
     items: List<SyncOutboxEntity>,
@@ -60,11 +56,14 @@ fun PendingSyncDialog(
                 .heightIn(max = 620.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .background(IosColors.DialogGlassSurface)
-                .border(1.dp, IosColors.GlassStrongBorderGradient, RoundedCornerShape(28.dp))
+                .border(
+                    IosDimensions.GlassHairlineBorder,
+                    IosColors.GlassStrongBorderGradient,
+                    RoundedCornerShape(28.dp)
+                )
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-            // Cabecera
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -74,10 +73,10 @@ fun PendingSyncDialog(
                     Text(
                         text = "Pendientes",
                         style = TextStyle(
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = IosColors.LabelPrimary,
-                            letterSpacing = (-0.3).sp
+                            letterSpacing = (-0.25).sp
                         )
                     )
                     val subtitle = buildString {
@@ -94,10 +93,8 @@ fun PendingSyncDialog(
 
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(IosColors.CardSurfaceSubtle)
-                        .border(0.75.dp, IosColors.BorderSeparator, CircleShape)
+                        .size(32.dp)
+                        .glassPillButton(shape = CircleShape)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
@@ -105,14 +102,13 @@ fun PendingSyncDialog(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Cerrar",
                         tint = IosColors.LabelSecondary,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            // Aviso informativo compacto
             Text(
-                text = "Cola segura 1 por 1: tus registros y fotos permanecen guardados en el dispositivo hasta confirmarse en servidor.",
+                text = "Cola segura 1 por 1: tus registros y fotos permanecen guardados hasta confirmarse en servidor.",
                 style = TextStyle(
                     fontSize = 12.sp,
                     color = IosColors.LabelSecondary,
@@ -120,7 +116,6 @@ fun PendingSyncDialog(
                 )
             )
 
-            // Lista de registros
             if (items.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -150,29 +145,17 @@ fun PendingSyncDialog(
                 }
             }
 
-            // Acciones inferiores
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(0.38f)
-                        .height(48.dp)
-                        .glassCard(shape = RoundedCornerShape(15.dp))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Cerrar",
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = IosColors.LabelPrimary
-                        )
-                    )
-                }
+                NexoGlassButton(
+                    text = "Cerrar",
+                    onClick = onDismiss,
+                    height = 46.dp,
+                    modifier = Modifier.weight(0.38f)
+                )
 
                 NexoPrimaryButton(
                     text = "Sincronizar",
@@ -181,7 +164,7 @@ fun PendingSyncDialog(
                     leadingIcon = Icons.Default.Refresh,
                     modifier = Modifier
                         .weight(0.62f)
-                        .height(48.dp)
+                        .height(46.dp)
                 )
             }
         }
@@ -211,7 +194,11 @@ private fun OutboxItemCard(
                     Modifier
                         .clip(RoundedCornerShape(18.dp))
                         .background(IosColors.SystemRedLight)
-                        .border(0.9.dp, IosColors.SystemRed.copy(alpha = 0.40f), RoundedCornerShape(18.dp))
+                        .border(
+                            IosDimensions.GlassHairlineBorder,
+                            IosColors.SystemRed.copy(alpha = 0.45f),
+                            RoundedCornerShape(18.dp)
+                        )
                 } else {
                     Modifier.glassCard(shape = RoundedCornerShape(18.dp))
                 }
@@ -295,22 +282,12 @@ private fun OutboxItemCard(
             )
 
             if (isValidationError) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(IosColors.SystemBlue)
-                        .clickable { onRetry() }
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = "Reintentar",
-                        style = TextStyle(
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                    )
-                }
+                NexoGlassButton(
+                    text = "Reintentar",
+                    tintColor = IosColors.SystemBlue,
+                    height = 30.dp,
+                    onClick = onRetry
+                )
             }
         }
     }
