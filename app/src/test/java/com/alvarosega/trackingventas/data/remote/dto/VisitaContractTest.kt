@@ -18,23 +18,26 @@ class VisitaContractTest {
     private val gson = Gson()
 
     @Test
-    fun parsesVisitaClienteDetalleAndMergesIntoPinEntity() {
+    fun parsesVisitaClienteDetalleWithoutDuplicateClienteAndNullableEmptyFields() {
+        // Verifica que se eliminó el campo duplicado 'cliente'
+        val fieldNames = VisitaClienteDetalleDto::class.java.declaredFields.map { it.name }.toSet()
+        assertFalse("No debe declarar el duplicado 'cliente'", fieldNames.contains("cliente"))
+
         val json = """
             {
               "cliente_id": 12345,
               "nombre": "TIENDA DOÑA MARIA",
-              "cliente": "TIENDA DOÑA MARIA",
               "ruta": "TDB 7A",
               "estado": "Activo",
-              "tipo_negocio": "TDB A",
-              "zona": "ZONA SUR",
+              "tipo_negocio": null,
+              "zona": null,
               "direccion": "AV. PRINCIPAL 123",
-              "referencia": "FRENTE A LA PLAZA",
-              "contacto": "MARIA",
-              "telefono": "",
+              "referencia": null,
+              "contacto": null,
+              "telefono": null,
               "celular": "70012345",
-              "nombre_factura": "MARIA PEREZ",
-              "nit": "1234567",
+              "nombre_factura": null,
+              "nit": null,
               "latitud": -16.4839,
               "longitud": -68.2089,
               "dias_visita": ["Lunes", "Jueves"],
@@ -47,7 +50,11 @@ class VisitaContractTest {
 
         val dto = gson.fromJson(json, VisitaClienteDetalleDto::class.java)
         assertEquals(12345L, dto.clienteId)
-        assertEquals("TIENDA DOÑA MARIA", dto.cliente)
+        assertEquals("TIENDA DOÑA MARIA", dto.nombre)
+        assertEquals(null, dto.tipoNegocio)
+        assertEquals(null, dto.zona)
+        assertEquals(null, dto.telefono)
+        assertEquals(null, dto.nit)
         assertEquals(listOf("Lunes", "Jueves"), dto.diasVisita)
         assertTrue(dto.hasDoubleVisit())
 
@@ -68,6 +75,82 @@ class VisitaContractTest {
         assertEquals("70012345", merged.celular)
         assertEquals("day", merged.status)
         assertFalse(merged.isVisited)
+    }
+
+    @Test
+    fun parsesUltimasVisitasUsingEstadoAndEvidencesPhotoUrl() {
+        val itemFields = UltimaVisitaItem::class.java.declaredFields.map { it.name }.toSet()
+        assertFalse("No debe declarar el duplicado 'tipo'", itemFields.contains("tipo"))
+        assertFalse("No debe declarar 'photoUrl' a nivel raíz", itemFields.contains("photoUrl"))
+
+        val evFields = UltimaVisitaEvidenceDto::class.java.declaredFields.map { it.name }.toSet()
+        assertFalse("No debe declarar 'photoPath' dentro de evidences", evFields.contains("photoPath"))
+
+        val json = """
+            {
+              "status": "success",
+              "cliente_id": 12345,
+              "cliente": "TIENDA DOÑA MARIA",
+              "ruta": "TDB 7A",
+              "total": 2,
+              "limit": 4,
+              "visitas": [
+                {
+                  "fecha": "2026-12-26",
+                  "hora": "09:15",
+                  "fecha_hora": "2026-12-26 09:15:00",
+                  "estado": "PREVENTA",
+                  "motivo": null,
+                  "comentario": "Pedido OK",
+                  "monto": 250.5,
+                  "vendedor": "JUAN",
+                  "ruta": "TDB 7A",
+                  "origen": "APP",
+                  "evidences": [
+                    {
+                      "id": 101,
+                      "activity_type": "EXHIBICION_POP",
+                      "photo_url": "https://alvarosega.com/storage/visitas/ev1.jpg",
+                      "captured_at": "2026-12-26 09:14:10",
+                      "audit_status": "APROBADO"
+                    },
+                    {
+                      "id": 102,
+                      "activity_type": "MARCAPRECIOS",
+                      "photo_url": "https://alvarosega.com/storage/visitas/ev2.jpg",
+                      "captured_at": "2026-12-26 09:14:40",
+                      "audit_status": "PENDIENTE"
+                    }
+                  ]
+                },
+                {
+                  "fecha": "2026-12-19",
+                  "hora": "10:00",
+                  "fecha_hora": "2026-12-19 10:00:00",
+                  "estado": "VENTA ERP",
+                  "monto": 180.0,
+                  "origen": "ERP",
+                  "evidences": null
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val resp = gson.fromJson(json, UltimasVisitasResponse::class.java)
+        assertEquals(2, resp.visitas.size)
+
+        val appVisit = resp.visitas[0]
+        assertEquals("PREVENTA", appVisit.estado)
+        assertEquals(2, appVisit.validEvidences().size)
+        assertEquals("https://alvarosega.com/storage/visitas/ev1.jpg", appVisit.primaryPhotoUrl())
+        assertEquals(101L, appVisit.validEvidences()[0].id)
+        assertEquals("EXHIBICION_POP", appVisit.validEvidences()[0].activityType)
+        assertEquals("APROBADO", appVisit.validEvidences()[0].auditStatus)
+
+        val erpVisit = resp.visitas[1]
+        assertEquals("VENTA ERP", erpVisit.estado)
+        assertTrue(erpVisit.validEvidences().isEmpty())
+        assertEquals(null, erpVisit.primaryPhotoUrl())
     }
 
     @Test

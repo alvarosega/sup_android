@@ -3,6 +3,7 @@ package com.alvarosega.trackingventas.ui.tracking
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alvarosega.trackingventas.data.local.MapDailyCacheManager
 import com.alvarosega.trackingventas.data.local.dao.PlanRuteoDao
 import com.alvarosega.trackingventas.data.local.dao.VisitaDao
 import com.alvarosega.trackingventas.data.local.entity.PlanRuteoEntity
@@ -11,7 +12,9 @@ import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.WorkdayStatusResponseDto
+import com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto
 import com.alvarosega.trackingventas.data.remote.dto.PlanRuteoDto
+import com.alvarosega.trackingventas.data.remote.dto.PuntoDto
 import com.alvarosega.trackingventas.data.remote.dto.findDoubleVisitClientIds
 import com.alvarosega.trackingventas.data.remote.dto.toEntity
 import com.alvarosega.trackingventas.data.time.ServerTimeManager
@@ -54,6 +57,7 @@ class MainMapViewModel @Inject constructor(
     private val authApiService: AuthApiService,
     private val authRepository: com.alvarosega.trackingventas.data.repository.AuthRepository,
     private val moduleConfigManager: com.alvarosega.trackingventas.data.local.ModuleConfigManager,
+    private val mapDailyCacheManager: MapDailyCacheManager,
     private val sessionPreferences: SessionPreferences,
     private val serverTimeManager: ServerTimeManager
 ) : ViewModel() {
@@ -118,7 +122,7 @@ class MainMapViewModel @Inject constructor(
     fun toggleShowAllClients() {
         val next = !_showAllClients.value
         _showAllClients.value = next
-        syncPlanRuteo(showAll = next)
+        syncPlanRuteo(showAll = next, forceRefresh = false)
     }
 
     fun loadClientDetail(clientId: Long, forceRefresh: Boolean = false) {
@@ -215,33 +219,52 @@ class MainMapViewModel @Inject constructor(
     private val _isRefreshingGps = MutableStateFlow(false)
     val isRefreshingGps: StateFlow<Boolean> = _isRefreshingGps.asStateFlow()
 
-    private val _routeBoundary = MutableStateFlow<com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto?>(null)
-    val routeBoundary: StateFlow<com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto?> = _routeBoundary.asStateFlow()
+    private val _routeBoundary = MutableStateFlow<FronteraRutaDto?>(null)
+    val routeBoundary: StateFlow<FronteraRutaDto?> = _routeBoundary.asStateFlow()
 
-    fun fetchFronteraRuta(rutaOpcional: String? = null) {
+    /**
+     * Descarga la frontera oficial de la ruta 1 vez al día (caché local diario por YYYY-MM-DD y ruta),
+     * o inmediatamente si [forceRefresh] es true (aprovechando ETag / 304 Not Modified de OkHttp).
+     */
+    fun fetchFronteraRuta(rutaOpcional: String? = null, forceRefresh: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
+            val todayDate = serverTimeManager.getBoliviaDate()
+            val targetRoute = rutaOpcional ?: sessionPreferences.activeRoute.value.ifBlank { null }
+
+            if (!forceRefresh) {
+                val cached = mapDailyCacheManager.getFronteraForDate(todayDate, targetRoute)
+                if (cached != null) {
+                    _routeBoundary.value = if (cached.hasBoundary) cached.frontera else null
+                    Log.d(
+                        "FRONTERA_DEBUG",
+                        "Frontera reutilizada desde caché diario ($todayDate, ruta=$targetRoute, puntos=${cached.frontera?.puntos?.size ?: 0})"
+                    )
+                    return@launch
+                }
+            }
+
             try {
-                val targetRoute = rutaOpcional ?: sessionPreferences.activeRoute.value.ifBlank { null }
                 val response = visitaApiService.getFronteraRuta(targetRoute)
                 Log.d("FRONTERA_DEBUG", "getFronteraRuta HTTP Code: ${response.code()}")
                 when {
                     response.code() == 404 -> {
-                        // Ruta sin frontera oficial registrada en dim_fronteras_rutas: manejo silencioso sin dibujar polígono
+                        // Ruta sin frontera oficial registrada en dim_fronteras_rutas: manejo silencioso y cacheado para el día
                         _routeBoundary.value = null
+                        mapDailyCacheManager.saveFronteraForDate(todayDate, targetRoute, null)
                         Log.d("FRONTERA_DEBUG", "Ruta sin frontera oficial (404); no se dibujará polígono en el mapa.")
                     }
                     response.isSuccessful && response.body() != null -> {
                         val rawJson = response.body()!!.string()
-                        Log.d("FRONTERA_DEBUG", "Frontera JSON recibido: $rawJson")
+                        Log.d("FRONTERA_DEBUG", "Frontera JSON recibido (${rawJson.length} chars)")
 
                         val gson = Gson()
                         val parsedDto = try {
                             if (rawJson.trim().startsWith("[")) {
-                                val listType = object : com.google.gson.reflect.TypeToken<List<com.alvarosega.trackingventas.data.remote.dto.PuntoDto>>() {}.type
-                                val points: List<com.alvarosega.trackingventas.data.remote.dto.PuntoDto> = gson.fromJson(rawJson, listType) ?: emptyList()
-                                com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto(puntos = points)
+                                val listType = object : com.google.gson.reflect.TypeToken<List<PuntoDto>>() {}.type
+                                val points: List<PuntoDto> = gson.fromJson(rawJson, listType) ?: emptyList()
+                                FronteraRutaDto(puntos = points)
                             } else {
-                                gson.fromJson(rawJson, com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto::class.java)
+                                gson.fromJson(rawJson, FronteraRutaDto::class.java)
                             }
                         } catch (e: Exception) {
                             Log.e("FRONTERA_DEBUG", "Error parseando JSON de frontera", e)
@@ -250,35 +273,38 @@ class MainMapViewModel @Inject constructor(
 
                         if (parsedDto != null && parsedDto.puntos.size >= 3) {
                             _routeBoundary.value = parsedDto
-                            Log.d("FRONTERA_DEBUG", "Frontera procesada exitosamente con ${parsedDto.puntos.size} puntos")
+                            mapDailyCacheManager.saveFronteraForDate(todayDate, targetRoute, parsedDto)
+                            Log.d("FRONTERA_DEBUG", "Frontera guardada en caché diario con ${parsedDto.puntos.size} puntos")
                         } else {
                             _routeBoundary.value = null
+                            mapDailyCacheManager.saveFronteraForDate(todayDate, targetRoute, null)
                             Log.w("FRONTERA_DEBUG", "Frontera vacía o sin suficientes puntos válidos en el JSON")
                         }
                     }
                     else -> {
-                        _routeBoundary.value = null
                         val err = response.errorBody()?.string()
                         Log.w("FRONTERA_DEBUG", "Error HTTP ${response.code()} consultando frontera de ruta: $err")
                     }
                 }
             } catch (e: Exception) {
-                _routeBoundary.value = null
-                Log.w("FRONTERA_DEBUG", "Excepción consultando frontera de ruta; se continúa sin polígono", e)
+                Log.w("FRONTERA_DEBUG", "Excepción consultando frontera de ruta; se mantiene estado/caché actual", e)
             }
         }
     }
 
     init {
-        refreshAppModules()
-        checkWorkdayStatus()
-        syncPlanRuteo()
-        fetchFronteraRuta()
+        refreshAppModules(forceRefresh = false)
+        checkWorkdayStatus(forceRefresh = false)
+        syncPlanRuteo(forceRefresh = false)
+        fetchFronteraRuta(forceRefresh = false)
         forceRefreshGps()
     }
 
-    fun refreshAppModules() {
+    fun refreshAppModules(forceRefresh: Boolean = true) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (!forceRefresh && moduleConfigManager.activeModules.value.isNotEmpty()) {
+                return@launch
+            }
             authRepository.syncAppModules()
         }
     }
@@ -287,10 +313,22 @@ class MainMapViewModel @Inject constructor(
         return moduleConfigManager.isModuleActive(code)
     }
 
-    fun checkWorkdayStatus() {
+    /**
+     * Consulta GET /api/workday/status una sola vez al abrir la app o cuando cambia la fecha del día,
+     * a menos que [forceRefresh] sea true (botón manual de recarga).
+     * El resto del día evalúa localmente [start_time, end_time] con 0 tráfico de red.
+     */
+    fun checkWorkdayStatus(forceRefresh: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
+            val todayDate = serverTimeManager.getBoliviaDate()
+            refreshLocalWorkdaySchedule()
+
+            if (!forceRefresh && !sessionPreferences.shouldFetchWorkdayStatus(todayDate)) {
+                Log.d("WORKDAY_DEBUG", "Horario laboral reutilizado desde caché local ($todayDate); sin petición HTTP.")
+                return@launch
+            }
+
             try {
-                refreshAppModules()
                 val response = authApiService.getWorkdayStatus()
                 Log.d("WORKDAY_DEBUG", "getWorkdayStatus HTTP Code: ${response.code()}")
                 if (response.isSuccessful && response.body() != null) {
@@ -301,7 +339,7 @@ class MainMapViewModel @Inject constructor(
                             "isWorkingDay=${status.isWorkingDay}, horario=${status.startTime}-${status.endTime}, " +
                             "date=${status.workDate}"
                     )
-                    sessionPreferences.saveWorkdayStatus(status)
+                    sessionPreferences.saveWorkdayStatus(status, fetchedDate = todayDate)
                 } else {
                     refreshLocalWorkdaySchedule()
                 }
@@ -313,7 +351,7 @@ class MainMapViewModel @Inject constructor(
     }
 
     /**
-     * Reevalúa localmente la habilitación automática usando start_time / end_time en caché.
+     * Reevalúa localmente la habilitación automática usando [start_time, end_time] en caché.
      * Retorna true si hubo un cambio de estado (ej. cruce de hora de inicio o cierre).
      */
     fun refreshLocalWorkdaySchedule(): Boolean {
@@ -359,20 +397,73 @@ class MainMapViewModel @Inject constructor(
         _selectedFilter.value = filter
     }
 
+    /**
+     * Descarga el Plan de Ruteo (`GET /api/plan-ruteo` o `?todos=1`) 1 vez al día por ruta y modo,
+     * reutilizando el caché local/memoria al navegar entre pantallas.
+     * Solo consulta la red si cambió el día, no hay caché local o [forceRefresh] es true
+     * (donde OkHttp enviará If-None-Match y aprovechará 304 Not Modified).
+     */
     fun syncPlanRuteo(
         showAll: Boolean = _showAllClients.value,
-        clearDetailCache: Boolean = false
+        clearDetailCache: Boolean = false,
+        forceRefresh: Boolean = false
     ) {
         syncPlanJob?.cancel()
         syncPlanJob = viewModelScope.launch(Dispatchers.IO) {
-            _isLoadingClients.value = true
+            val todayDate = serverTimeManager.getBoliviaDate()
+            val routeName = sessionPreferences.activeRoute.value
             val todosParam = if (showAll) 1 else null
-            Log.d("SYNC_DEBUG", "Iniciando GET api/plan-ruteo (todos=$todosParam)...")
+
+            // 1. Intentar reutilizar caché local diario (memoria + JSON en disco) sin peticiones HTTP
+            if (!forceRefresh && !clearDetailCache) {
+                val cachedDtos = mapDailyCacheManager.getPlanRuteoForDate(todayDate, routeName, showAll)
+                if (cachedDtos != null) {
+                    val cachedDayDtos = mapDailyCacheManager.getPlanRuteoForDate(todayDate, routeName, showAll = false)
+                    if (cachedDayDtos != null) {
+                        dayClientIds = cachedDayDtos.map { it.clienteId.toLong() }.toSet()
+                        hasLoadedDayClientIds = true
+                    } else if (!showAll) {
+                        dayClientIds = cachedDtos.map { it.clienteId.toLong() }.toSet()
+                        hasLoadedDayClientIds = true
+                    }
+
+                    val existingInRoom = planRuteoDao.getAllClientsDirect()
+                    if (!mapDailyCacheManager.isRoomSyncedFor(todayDate, routeName, showAll) ||
+                        (cachedDtos.isNotEmpty() && existingInRoom.isEmpty())
+                    ) {
+                        persistPlanDtosToRoom(
+                            dtos = cachedDtos,
+                            routeName = routeName,
+                            showAll = showAll,
+                            clearDetailCache = false
+                        )
+                        mapDailyCacheManager.markRoomSyncedFor(todayDate, routeName, showAll)
+                    }
+
+                    Log.d(
+                        "SYNC_DEBUG",
+                        "Plan de ruteo reutilizado desde caché diario ($todayDate, todos=$todosParam, pines=${cachedDtos.size}); 0 peticiones HTTP."
+                    )
+                    return@launch
+                }
+            }
+
+            // 2. Descargar desde backend (OkHttp aprovechará ETag / 304 Not Modified automáticamente)
+            _isLoadingClients.value = true
+            Log.d("SYNC_DEBUG", "Iniciando GET api/plan-ruteo (todos=$todosParam, forceRefresh=$forceRefresh)...")
             try {
+                // Reutilizar dayClientIds desde caché diario si ya se descargó hoy
+                if (showAll && !forceRefresh && !hasLoadedDayClientIds) {
+                    mapDailyCacheManager.getPlanRuteoForDate(todayDate, routeName, showAll = false)?.let { cachedDay ->
+                        dayClientIds = cachedDay.map { it.clienteId.toLong() }.toSet()
+                        hasLoadedDayClientIds = true
+                    }
+                }
+
                 var responsePlan: retrofit2.Response<List<PlanRuteoDto>>
                 var dayDtosOptional: retrofit2.Response<List<PlanRuteoDto>>? = null
 
-                if (showAll && (!hasLoadedDayClientIds || clearDetailCache)) {
+                if (showAll && (!hasLoadedDayClientIds || clearDetailCache || forceRefresh)) {
                     coroutineScope {
                         val allDeferred = async { visitaApiService.getPlanRuteo(todos = 1) }
                         val dayDeferred = async {
@@ -390,42 +481,33 @@ class MainMapViewModel @Inject constructor(
                 }
 
                 if (dayDtosOptional?.isSuccessful == true && dayDtosOptional?.body() != null) {
-                    dayClientIds = dayDtosOptional!!.body()!!.map { it.clienteId.toLong() }.toSet()
+                    val dayList = dayDtosOptional!!.body()!!
+                    dayClientIds = dayList.map { it.clienteId.toLong() }.toSet()
                     hasLoadedDayClientIds = true
+                    mapDailyCacheManager.savePlanRuteoForDate(todayDate, routeName, showAll = false, pins = dayList)
                 }
 
                 Log.d("SYNC_DEBUG", "GET api/plan-ruteo?todos=$todosParam HTTP: ${responsePlan.code()}")
 
                 if (responsePlan.isSuccessful && responsePlan.body() != null) {
                     val dtos = responsePlan.body()!!
-                    val routeName = sessionPreferences.activeRoute.value
-
-                    val doubleVisitIds = dtos.findDoubleVisitClientIds()
-                    sessionPreferences.saveDoubleVisitClientIds(doubleVisitIds)
-                    Log.d("SYNC_DEBUG", "Clientes con doble día de visita (doble_visita=true): ${doubleVisitIds.size}")
+                    mapDailyCacheManager.savePlanRuteoForDate(todayDate, routeName, showAll = showAll, pins = dtos)
 
                     if (!showAll) {
                         dayClientIds = dtos.map { it.clienteId.toLong() }.toSet()
                         hasLoadedDayClientIds = true
                     }
 
-                    val entities = dtos.map { dto ->
-                        val isToday = !showAll || dayClientIds.contains(dto.clienteId.toLong())
-                        dto.toEntity(route = routeName).copy(
-                            status = if (isToday) "day" else "referencial"
-                        )
-                    }
-                    val uniqueEntities = entities.distinctBy { it.clientId }
+                    val count = persistPlanDtosToRoom(
+                        dtos = dtos,
+                        routeName = routeName,
+                        showAll = showAll,
+                        clearDetailCache = clearDetailCache
+                    )
+                    mapDailyCacheManager.markRoomSyncedFor(todayDate, routeName, showAll)
+                    Log.d("SYNC_DEBUG", "Pines ligeros guardados en Room y caché diario: $count (todos=$todosParam, hoy=${dayClientIds.size})")
 
-                    val unsyncedVisitedIds = visitaDao.getUnsyncedVisitedClientIds().toSet()
-                    if (clearDetailCache) {
-                        _clientDetails.value = emptyMap()
-                        planRuteoDao.clearPlanRuteo()
-                    }
-                    planRuteoDao.refreshPreservingVisited(uniqueEntities, unsyncedVisitedIds)
-                    Log.d("SYNC_DEBUG", "Pines ligeros guardados en Room: ${uniqueEntities.size} (todos=$todosParam, hoy=${dayClientIds.size})")
-
-                    if (uniqueEntities.isEmpty()) {
+                    if (count == 0) {
                         _statusMessage.value = if (showAll) {
                             "No se encontraron clientes activos en la ruta"
                         } else {
@@ -444,12 +526,39 @@ class MainMapViewModel @Inject constructor(
             }
         }
     }
+
+    private suspend fun persistPlanDtosToRoom(
+        dtos: List<PlanRuteoDto>,
+        routeName: String,
+        showAll: Boolean,
+        clearDetailCache: Boolean
+    ): Int {
+        val doubleVisitIds = dtos.findDoubleVisitClientIds()
+        sessionPreferences.saveDoubleVisitClientIds(doubleVisitIds)
+
+        val entities = dtos.map { dto ->
+            val isToday = !showAll || dayClientIds.contains(dto.clienteId.toLong())
+            dto.toEntity(route = routeName).copy(
+                status = if (isToday) "day" else "referencial"
+            )
+        }
+        val uniqueEntities = entities.distinctBy { it.clientId }
+
+        val unsyncedVisitedIds = visitaDao.getUnsyncedVisitedClientIds().toSet()
+        if (clearDetailCache) {
+            _clientDetails.value = emptyMap()
+            planRuteoDao.clearPlanRuteo()
+        }
+        planRuteoDao.refreshPreservingVisited(uniqueEntities, unsyncedVisitedIds)
+        return uniqueEntities.size
+    }
+
     fun isGpsEnabled(): Boolean = locationClient.isGpsEnabled()
 
     fun logout(onComplete: () -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // Llama a POST /api/logout antes de limpiar el token, detiene WorkManager y borra sesión local
+                // Llama a POST /api/logout antes de limpiar el token, detiene WorkManager y borra sesión/cachés locales
                 authRepository.logout()
             } finally {
                 try {

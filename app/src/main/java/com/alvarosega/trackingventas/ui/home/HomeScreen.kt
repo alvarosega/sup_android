@@ -107,7 +107,7 @@ fun HomeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                viewModel.checkWorkdayStatus()
+                viewModel.checkWorkdayStatus(forceRefresh = false)
                 rechazosViewModel.fetchPreventasPendientes()
                 pizarraViewModel.fetchPizarraResumen()
                 SyncScheduler.enqueueAllPendingSyncs(context)
@@ -126,21 +126,15 @@ fun HomeScreen(
         }
     }
 
-    // Consumo mínimo de batería: solo corre mientras la pantalla está en primer plano (STARTED).
-    // Reloj local y validación de horario cada 60s (0 red); consulta HTTP GET /api/workday/status cada 5 min
-    // o de inmediato si la hora local cruza start_time / end_time.
+    // Consumo mínimo de datos y batería: evalúa localmente [start_time, end_time] cada 60s (0 red).
+    // Solo consulta GET /api/workday/status si cambia la fecha del día (sin polling repetitivo).
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var minutesElapsed = 0
             while (true) {
                 delay(60.seconds)
                 pizarraViewModel.refreshCurrentTime()
-                val crossedBoundary = viewModel.refreshLocalWorkdaySchedule()
-                minutesElapsed++
-                if (crossedBoundary || minutesElapsed >= 5) {
-                    minutesElapsed = 0
-                    viewModel.checkWorkdayStatus()
-                }
+                viewModel.refreshLocalWorkdaySchedule()
+                viewModel.checkWorkdayStatus(forceRefresh = false)
             }
         }
     }
@@ -264,9 +258,10 @@ fun HomeScreen(
                             .size(42.dp)
                             .glassCard(shape = CircleShape)
                             .clickable {
-                                viewModel.refreshAppModules()
-                                viewModel.syncPlanRuteo()
-                                viewModel.checkWorkdayStatus()
+                                viewModel.refreshAppModules(forceRefresh = true)
+                                viewModel.syncPlanRuteo(forceRefresh = true)
+                                viewModel.fetchFronteraRuta(forceRefresh = true)
+                                viewModel.checkWorkdayStatus(forceRefresh = true)
                                 rechazosViewModel.fetchPreventasPendientes()
                                 pizarraViewModel.fetchPizarraResumen()
                                 SyncScheduler.enqueueAllPendingSyncs(context)

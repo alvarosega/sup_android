@@ -122,15 +122,20 @@ class VisitaSyncWorker(
                     continue
                 }
 
-                // Garantizar compresión <= 300 KB en cada evidencia antes de construir el multipart 1:N
-                validEvidences.forEach { (_, photoFile) ->
-                    ExifMetadataHelper.ensureUploadSize(photoFile)
+                // Comprimir cada evidencia en JPEG 75% (archivo temporal) antes de construir el multipart 1:N
+                val preparedEvidences = validEvidences.map { (evidenceMeta, originalFile) ->
+                    Triple(
+                        evidenceMeta,
+                        originalFile,
+                        ExifMetadataHelper.prepareUploadPhoto(applicationContext.cacheDir, originalFile)
+                    )
                 }
 
-                val totalKb = validEvidences.sumOf { (_, f) -> f.length() } / 1024
-                Log.d(TAG, "Enviando visita ID ${visita.id} (uuid=${visita.uuid}) con ${validEvidences.size} evidencia(s) ($totalKb KB)")
+                val uploadPairs = preparedEvidences.map { (meta, _, prepared) -> meta to prepared.file }
+                val totalKb = uploadPairs.sumOf { (_, f) -> f.length() } / 1024
+                Log.d(TAG, "Enviando visita ID ${visita.id} (uuid=${visita.uuid}) con ${uploadPairs.size} evidencia(s) ($totalKb KB)")
 
-                val multipartBody = buildVisitaMultipartBody(visita, validEvidences)
+                val multipartBody = buildVisitaMultipartBody(visita, uploadPairs)
 
                 val response = try {
                     SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = true) {
@@ -140,10 +145,13 @@ class VisitaSyncWorker(
                     Log.w(TAG, "Error de red/timeout subiendo visita ${visita.id}: ${e.message}")
                     hitTransientError = true
                     break
+                } finally {
+                    // Eliminar siempre los archivos temporales comprimidos una vez enviada la petición
+                    preparedEvidences.forEach { (_, _, prepared) -> prepared.cleanup() }
                 }
 
                 val code = response.code()
-                Log.d(TAG, "storeVisita ID ${visita.id} (${validEvidences.size} evidencias, $totalKb KB) HTTP $code")
+                Log.d(TAG, "storeVisita ID ${visita.id} (${uploadPairs.size} evidencias, $totalKb KB) HTTP $code")
 
                 when {
                     SyncUploadCoordinator.isUnauthorized(code) -> {
@@ -151,14 +159,14 @@ class VisitaSyncWorker(
                         return@withContext Result.failure()
                     }
                     SyncUploadCoordinator.isSuccessOrDuplicate(code) -> {
-                        validEvidences.forEach { (_, photoFile) ->
+                        preparedEvidences.forEach { (_, originalFile, _) ->
                             try {
-                                if (photoFile.exists()) photoFile.delete()
+                                if (originalFile.exists()) originalFile.delete()
                             } catch (_: Exception) {
                             }
                         }
                         visitaDao.markAsSynced(visita.id)
-                        Log.d(TAG, "Visita local ${visita.id} sincronizada completamente con ${validEvidences.size} evidencia(s).")
+                        Log.d(TAG, "Visita local ${visita.id} sincronizada completamente con ${uploadPairs.size} evidencia(s).")
                     }
                     SyncUploadCoordinator.shouldPauseAndRetry(code) -> {
                         val retryAfter = response.headers()["Retry-After"]

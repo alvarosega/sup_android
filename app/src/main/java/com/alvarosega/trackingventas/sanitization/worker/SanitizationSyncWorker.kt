@@ -67,27 +67,36 @@ class SanitizationSyncWorker(
                 }
 
                 val photoParts = mutableListOf<MultipartBody.Part>()
+                val preparedPhotos = mutableListOf<ExifMetadataHelper.PreparedUploadPhoto>()
+                val originalFiles = mutableListOf<File>()
                 for (path in photoPaths) {
                     val file = File(path)
                     if (file.exists()) {
-                        ExifMetadataHelper.ensureUploadSize(file)
-                        val requestFile = file.asRequestBody("image/jpeg".toMediaTypeOrNull())
-                        val part = MultipartBody.Part.createFormData("photos[]", file.name, requestFile)
+                        val prepared = ExifMetadataHelper.prepareUploadPhoto(applicationContext.cacheDir, file)
+                        preparedPhotos.add(prepared)
+                        originalFiles.add(file)
+                        val requestFile = prepared.file.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                        val part = MultipartBody.Part.createFormData("photos[]", prepared.uploadFileName, requestFile)
                         photoParts.add(part)
                     }
                 }
 
-                val response = SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = photoParts.isNotEmpty()) {
-                    apiService.uploadAudit(
-                        clientId = clientIdPart,
-                        auditStatus = statusPart,
-                        latitude = latPart,
-                        longitude = lonPart,
-                        accuracy = accPart,
-                        comments = commentsPart,
-                        auditedAt = auditedAtPart,
-                        photos = photoParts
-                    )
+                val response = try {
+                    SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = photoParts.isNotEmpty()) {
+                        apiService.uploadAudit(
+                            clientId = clientIdPart,
+                            auditStatus = statusPart,
+                            latitude = latPart,
+                            longitude = lonPart,
+                            accuracy = accPart,
+                            comments = commentsPart,
+                            auditedAt = auditedAtPart,
+                            photos = photoParts
+                        )
+                    }
+                } finally {
+                    // Eliminar siempre los archivos temporales comprimidos una vez enviada la petición
+                    preparedPhotos.forEach { it.cleanup() }
                 }
 
                 val code = response.code()
@@ -98,6 +107,12 @@ class SanitizationSyncWorker(
                     }
                     SyncUploadCoordinator.isSuccessOrDuplicate(code) -> {
                         clientAuditDao.markAsSynced(listOf(audit.id))
+                        originalFiles.forEach { f ->
+                            try {
+                                if (f.exists()) f.delete()
+                            } catch (_: Exception) {
+                            }
+                        }
                     }
                     SyncUploadCoordinator.shouldPauseAndRetry(code) -> {
                         Log.w("SanitizationSyncWorker", "Servidor ocupado ($code). Pausando lote.")

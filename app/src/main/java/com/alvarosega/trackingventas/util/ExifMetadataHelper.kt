@@ -11,6 +11,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -18,14 +19,123 @@ import kotlin.math.roundToInt
 object ExifMetadataHelper {
 
     private const val TAG = "PHOTO_COMPRESS"
+    private const val UPLOAD_TMP_DIR_NAME = "upload_compressed_tmp"
+    private const val MAX_ORIGINAL_TRY_LONG_SIDE_PX = 1920
     private const val MAX_LONG_SIDE_PX = 1280
     private const val FALLBACK_LONG_SIDE_PX = 960
-    private const val INITIAL_JPEG_QUALITY = 75
-    private const val DEFAULT_MAX_UPLOAD_BYTES = 280_000L
+    const val JPEG_UPLOAD_QUALITY = 75
+    const val DEFAULT_MAX_UPLOAD_BYTES = 380_000L // Objetivo ~250–400 KB por foto
+
+    private val PRESERVED_EXIF_TAGS = listOf(
+        ExifInterface.TAG_GPS_LATITUDE,
+        ExifInterface.TAG_GPS_LATITUDE_REF,
+        ExifInterface.TAG_GPS_LONGITUDE,
+        ExifInterface.TAG_GPS_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_DATESTAMP,
+        ExifInterface.TAG_GPS_TIMESTAMP,
+        ExifInterface.TAG_USER_COMMENT
+    )
 
     /**
-     * Corrige orientación EXIF, redimensiona (lado mayor <= 1280px), comprime garantizando
-     * <= [maxBytes] (~120-280 KB) e inyecta los metadatos EXIF oficiales sellados con el
+     * Resultado de preparar una imagen para subida multipart.
+     * Si [isTempFile] es true, el archivo temporal DEBE eliminarse con [cleanup] al terminar la petición HTTP.
+     */
+    data class PreparedUploadPhoto(
+        val file: File,
+        val uploadFileName: String,
+        val isTempFile: Boolean
+    ) {
+        fun cleanup() {
+            if (isTempFile) {
+                try {
+                    if (file.exists()) {
+                        file.delete()
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Comprime localmente [sourceFile] en un archivo JPEG temporal (calidad 75%, orientación EXIF
+     * respetada, sin recorte ni deformación y manteniendo las dimensiones originales siempre que
+     * quepa dentro de [maxBytes] ~250–400 KB; si supera el presupuesto, escala proporcionalmente).
+     *
+     * El archivo temporal se crea en `<cacheDir>/upload_compressed_tmp/` y el caller debe invocar
+     * [PreparedUploadPhoto.cleanup] en un bloque `finally` una vez enviada la petición.
+     */
+    fun prepareUploadPhoto(
+        cacheDir: File,
+        sourceFile: File,
+        quality: Int = JPEG_UPLOAD_QUALITY,
+        maxBytes: Long = DEFAULT_MAX_UPLOAD_BYTES
+    ): PreparedUploadPhoto {
+        val uploadName = ensureJpgExtension(sourceFile.name)
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) {
+            return PreparedUploadPhoto(sourceFile, uploadName, isTempFile = false)
+        }
+
+        val beforeBytes = sourceFile.length()
+        val tmpDir = File(cacheDir, UPLOAD_TMP_DIR_NAME).apply { mkdirs() }
+        cleanupStaleTempFiles(tmpDir)
+
+        val tempFile = File(tmpDir, "upload_${UUID.randomUUID()}.jpg")
+        return try {
+            val preservedTags = readPreservedExifTags(sourceFile)
+            val orientation = readExifOrientation(sourceFile)
+
+            // Si ya es un JPEG con orientación normal y dentro del presupuesto (ej. ya comprimido en captura),
+            // crea copia temporal limpia o re-comprime a calidad 75% solo si hace falta.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+            val width = bounds.outWidth
+            val height = bounds.outHeight
+            if (width <= 0 || height <= 0) {
+                tempFile.delete()
+                return PreparedUploadPhoto(sourceFile, uploadName, isTempFile = false)
+            }
+
+            if (isJpegFile(sourceFile) &&
+                orientation == ExifInterface.ORIENTATION_NORMAL &&
+                beforeBytes <= maxBytes
+            ) {
+                sourceFile.copyTo(tempFile, overwrite = true)
+                Log.d(
+                    TAG,
+                    "prepareUploadPhoto ${sourceFile.name}: ya optimizada (${beforeBytes / 1024} KB, ${width}x${height})"
+                )
+                return PreparedUploadPhoto(tempFile, uploadName, isTempFile = true)
+            }
+
+            val compressed = compressSourceIntoTarget(
+                sourceFile = sourceFile,
+                targetFile = tempFile,
+                maxBytes = maxBytes,
+                jpegQuality = quality
+            )
+            if (!compressed || !tempFile.exists() || tempFile.length() <= 0L) {
+                tempFile.delete()
+                return PreparedUploadPhoto(sourceFile, uploadName, isTempFile = false)
+            }
+
+            applyPreservedExifTags(tempFile, preservedTags)
+            Log.d(
+                TAG,
+                "prepareUploadPhoto ${sourceFile.name}: ${beforeBytes / 1024} KB -> ${tempFile.length() / 1024} KB (calidad $quality%)"
+            )
+            PreparedUploadPhoto(tempFile, uploadName, isTempFile = true)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error preparando foto comprimida temporal para ${sourceFile.name}", t)
+            if (tempFile.exists()) tempFile.delete()
+            ensureUploadSize(sourceFile, maxBytes)
+            PreparedUploadPhoto(sourceFile, uploadName, isTempFile = false)
+        }
+    }
+
+    /**
+     * Corrige orientación EXIF, comprime en JPEG 75% (preservando proporción exacta sin recorte ni
+     * deformación, objetivo ~250–400 KB) e inyecta metadatos EXIF oficiales sellados con el
      * timestamp del servidor y las coordenadas GPS.
      */
     fun compressAndInjectMetadata(
@@ -42,7 +152,7 @@ object ExifMetadataHelper {
             val compressed = compressFileToBudget(
                 photoFile = photoFile,
                 maxBytes = maxBytes,
-                initialQuality = INITIAL_JPEG_QUALITY
+                initialQuality = JPEG_UPLOAD_QUALITY
             )
             if (!compressed) {
                 Log.w(TAG, "No se pudo decodificar ${photoFile.name} (${beforeBytes / 1024} KB)")
@@ -94,48 +204,33 @@ object ExifMetadataHelper {
     }
 
     /**
-     * Red de seguridad previa al envío al servidor: si una foto acumulada offline o de galería
-     * pesa más de [maxBytes], la corrige de orientación y la reduce iterativamente hasta quedar
-     * <= [maxBytes], preservando los metadatos EXIF existentes.
+     * Red de seguridad in-place: si una foto acumulada offline o de galería supera [maxBytes]
+     * o tiene orientación EXIF rotada, la normaliza y comprime en JPEG calidad 75% preservando EXIF.
      */
     fun ensureUploadSize(photoFile: File, maxBytes: Long = DEFAULT_MAX_UPLOAD_BYTES) {
-        if (!photoFile.exists() || photoFile.length() <= maxBytes) return
+        if (!photoFile.exists()) return
+        val orientation = readExifOrientation(photoFile)
+        if (photoFile.length() <= maxBytes &&
+            orientation == ExifInterface.ORIENTATION_NORMAL &&
+            isJpegFile(photoFile)
+        ) {
+            return
+        }
 
         val beforeBytes = photoFile.length()
         try {
-            // Preservar metadatos EXIF críticos antes de recomprimir (la orientación se hornea en el bitmap)
-            val existingExif = try { ExifInterface(photoFile.absolutePath) } catch (_: Exception) { null }
-            val preservedTags = listOf(
-                ExifInterface.TAG_GPS_LATITUDE,
-                ExifInterface.TAG_GPS_LATITUDE_REF,
-                ExifInterface.TAG_GPS_LONGITUDE,
-                ExifInterface.TAG_GPS_LONGITUDE_REF,
-                ExifInterface.TAG_GPS_DATESTAMP,
-                ExifInterface.TAG_GPS_TIMESTAMP,
-                ExifInterface.TAG_USER_COMMENT
-            ).mapNotNull { tag ->
-                existingExif?.getAttribute(tag)?.let { tag to it }
-            }
-
+            val preservedTags = readPreservedExifTags(photoFile)
             val compressed = compressFileToBudget(
                 photoFile = photoFile,
                 maxBytes = maxBytes,
-                initialQuality = 72
+                initialQuality = JPEG_UPLOAD_QUALITY
             )
             if (!compressed) {
                 Log.w(TAG, "ensureUploadSize no pudo decodificar ${photoFile.name} (${beforeBytes / 1024} KB)")
                 return
             }
 
-            val newExif = ExifInterface(photoFile.absolutePath)
-            newExif.setAttribute(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL.toString()
-            )
-            preservedTags.forEach { (tag, value) ->
-                newExif.setAttribute(tag, value)
-            }
-            newExif.saveAttributes()
+            applyPreservedExifTags(photoFile, preservedTags)
 
             Log.d(
                 TAG,
@@ -151,46 +246,102 @@ object ExifMetadataHelper {
         maxBytes: Long,
         initialQuality: Int
     ): Boolean {
-        val primaryBitmap = decodeScaledAndOriented(photoFile, MAX_LONG_SIDE_PX) ?: return false
+        val tmpFile = File(photoFile.parentFile, "${photoFile.name}.tmp")
+        return try {
+            val ok = compressSourceIntoTarget(
+                sourceFile = photoFile,
+                targetFile = tmpFile,
+                maxBytes = maxBytes,
+                jpegQuality = initialQuality
+            )
+            if (ok && tmpFile.exists() && tmpFile.length() > 0L) {
+                if (!tmpFile.renameTo(photoFile)) {
+                    tmpFile.inputStream().use { input ->
+                        FileOutputStream(photoFile).use { output ->
+                            input.copyTo(output)
+                            output.flush()
+                        }
+                    }
+                    tmpFile.delete()
+                }
+                true
+            } else {
+                false
+            }
+        } finally {
+            if (tmpFile.exists()) {
+                tmpFile.delete()
+            }
+        }
+    }
+
+    /**
+     * Comprime [sourceFile] hacia [targetFile] respetando la orientación EXIF y sin recortar ni
+     * deformar. Intenta primero conservar dimensiones originales a calidad [jpegQuality] (75%) si
+     * la imagen no excede [MAX_ORIGINAL_TRY_LONG_SIDE_PX]; si supera [maxBytes], escala
+     * proporcionalmente manteniendo la relación de aspecto exacta.
+     */
+    private fun compressSourceIntoTarget(
+        sourceFile: File,
+        targetFile: File,
+        maxBytes: Long,
+        jpegQuality: Int
+    ): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+        val originalMaxSide = max(bounds.outWidth, bounds.outHeight)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+
+        // 1. Si las dimensiones originales son manejables, intenta conservar exactamente width x height a calidad 75%
+        if (originalMaxSide <= MAX_ORIGINAL_TRY_LONG_SIDE_PX) {
+            val originalOriented = decodeScaledAndOriented(sourceFile, maxLongSidePx = null)
+            if (originalOriented != null) {
+                try {
+                    writeJpeg(originalOriented, targetFile, jpegQuality)
+                    if (targetFile.length() in 1L..maxBytes) {
+                        return true
+                    }
+                } finally {
+                    originalOriented.recycle()
+                }
+            }
+        }
+
+        // 2. Escala proporcionalmente (sin recorte ni deformación) y comprime a calidad 75% (con fallback suave)
+        val primaryBitmap = decodeScaledAndOriented(sourceFile, MAX_LONG_SIDE_PX) ?: return false
         try {
             writeCompressedWithBudget(
                 bitmap = primaryBitmap,
-                targetFile = photoFile,
+                targetFile = targetFile,
                 maxBytes = maxBytes,
-                qualitySteps = listOf(initialQuality, 64, 54, 45)
+                qualitySteps = listOf(jpegQuality, 65, 55)
             )
         } finally {
             primaryBitmap.recycle()
         }
 
-        // Segundo pase con menor resolución si la escena tiene textura extrema y aún supera maxBytes
-        if (photoFile.length() > maxBytes) {
-            val smallerBitmap = decodeScaledAndOriented(photoFile, FALLBACK_LONG_SIDE_PX)
+        // 3. Segundo pase proporcional si la textura es extrema y aún supera maxBytes
+        if (targetFile.length() > maxBytes) {
+            val smallerBitmap = decodeScaledAndOriented(sourceFile, FALLBACK_LONG_SIDE_PX)
             if (smallerBitmap != null) {
                 try {
                     writeCompressedWithBudget(
                         bitmap = smallerBitmap,
-                        targetFile = photoFile,
+                        targetFile = targetFile,
                         maxBytes = maxBytes,
-                        qualitySteps = listOf(65, 52, 42)
+                        qualitySteps = listOf(jpegQuality, 60, 50)
                     )
                 } finally {
                     smallerBitmap.recycle()
                 }
             }
         }
-        return true
+
+        return targetFile.exists() && targetFile.length() > 0L
     }
 
-    private fun decodeScaledAndOriented(photoFile: File, maxLongSidePx: Int): Bitmap? {
-        val orientation = try {
-            ExifInterface(photoFile.absolutePath).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL
-            )
-        } catch (_: Exception) {
-            ExifInterface.ORIENTATION_NORMAL
-        }
+    private fun decodeScaledAndOriented(photoFile: File, maxLongSidePx: Int?): Bitmap? {
+        val orientation = readExifOrientation(photoFile)
 
         val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(photoFile.absolutePath, boundsOptions)
@@ -200,8 +351,10 @@ object ExifMetadataHelper {
 
         val maxDim = max(originalWidth, originalHeight)
         var sampleSize = 1
-        while ((maxDim / sampleSize) > maxLongSidePx * 2) {
-            sampleSize *= 2
+        if (maxLongSidePx != null) {
+            while ((maxDim / sampleSize) > maxLongSidePx * 2) {
+                sampleSize *= 2
+            }
         }
 
         var decoded: Bitmap? = null
@@ -224,6 +377,10 @@ object ExifMetadataHelper {
         val orientedBitmap = applyExifOrientation(baseBitmap, orientation)
         if (orientedBitmap != baseBitmap) {
             baseBitmap.recycle()
+        }
+
+        if (maxLongSidePx == null) {
+            return orientedBitmap
         }
 
         val currentMaxSide = max(orientedBitmap.width, orientedBitmap.height)
@@ -262,39 +419,100 @@ object ExifMetadataHelper {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
+    private fun writeJpeg(bitmap: Bitmap, targetFile: File, quality: Int) {
+        FileOutputStream(targetFile).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            out.flush()
+        }
+    }
+
     private fun writeCompressedWithBudget(
         bitmap: Bitmap,
         targetFile: File,
         maxBytes: Long,
         qualitySteps: List<Int>
     ) {
-        val tmpFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
-        try {
-            for (quality in qualitySteps) {
-                FileOutputStream(tmpFile).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                    out.flush()
-                }
-                if (tmpFile.length() <= maxBytes) {
-                    break
-                }
+        for (quality in qualitySteps) {
+            writeJpeg(bitmap, targetFile, quality)
+            if (targetFile.length() <= maxBytes) {
+                break
             }
+        }
+    }
 
-            if (tmpFile.exists() && tmpFile.length() > 0L) {
-                if (!tmpFile.renameTo(targetFile)) {
-                    tmpFile.inputStream().use { input ->
-                        FileOutputStream(targetFile).use { output ->
-                            input.copyTo(output)
-                            output.flush()
-                        }
-                    }
-                    tmpFile.delete()
+    private fun readExifOrientation(photoFile: File): Int {
+        return try {
+            ExifInterface(photoFile.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+    }
+
+    private fun readPreservedExifTags(photoFile: File): List<Pair<String, String>> {
+        val existingExif = try {
+            ExifInterface(photoFile.absolutePath)
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return PRESERVED_EXIF_TAGS.mapNotNull { tag ->
+            existingExif.getAttribute(tag)?.let { tag to it }
+        }
+    }
+
+    private fun applyPreservedExifTags(targetFile: File, preservedTags: List<Pair<String, String>>) {
+        try {
+            val newExif = ExifInterface(targetFile.absolutePath)
+            newExif.setAttribute(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL.toString()
+            )
+            preservedTags.forEach { (tag, value) ->
+                newExif.setAttribute(tag, value)
+            }
+            newExif.saveAttributes()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun isJpegFile(file: File): Boolean {
+        return try {
+            file.inputStream().use { input ->
+                val header = ByteArray(3)
+                val read = input.read(header)
+                read == 3 &&
+                    header[0] == 0xFF.toByte() &&
+                    header[1] == 0xD8.toByte() &&
+                    header[2] == 0xFF.toByte()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun ensureJpgExtension(fileName: String): String {
+        val trimmed = fileName.trim().ifBlank { "photo.jpg" }
+        val lower = trimmed.lowercase(Locale.US)
+        return if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            trimmed
+        } else {
+            val dotIdx = trimmed.lastIndexOf('.')
+            val base = if (dotIdx > 0) trimmed.substring(0, dotIdx) else trimmed
+            "$base.jpg"
+        }
+    }
+
+    private fun cleanupStaleTempFiles(tmpDir: File) {
+        try {
+            val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
+            tmpDir.listFiles()?.forEach { f ->
+                if (f.isFile && f.lastModified() < cutoff) {
+                    f.delete()
                 }
             }
-        } finally {
-            if (tmpFile.exists()) {
-                tmpFile.delete()
-            }
+        } catch (_: Exception) {
         }
     }
 

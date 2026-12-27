@@ -1656,16 +1656,17 @@ private fun UltimasVisitasCronologicoSection(
 
             else -> {
                 val latestPhotoVisit = remember(visitas) {
-                    visitas.firstOrNull { !it.photoUrl.isNullOrBlank() }
+                    visitas.firstOrNull { !it.primaryPhotoUrl().isNullOrBlank() }
                 }
+                val latestPhotoUrl = latestPhotoVisit?.primaryPhotoUrl()
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Top
                 ) {
-                    // Miniatura fija de la última foto registrada
-                    if (latestPhotoVisit != null) {
+                    // Miniatura fija de la última foto registrada (desde evidences[i].photo_url)
+                    if (latestPhotoVisit != null && !latestPhotoUrl.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
                                 .width(72.dp)
@@ -1674,7 +1675,7 @@ private fun UltimasVisitasCronologicoSection(
                                 .clickable { onVisitaClick(latestPhotoVisit) }
                         ) {
                             AsyncImage(
-                                model = latestPhotoVisit.photoUrl,
+                                model = latestPhotoUrl,
                                 contentDescription = "Última foto de visita",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -1810,7 +1811,7 @@ private fun UltimasVisitasCronologicoSection(
                                             .padding(horizontal = 6.dp, vertical = 3.dp)
                                     ) {
                                         Text(
-                                            text = item.estado.ifBlank { item.tipo.ifBlank { "Sin estado" } },
+                                            text = item.estado.ifBlank { "Sin estado" },
                                             style = TextStyle(
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -1856,7 +1857,7 @@ private fun UltimasVisitasCronologicoSection(
                                             )
                                         }
 
-                                        if (!item.photoUrl.isNullOrBlank()) {
+                                        if (!item.primaryPhotoUrl().isNullOrBlank()) {
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Box(
                                                 modifier = Modifier
@@ -1935,17 +1936,62 @@ private fun UltimaVisitaDetailDialog(
                 }
             }
 
-            if (!visita.photoUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = visita.photoUrl,
-                    contentDescription = "Foto de visita",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 160.dp, max = 300.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Black.copy(alpha = 0.08f))
-                )
+            val validEvidences = remember(visita) { visita.validEvidences() }
+            if (validEvidences.size == 1) {
+                val singleEv = validEvidences.first()
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AsyncImage(
+                        model = singleEv.photoUrl,
+                        contentDescription = singleEv.activityType ?: "Foto de visita",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 160.dp, max = 300.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.Black.copy(alpha = 0.08f))
+                    )
+                    singleEv.activityType?.takeIf { it.isNotBlank() }?.let { act ->
+                        Text(
+                            text = act.replace('_', ' '),
+                            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = IosLabelSecondary)
+                        )
+                    }
+                }
+            } else if (validEvidences.size > 1) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(validEvidences) { idx, ev ->
+                        Column(
+                            modifier = Modifier.width(220.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AsyncImage(
+                                model = ev.photoUrl,
+                                contentDescription = ev.activityType ?: "Evidencia ${idx + 1}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(210.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.Black.copy(alpha = 0.08f))
+                            )
+                            val meta = listOfNotNull(
+                                ev.activityType?.takeIf { it.isNotBlank() }?.replace('_', ' '),
+                                ev.auditStatus?.takeIf { it.isNotBlank() }
+                            ).joinToString(" • ")
+                            if (meta.isNotBlank()) {
+                                Text(
+                                    text = meta,
+                                    style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = IosLabelSecondary),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Row(
@@ -1960,7 +2006,7 @@ private fun UltimaVisitaDetailDialog(
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = visita.estado.ifBlank { visita.tipo },
+                        text = visita.estado.ifBlank { "Sin estado" },
                         style = TextStyle(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alvarosega.trackingventas.R
 import com.alvarosega.trackingventas.data.remote.dto.RutaAvanceResponseDto
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
@@ -207,8 +209,17 @@ fun PizarraScreen(
                         )
                     }
 
-                    // 2. INDICADORES DE DESEMPEÑO (8 TARJETAS CON NOMBRES, PONDERACIONES Y GRÁFICOS VARIADOS)
+                    // 2. INDICADORES DE DESEMPEÑO (8 TARJETAS CON TÍTULOS LOCALES EN strings.xml)
                     if (kpis != null) {
+                        val kpi1Title = stringResource(R.string.kpi1_horario_title)
+                        val kpi2Title = stringResource(R.string.kpi2_visitas_title)
+                        val kpi3Title = stringResource(R.string.kpi3_objetivo_title)
+                        val kpi4Title = stringResource(R.string.kpi4_efectividad_title)
+                        val kpi5Title = stringResource(R.string.kpi5_compra_minima_title)
+                        val kpi6Title = stringResource(R.string.kpi6_reposicion_title)
+                        val kpi7Title = stringResource(R.string.kpi7_ampliacion_title)
+                        val kpi8Title = stringResource(R.string.kpi8_covers_title)
+
                         val visualKpis = buildList {
                             // 1. Horario (10)
                             kpis.kpi1Horario?.let { k ->
@@ -229,7 +240,7 @@ fun PizarraScreen(
                                 }
                                 add(
                                     VisualKpiItem(
-                                        titulo = "1. Horario ($peso)",
+                                        titulo = "$kpi1Title ($peso)",
                                         puntosLabel = "${k.puntos ?: 0}/$peso",
                                         accentColor = color,
                                         chartStyle = KpiChartStyle.ANALOG_CLOCK,
@@ -271,7 +282,7 @@ fun PizarraScreen(
                                 val pctFmt = formatCleanPct(pctPonderado)
                                 add(
                                     VisualKpiItem(
-                                        titulo = "2. Visitas ($peso)",
+                                        titulo = "$kpi2Title ($peso)",
                                         puntosLabel = "${k.puntos ?: 0}/$peso",
                                         accentColor = if (pctPonderado >= 100.0) IosSystemGreen else if (pctPonderado >= 70.0) IosSystemAmber else IosSystemRed,
                                         chartStyle = KpiChartStyle.DUAL_VISIT_RINGS,
@@ -294,7 +305,7 @@ fun PizarraScreen(
                                 val cuota = k.cuotaDiaria ?: 0.0
                                 add(
                                     VisualKpiItem(
-                                        titulo = "3. Objetivo Diario ($peso)",
+                                        titulo = "$kpi3Title ($peso)",
                                         puntosLabel = "${k.puntos ?: 0}/$peso",
                                         accentColor = if (cumple) IosSystemGreen else if (pct >= 50.0) IosSystemAmber else IosSystemRed,
                                         chartStyle = KpiChartStyle.TARGET_BARS,
@@ -315,7 +326,7 @@ fun PizarraScreen(
                                 val peso = k.puntosMax?.takeIf { it > 0 } ?: 30
                                 add(
                                     VisualKpiItem(
-                                        titulo = "4. Efectividad ($peso)",
+                                        titulo = "$kpi4Title ($peso)",
                                         puntosLabel = "${k.puntos ?: 0}/$peso",
                                         accentColor = if (cumple) IosSystemGreen else if (pct >= umbral * 0.6) IosSystemAmber else IosSystemRed,
                                         chartStyle = KpiChartStyle.SEMI_GAUGE,
@@ -337,7 +348,7 @@ fun PizarraScreen(
                                 val montoMin = k.montoMinimoEstandar?.takeIf { it > 0.0 } ?: 70.0
                                 add(
                                     VisualKpiItem(
-                                        titulo = "5. Mín 70 ($peso)",
+                                        titulo = "$kpi5Title ($peso)",
                                         puntosLabel = "${k.puntos ?: 0}/$peso",
                                         accentColor = if (cumple) IosSystemGreen else if (total == 0) IosLabelSecondary else IosSystemRed,
                                         chartStyle = KpiChartStyle.STACKED_MIN70,
@@ -358,7 +369,7 @@ fun PizarraScreen(
                                 val peso = k.puntosMax?.takeIf { it > 0 } ?: 15
                                 add(
                                     VisualKpiItem(
-                                        titulo = "6. Reposición ($peso)",
+                                        titulo = "$kpi6Title ($peso)",
                                         puntosLabel = "${k.puntos ?: 0}/$peso",
                                         accentColor = if (cumple) IosSystemGreen else if (pct >= umbral * 0.5) IosSystemAmber else IosSystemRed,
                                         chartStyle = KpiChartStyle.BULLET_TARGET,
@@ -376,7 +387,7 @@ fun PizarraScreen(
                             if (isAmpPendiente) {
                                 add(
                                     VisualKpiItem(
-                                        titulo = "7. Ampliación (Pend.)",
+                                        titulo = "$kpi7Title (Pend.)",
                                         puntosLabel = "Pend.",
                                         accentColor = IosLabelSecondary,
                                         chartStyle = KpiChartStyle.PENDING_BLUEPRINT,
@@ -391,7 +402,7 @@ fun PizarraScreen(
                                 val peso = amp.puntosMax?.takeIf { it > 0 } ?: 20
                                 add(
                                     VisualKpiItem(
-                                        titulo = "7. Ampliación ($peso)",
+                                        titulo = "$kpi7Title ($peso)",
                                         puntosLabel = "${amp.puntos ?: 0}/$peso",
                                         accentColor = if (cumple) IosSystemGreen else IosSystemRed,
                                         chartStyle = KpiChartStyle.BULLET_TARGET,
@@ -411,7 +422,7 @@ fun PizarraScreen(
                                 val peso = k.puntosMax?.takeIf { it > 0 } ?: 5
                                 add(
                                     VisualKpiItem(
-                                        titulo = "8. Covers ($peso)",
+                                        titulo = "$kpi8Title ($peso)",
                                         puntosLabel = "${k.puntos ?: 0}/$peso",
                                         accentColor = if (cumple) IosSystemGreen else if (pct >= umbral * 0.5) IosSystemAmber else IosSystemRed,
                                         chartStyle = KpiChartStyle.WAFFLE_MATRIX,

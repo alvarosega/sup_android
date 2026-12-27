@@ -103,22 +103,28 @@ class SaneamientoSyncWorker @AssistedInject constructor(
                 item.longitude?.let { builder.addFormDataPart("longitude", java.math.BigDecimal.valueOf(it).toPlainString()) }
                 item.accuracy?.let { builder.addFormDataPart("accuracy", String.format(Locale.US, "%.2f", it)) }
 
-                // Archivo binario de foto de fachada (asegurando compresión previa)
+                // Archivo binario de foto de fachada (compresión JPEG 75% en archivo temporal)
                 var hasPhoto = false
+                var preparedPhoto: ExifMetadataHelper.PreparedUploadPhoto? = null
                 if (file != null && file.exists()) {
-                    ExifMetadataHelper.ensureUploadSize(file)
-                    val photoBody = file.asRequestBody("image/jpeg".toMediaTypeOrNull())
-                    builder.addFormDataPart("photo", file.name, photoBody)
+                    preparedPhoto = ExifMetadataHelper.prepareUploadPhoto(appContext.cacheDir, file)
+                    val photoBody = preparedPhoto.file.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                    builder.addFormDataPart("photo", preparedPhoto.uploadFileName, photoBody)
                     hasPhoto = true
                 }
 
                 val body = builder.build()
-                val response = SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = hasPhoto) {
-                    if (item.tipoRegistro == "EDICION") {
-                        apiService.postEdicion(body)
-                    } else {
-                        apiService.postAlta(body)
+                val response = try {
+                    SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = hasPhoto) {
+                        if (item.tipoRegistro == "EDICION") {
+                            apiService.postEdicion(body)
+                        } else {
+                            apiService.postAlta(body)
+                        }
                     }
+                } finally {
+                    // Eliminar siempre el archivo temporal comprimido una vez enviada la petición
+                    preparedPhoto?.cleanup()
                 }
 
                 val code = response.code()
@@ -129,6 +135,12 @@ class SaneamientoSyncWorker @AssistedInject constructor(
                     }
                     SyncUploadCoordinator.isSuccessOrDuplicate(code) -> {
                         saneamientoDao.markAsSynced(item.id)
+                        if (file != null && file.exists()) {
+                            try {
+                                file.delete()
+                            } catch (_: Exception) {
+                            }
+                        }
                         Log.d(TAG, "Registro saneamiento/alta ID ${item.id} (${item.tipoRegistro}) sincronizado exitosamente.")
                     }
                     SyncUploadCoordinator.shouldPauseAndRetry(code) -> {

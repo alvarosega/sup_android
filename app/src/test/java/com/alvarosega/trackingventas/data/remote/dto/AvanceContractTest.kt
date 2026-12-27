@@ -107,4 +107,25 @@ class AvanceContractTest {
         assertEquals(450.0, cliente.objetivoAlDia, 0.001)
         assertEquals(320.5, cliente.ventaAcumulada, 0.001)
     }
+
+    @Test
+    fun kpiDtosDoNotDependOnRemovedNombreField() {
+        val kpiClasses = listOf(
+            KpiHorarioDto::class.java,
+            KpiVisitasDto::class.java,
+            KpiObjetivoDto::class.java,
+            KpiEfectividadDto::class.java,
+            KpiCompraMinimaDto::class.java,
+            KpiReposicionDto::class.java,
+            KpiAmpliacionDto::class.java,
+            KpiCoversDto::class.java
+        )
+        kpiClasses.forEach { clazz ->
+            val fields = clazz.declaredFields.map { it.name }.toSet()
+            assertTrue(
+                "${clazz.simpleName} no debe contener el campo eliminado 'nombre'",
+                !fields.contains("nombre")
+            )
+        }
+    }
 }

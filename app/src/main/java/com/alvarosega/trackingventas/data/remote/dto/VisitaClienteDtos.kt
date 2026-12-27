@@ -9,7 +9,6 @@ import com.google.gson.annotations.SerializedName
 data class VisitaClienteDetalleDto(
     @SerializedName(value = "cliente_id", alternate = ["id"]) val clienteId: Long = 0L,
     @SerializedName("nombre") val nombre: String? = null,
-    @SerializedName("cliente") val cliente: String? = null,
     @SerializedName("ruta") val ruta: String? = null,
     @SerializedName("estado") val estado: String? = null,
     @SerializedName("tipo_negocio") val tipoNegocio: String? = null,
@@ -43,8 +42,7 @@ data class VisitaClienteDetalleDto(
     }
 
     fun mergeInto(base: PlanRuteoEntity): PlanRuteoEntity {
-        val resolvedName = cliente?.trim()?.takeIf { it.isNotBlank() }
-            ?: nombre?.trim()?.takeIf { it.isNotBlank() }
+        val resolvedName = nombre?.trim()?.takeIf { it.isNotBlank() }
             ?: base.clientName
 
         val resolvedDay = formattedDiasVisita().takeIf { it.isNotBlank() }

@@ -3,6 +3,7 @@ package com.alvarosega.trackingventas.data.repository
 import android.content.Context
 import android.util.Log
 import androidx.work.WorkManager
+import com.alvarosega.trackingventas.data.local.MapDailyCacheManager
 import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.data.local.SessionManager
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
@@ -11,6 +12,7 @@ import com.alvarosega.trackingventas.data.remote.dto.LoginRequestDto
 import com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Cache
 import org.json.JSONObject
 import java.io.IOException
 import java.net.ConnectException
@@ -23,6 +25,8 @@ class AuthRepository @Inject constructor(
     private val sessionManager: SessionManager,
     private val sessionPreferences: SessionPreferences,
     private val moduleConfigManager: ModuleConfigManager,
+    private val mapDailyCacheManager: MapDailyCacheManager,
+    private val httpCache: Cache,
     @ApplicationContext private val context: Context
 ) {
     companion object {
@@ -129,7 +133,13 @@ class AuthRepository @Inject constructor(
             } catch (_: Exception) {
             }
 
-            // Limpia siempre token, módulos y sesión local
+            try {
+                httpCache.evictAll()
+            } catch (_: Exception) {
+            }
+
+            // Limpia siempre token, módulos, caché diario y sesión local
+            mapDailyCacheManager.clearAll()
             moduleConfigManager.clearModules()
             sessionManager.clearSession()
             sessionPreferences.clearSession()

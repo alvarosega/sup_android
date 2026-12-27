@@ -3,11 +3,13 @@ package com.alvarosega.trackingventas.data.remote
 import android.content.Context
 import android.util.Log
 import androidx.work.WorkManager
+import com.alvarosega.trackingventas.data.local.MapDailyCacheManager
 import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.data.local.SessionManager
 import com.alvarosega.trackingventas.data.local.pref.SessionPreferences
 import com.alvarosega.trackingventas.util.LocationAntiSpoofingHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
+import okhttp3.Cache
 import okhttp3.Interceptor
 import okhttp3.Response
 import org.json.JSONObject
@@ -17,7 +19,9 @@ class AuthInterceptor @Inject constructor(
     @ApplicationContext private val context: Context,
     private val sessionManager: SessionManager,
     private val sessionPreferences: SessionPreferences,
-    private val moduleConfigManager: ModuleConfigManager
+    private val moduleConfigManager: ModuleConfigManager,
+    private val mapDailyCacheManager: MapDailyCacheManager,
+    private val httpCache: Cache
 ) : Interceptor {
 
     companion object {
@@ -34,7 +38,7 @@ class AuthInterceptor @Inject constructor(
 
         val requestBuilder = originalRequest.newBuilder()
 
-        // Garantizar Accept: application/json en todas las peticiones a la API
+        // Garantizar Accept: application/json sin tocar Cache-Control ni Accept-Encoding (gzip/ETag)
         if (originalRequest.header("Accept").isNullOrBlank()) {
             requestBuilder.header("Accept", "application/json")
         }
@@ -84,6 +88,12 @@ class AuthInterceptor @Inject constructor(
         } catch (_: Exception) {
         }
 
+        try {
+            httpCache.evictAll()
+        } catch (_: Exception) {
+        }
+
+        mapDailyCacheManager.clearAll()
         moduleConfigManager.clearModules()
         sessionManager.clearSession()
         sessionPreferences.clearSession()

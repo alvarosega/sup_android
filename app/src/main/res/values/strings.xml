@@ -1,3 +1,13 @@
 <resources>
     <string name="app_name">TDB</string>
+
+    <!-- Títulos locales de KPIs de Avance Diario / Pizarra -->
+    <string name="kpi1_horario_title">1. Horario</string>
+    <string name="kpi2_visitas_title">2. Visitas</string>
+    <string name="kpi3_objetivo_title">3. Objetivo Diario</string>
+    <string name="kpi4_efectividad_title">4. Efectividad</string>
+    <string name="kpi5_compra_minima_title">5. Mín 70</string>
+    <string name="kpi6_reposicion_title">6. Reposición</string>
+    <string name="kpi7_ampliacion_title">7. Ampliación</string>
+    <string name="kpi8_covers_title">8. Covers</string>
 </resources>

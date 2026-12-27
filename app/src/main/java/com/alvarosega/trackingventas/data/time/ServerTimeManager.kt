@@ -42,7 +42,17 @@ class ServerTimeManager @Inject constructor() {
      * Retorna el string formateado estrictamente para Bolivia (GMT-4).
      */
     fun getBoliviaTimestamp(): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).apply {
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("America/La_Paz")
+        }
+        return sdf.format(Date(getSecureCurrentTimeMillis()))
+    }
+
+    /**
+     * Retorna la fecha actual en Bolivia (GMT-4) en formato YYYY-MM-DD para llaves de caché diario.
+     */
+    fun getBoliviaDate(): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("America/La_Paz")
         }
         return sdf.format(Date(getSecureCurrentTimeMillis()))

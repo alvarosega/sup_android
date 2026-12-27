@@ -185,9 +185,9 @@ fun MainMapScreen(
                     if (isFirstResume) {
                         isFirstResume = false
                     } else {
-                        viewModel.checkWorkdayStatus()
+                        viewModel.checkWorkdayStatus(forceRefresh = false)
                         viewModel.forceRefreshGps()
-                        viewModel.syncPlanRuteo()
+                        viewModel.syncPlanRuteo(forceRefresh = false)
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> mapView.onPause()
@@ -498,10 +498,11 @@ fun MainMapScreen(
 
                     IconButton(
                         onClick = {
-                            viewModel.syncPlanRuteo(clearDetailCache = true)
+                            viewModel.syncPlanRuteo(clearDetailCache = true, forceRefresh = true)
+                            viewModel.fetchFronteraRuta(forceRefresh = true)
                             selectedClient?.let { viewModel.loadClientDetail(it.clientId, forceRefresh = true) }
-                            viewModel.refreshAppModules()
-                            viewModel.checkWorkdayStatus()
+                            viewModel.refreshAppModules(forceRefresh = true)
+                            viewModel.checkWorkdayStatus(forceRefresh = true)
                             viewModel.forceRefreshGps()
                             Toast.makeText(context, "Sincronizando plan de ruta y permisos...", Toast.LENGTH_SHORT).show()
                         },

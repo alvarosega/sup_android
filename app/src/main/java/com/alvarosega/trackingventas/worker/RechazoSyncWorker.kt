@@ -89,18 +89,25 @@ class RechazoSyncWorker @AssistedInject constructor(
                 builder.addFormDataPart("is_mock_location", if (item.isMockLocation) "1" else "0")
 
                 var hasPhoto = false
+                var preparedPhoto: ExifMetadataHelper.PreparedUploadPhoto? = null
                 item.localPhotoPath?.let { path ->
                     val file = File(path)
                     if (file.exists()) {
-                        ExifMetadataHelper.ensureUploadSize(file)
-                        val photoBody = file.asRequestBody("image/jpeg".toMediaTypeOrNull())
-                        builder.addFormDataPart("photo", file.name, photoBody)
+                        val prepared = ExifMetadataHelper.prepareUploadPhoto(appContext.cacheDir, file)
+                        preparedPhoto = prepared
+                        val photoBody = prepared.file.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                        builder.addFormDataPart("photo", prepared.uploadFileName, photoBody)
                         hasPhoto = true
                     }
                 }
 
-                val response = SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = hasPhoto) {
-                    apiService.storePedidoRechazadoMultipart(builder.build())
+                val response = try {
+                    SyncUploadCoordinator.executePacedUpload(isMultipartPhoto = hasPhoto) {
+                        apiService.storePedidoRechazadoMultipart(builder.build())
+                    }
+                } finally {
+                    // Eliminar siempre el archivo temporal comprimido una vez enviada la petición
+                    preparedPhoto?.cleanup()
                 }
 
                 val code = response.code()

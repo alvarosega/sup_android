@@ -34,7 +34,6 @@ data class KpisDetalleDto(
 )
 
 data class KpiHorarioDto(
-    @SerializedName("nombre") val nombre: String? = null,
     @SerializedName("puntos") val puntos: Int? = 0,
     @SerializedName("puntos_max") val puntosMax: Int? = 0,
     @SerializedName("cumple") val cumple: Boolean? = false,
@@ -47,7 +46,6 @@ data class KpiHorarioDto(
 )
 
 data class KpiVisitasDto(
-    @SerializedName("nombre") val nombre: String? = null,
     @SerializedName("puntos") val puntos: Int? = 0,
     @SerializedName("puntos_max") val puntosMax: Int? = 0,
     @SerializedName("cumple") val cumple: Boolean? = false,
@@ -60,7 +58,6 @@ data class KpiVisitasDto(
 )
 
 data class KpiObjetivoDto(
-    @SerializedName("nombre") val nombre: String? = null,
     @SerializedName("puntos") val puntos: Int? = 0,
     @SerializedName("puntos_max") val puntosMax: Int? = 0,
     @SerializedName("cumple") val cumple: Boolean? = false,
@@ -74,7 +71,6 @@ data class KpiObjetivoDto(
 )
 
 data class KpiEfectividadDto(
-    @SerializedName("nombre") val nombre: String? = null,
     @SerializedName("puntos") val puntos: Int? = 0,
     @SerializedName("puntos_max") val puntosMax: Int? = 0,
     @SerializedName("cumple") val cumple: Boolean? = false,
@@ -87,7 +83,6 @@ data class KpiEfectividadDto(
 )
 
 data class KpiCompraMinimaDto(
-    @SerializedName("nombre") val nombre: String? = null,
     @SerializedName("puntos") val puntos: Int? = 0,
     @SerializedName("puntos_max") val puntosMax: Int? = 0,
     @SerializedName("cumple") val cumple: Boolean? = false,
@@ -98,7 +93,6 @@ data class KpiCompraMinimaDto(
 )
 
 data class KpiReposicionDto(
-    @SerializedName("nombre") val nombre: String? = null,
     @SerializedName("puntos") val puntos: Int? = 0,
     @SerializedName("puntos_max") val puntosMax: Int? = 0,
     @SerializedName("cumple") val cumple: Boolean? = false,
@@ -112,7 +106,6 @@ data class KpiReposicionDto(
 )
 
 data class KpiAmpliacionDto(
-    @SerializedName("nombre") val nombre: String? = null,
     @SerializedName("puntos") val puntos: Int? = 0,
     @SerializedName("puntos_max") val puntosMax: Int? = 0,
     @SerializedName("cumple") val cumple: Boolean? = false,
@@ -126,7 +119,6 @@ data class KpiAmpliacionDto(
 )
 
 data class KpiCoversDto(
-    @SerializedName("nombre") val nombre: String? = null,
     @SerializedName("puntos") val puntos: Int? = 0,
     @SerializedName("puntos_max") val puntosMax: Int? = 0,
     @SerializedName("cumple") val cumple: Boolean? = false,

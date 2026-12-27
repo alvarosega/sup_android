@@ -90,14 +90,23 @@ class SessionPreferences @Inject constructor(
         }
     }
 
-    fun saveWorkdayStatus(status: WorkdayStatusResponseDto) {
+    @Volatile
+    private var workdayFetchedInSessionDate: String? = null
+
+    fun saveWorkdayStatus(status: WorkdayStatusResponseDto, fetchedDate: String? = null) {
         val active = status.isOperationallyActive()
         val range = status.formattedScheduleRange()
+        val effectiveDate = fetchedDate?.trim()?.takeIf { it.isNotBlank() }
+            ?: status.workDate?.trim()?.takeIf { it.isNotBlank() }
         val editor = prefs.edit()
             .putString(KEY_WORKDAY_STATUS_JSON, gson.toJson(status))
             .putBoolean(KEY_OPERATION_ACTIVE, active)
         if (range != null) {
             editor.putString(KEY_LIMIT_TIME, range)
+        }
+        if (effectiveDate != null) {
+            editor.putString(KEY_WORKDAY_FETCHED_DATE, effectiveDate)
+            workdayFetchedInSessionDate = effectiveDate
         }
         editor.commit()
         _workdayStatus.value = status
@@ -105,6 +114,20 @@ class SessionPreferences @Inject constructor(
         if (range != null) {
             _workdayLimitTime.value = range
         }
+    }
+
+    /**
+     * Indica si debe consultarse GET /api/workday/status al servidor:
+     * solo una vez al abrir la app (sesión de proceso) o cuando cambie la fecha del día (YYYY-MM-DD).
+     */
+    fun shouldFetchWorkdayStatus(todayDate: String): Boolean {
+        val cleanToday = todayDate.trim()
+        if (cleanToday.isBlank()) return true
+        return workdayFetchedInSessionDate != cleanToday
+    }
+
+    fun getWorkdayFetchedDateDirect(): String? {
+        return prefs.getString(KEY_WORKDAY_FETCHED_DATE, null)
     }
 
     fun getWorkdayStatusDirect(): WorkdayStatusResponseDto? {
@@ -118,36 +141,12 @@ class SessionPreferences @Inject constructor(
 
     /**
      * Evalúa localmente si la hora actual en Bolivia (America/La_Paz) cae dentro de
-     * start_time..end_time del último GET /api/workday/status recibido.
+     * [start_time, end_time] del último GET /api/workday/status recibido.
      * Retorna null si no existe horario en caché o no se pueden parsear las horas.
      */
     fun evaluateWorkdayScheduleLocally(currentTimeMillis: Long): Boolean? {
         val cached = _workdayStatus.value ?: return null
-        val tz = TimeZone.getTimeZone("America/La_Paz")
-        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-            timeZone = tz
-        }.format(Date(currentTimeMillis))
-
-        // Si el estado en caché corresponde a otro día distinto, deshabilita hasta consultar al servidor
-        if (!cached.workDate.isNullOrBlank() && cached.workDate.trim() != todayStr) {
-            return false
-        }
-
-        if (cached.isWorkingDay == false) {
-            return false
-        }
-
-        val startMinutes = parseTimeToMinutes(cached.startTime)
-        val endMinutes = parseTimeToMinutes(cached.endTime)
-            ?: parseTimeToMinutes(cached.limitTime)
-
-        if (startMinutes == null || endMinutes == null || endMinutes <= startMinutes) {
-            return null
-        }
-
-        val cal = Calendar.getInstance(tz).apply { timeInMillis = currentTimeMillis }
-        val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        return nowMinutes in startMinutes until endMinutes
+        return evaluateWorkdaySchedule(cached, currentTimeMillis)
     }
 
     fun setOperationState(active: Boolean) {
@@ -169,12 +168,14 @@ class SessionPreferences @Inject constructor(
     }
 
     fun clearSession() {
+        workdayFetchedInSessionDate = null
         prefs.edit()
             .putBoolean(KEY_OPERATION_ACTIVE, false)
             .putString(KEY_ASSIGNED_ROUTE, "")
             .remove(KEY_USERNAME)
             .remove(KEY_LIMIT_TIME)
             .remove(KEY_WORKDAY_STATUS_JSON)
+            .remove(KEY_WORKDAY_FETCHED_DATE)
             .remove(KEY_RUTA_AVANCE_JSON)
             .remove(KEY_DOUBLE_VISIT_CLIENT_IDS)
             .commit()
@@ -205,11 +206,46 @@ class SessionPreferences @Inject constructor(
         private const val KEY_ASSIGNED_ROUTE = "key_assigned_route"
         private const val KEY_LIMIT_TIME = "key_workday_limit_time"
         private const val KEY_WORKDAY_STATUS_JSON = "key_workday_status_json"
+        private const val KEY_WORKDAY_FETCHED_DATE = "key_workday_fetched_date"
         private const val KEY_USERNAME = "username"
         private const val KEY_RUTA_AVANCE_JSON = "key_ruta_avance_json"
         private const val KEY_DOUBLE_VISIT_CLIENT_IDS = "key_double_visit_client_ids"
 
         private val TIME_REGEX = Regex("""(\d{1,2}):(\d{2})""")
+
+        /**
+         * Evalúa localmente si [currentTimeMillis] en zona horaria America/La_Paz se encuentra
+         * dentro del rango [start_time, end_time] (inclusive) y en un día laboral activo.
+         */
+        fun evaluateWorkdaySchedule(
+            cached: WorkdayStatusResponseDto,
+            currentTimeMillis: Long
+        ): Boolean? {
+            val tz = TimeZone.getTimeZone("America/La_Paz")
+            val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                timeZone = tz
+            }.format(Date(currentTimeMillis))
+
+            if (!cached.workDate.isNullOrBlank() && cached.workDate.trim() != todayStr) {
+                return false
+            }
+
+            if (cached.isWorkingDay == false) {
+                return false
+            }
+
+            val startMinutes = parseTimeToMinutes(cached.startTime)
+            val endMinutes = parseTimeToMinutes(cached.endTime)
+                ?: parseTimeToMinutes(cached.limitTime)
+
+            if (startMinutes == null || endMinutes == null || endMinutes <= startMinutes) {
+                return null
+            }
+
+            val cal = Calendar.getInstance(tz).apply { timeInMillis = currentTimeMillis }
+            val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            return nowMinutes in startMinutes..endMinutes
+        }
 
         private fun parseTimeToMinutes(raw: String?): Int? {
             if (raw.isNullOrBlank()) return null

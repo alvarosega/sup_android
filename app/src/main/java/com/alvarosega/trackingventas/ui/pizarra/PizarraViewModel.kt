@@ -57,11 +57,15 @@ class PizarraViewModel @Inject constructor(
     }
 
     private fun fetchWorkdaySchedule() {
+        val todayDate = serverTimeManager.getBoliviaDate()
+        if (!sessionPreferences.shouldFetchWorkdayStatus(todayDate)) {
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = authApiService.getWorkdayStatus()
                 if (response.isSuccessful && response.body() != null) {
-                    sessionPreferences.saveWorkdayStatus(response.body()!!)
+                    sessionPreferences.saveWorkdayStatus(response.body()!!, fetchedDate = todayDate)
                     refreshCurrentTime()
                 }
             } catch (e: Exception) {
