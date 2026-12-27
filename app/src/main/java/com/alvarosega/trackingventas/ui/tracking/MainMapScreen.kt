@@ -1349,46 +1349,38 @@ fun MainMapScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     if (rawPhone.isNotBlank()) {
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            modifier = if (hasWhatsApp) {
-                                                Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(IosColors.SystemGreenLight)
-                                                    .border(0.6.dp, IosSystemGreen.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                                    .clickable {
-                                                        val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
-                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$waPhone"))
-                                                        context.startActivity(intent)
-                                                    }
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            } else Modifier
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .then(
+                                                    if (hasWhatsApp) {
+                                                        Modifier.clickable {
+                                                            runCatching {
+                                                                val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
+                                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$waPhone"))
+                                                                context.startActivity(intent)
+                                                            }
+                                                        }
+                                                    } else Modifier
+                                                )
+                                                .padding(horizontal = 2.dp, vertical = 1.dp)
                                         ) {
-                                            if (hasWhatsApp) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(14.dp)
-                                                        .clip(CircleShape)
-                                                        .background(IosSystemGreen),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Call,
-                                                        contentDescription = "WhatsApp",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(9.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                            }
+                                            Icon(
+                                                imageVector = Icons.Default.Call,
+                                                contentDescription = "WhatsApp",
+                                                tint = if (hasWhatsApp) IosSystemGreen else IosLabelSecondary,
+                                                modifier = Modifier.size(12.dp)
+                                            )
                                             Text(
                                                 text = rawPhone,
                                                 style = TextStyle(
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (hasWhatsApp) IosSystemGreen else IosSystemBlue
-                                                )
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (hasWhatsApp) IosSystemGreen else IosLabelSecondary
+                                                ).tabular()
                                             )
                                         }
                                     }

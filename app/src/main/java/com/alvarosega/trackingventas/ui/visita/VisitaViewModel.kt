@@ -420,7 +420,7 @@ class VisitaViewModel @Inject constructor(
 
     fun processCapturedPhoto(
         sellerCode: String,
-        activityType: VisitaActivityType = VisitaActivityType.EXHIBICION_POP,
+        activityType: VisitaActivityType,
         onComplete: () -> Unit
     ) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -484,8 +484,8 @@ class VisitaViewModel @Inject constructor(
             return
         }
 
-        if (status.isNullOrBlank()) {
-            _errorMessage.value = "Debe seleccionar un estado de atención manualmente."
+        if (status.isNullOrBlank() || VisitaActivityRules.allowedActivitiesFor(status).isEmpty()) {
+            _errorMessage.value = "Debe seleccionar un estado de atención válido."
             return
         }
 
@@ -494,6 +494,11 @@ class VisitaViewModel @Inject constructor(
 
         if (evidences.isEmpty()) {
             _errorMessage.value = "Debe tomar al menos una fotografía de evidencia."
+            return
+        }
+
+        if (!VisitaActivityRules.areEvidencesValidForStatus(status, evidences.map { it.activityType })) {
+            _errorMessage.value = "El tipo de actividad fotográfica no corresponde al estado seleccionado."
             return
         }
 

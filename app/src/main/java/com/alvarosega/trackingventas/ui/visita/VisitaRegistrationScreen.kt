@@ -266,6 +266,7 @@ fun VisitaRegistrationScreen(
             val targetFile = remember(showCameraPreview) { viewModel.createPrivatePhotoFile() }
             VisitaCameraPreview(
                 targetFile = targetFile,
+                title = chosenActivity.label,
                 onPhotoCaptured = {
                     viewModel.processCapturedPhoto(
                         sellerCode = sellerCode.ifBlank { activeRoute },
