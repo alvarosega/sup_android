@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
-private val SoberGlassColorScheme = lightColorScheme(
+private val NexoLiquidGlassColorScheme = lightColorScheme(
     primary = IosColors.SystemBlue,
     onPrimary = Color.White,
     primaryContainer = IosColors.SystemBlueLight,
@@ -22,7 +22,7 @@ private val SoberGlassColorScheme = lightColorScheme(
     onBackground = IosColors.LabelPrimary,
     surface = IosColors.DialogGlassSurface,
     onSurface = IosColors.LabelPrimary,
-    surfaceVariant = Color(0x66FFFFFF),
+    surfaceVariant = Color(0xB3FFFFFF),
     onSurfaceVariant = IosColors.LabelSecondary,
     outline = IosColors.BorderSubtle,
     outlineVariant = IosColors.BorderSeparator,
@@ -47,7 +47,7 @@ fun TrackingVentasTheme(
 
     CompositionLocalProvider(LocalDensity provides clampedDensity) {
         MaterialTheme(
-            colorScheme = SoberGlassColorScheme,
+            colorScheme = NexoLiquidGlassColorScheme,
             typography = Typography
         ) {
             ProvideTextStyle(value = Typography.bodyLarge) {

@@ -4,19 +4,27 @@ import android.app.Activity
 import android.content.Context
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -32,21 +39,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.alvarosega.trackingventas.BuildConfig
 import com.alvarosega.trackingventas.R
 import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.NexoBrandMark
+import com.alvarosega.trackingventas.ui.theme.NexoGlassInputField
+import com.alvarosega.trackingventas.ui.theme.NexoGlyph
+import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
+import com.alvarosega.trackingventas.ui.theme.NexoVectorGlyph
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassCard
-
-private val IosBorderSeparator = IosColors.BorderSeparator
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
-private val IosSystemRed = IosColors.SystemRed
-private val IosSystemRedLight = IosColors.SystemRedLight
+import com.alvarosega.trackingventas.ui.theme.tabular
 
 @Composable
 fun LoginScreen(
@@ -55,6 +63,7 @@ fun LoginScreen(
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     val state by viewModel.uiState.collectAsState()
 
     val context = LocalContext.current
@@ -94,134 +103,96 @@ fun LoginScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(36.dp))
 
-            // Logo Central Glass Sobrio
-            Box(
-                modifier = Modifier
-                    .size(96.dp)
-                    .glassCard(shape = RoundedCornerShape(22.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_tdb_logo),
-                    contentDescription = "Logo TDB",
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                text = "TDB",
-                style = TextStyle(
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = IosLabelPrimary,
-                    letterSpacing = (-0.5).sp
-                )
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "Ingresa tus credenciales para continuar",
-                style = TextStyle(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = IosLabelSecondary
-                ),
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Formulario Agrupado Glass Translúcido
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glassCard(shape = RoundedCornerShape(18.dp))
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Fila 1: Usuario
+                // Emblema Liquid Glass con halo luminoso
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart
+                        .size(104.dp)
+                        .glassCard(
+                            shape = RoundedCornerShape(28.dp),
+                            elevation = 12.dp
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (username.isEmpty()) {
-                        Text(
-                            text = "Usuario",
-                            style = TextStyle(
-                                fontSize = 16.sp,
-                                color = IosLabelSecondary,
-                                fontWeight = FontWeight.Normal
-                            )
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_tdb_logo),
+                        contentDescription = "Logo NEXO by TDB",
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                NexoBrandMark(compact = false)
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Gestión comercial en campo",
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = IosColors.LabelSecondary
+                    ),
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                // Tarjeta principal de acceso Liquid Glass Refinado
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassCard(
+                            shape = RoundedCornerShape(26.dp),
+                            elevation = 10.dp
                         )
-                    }
-                    BasicTextField(
+                        .padding(horizontal = 18.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "Iniciar sesión",
+                        style = TextStyle(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IosColors.LabelPrimary,
+                            letterSpacing = (-0.25).sp
+                        )
+                    )
+
+                    NexoGlassInputField(
                         value = username,
                         onValueChange = { username = it },
-                        singleLine = true,
-                        cursorBrush = SolidColor(IosSystemBlue),
-                        textStyle = TextStyle(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = IosLabelPrimary
-                        ),
+                        placeholder = "Usuario o código de ruta",
+                        leadingIcon = Icons.Default.Person,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next
                         ),
                         keyboardActions = KeyboardActions(
                             onNext = { passwordFocusRequester.requestFocus() }
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp)
-                        .height(0.6.dp)
-                        .background(IosBorderSeparator)
-                )
-
-                // Fila 2: Contraseña
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (password.isEmpty()) {
-                        Text(
-                            text = "Contraseña",
-                            style = TextStyle(
-                                fontSize = 16.sp,
-                                color = IosLabelSecondary,
-                                fontWeight = FontWeight.Normal
-                            )
                         )
-                    }
-                    BasicTextField(
+                    )
+
+                    NexoGlassInputField(
                         value = password,
                         onValueChange = { password = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        cursorBrush = SolidColor(IosSystemBlue),
-                        textStyle = TextStyle(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = IosLabelPrimary
-                        ),
+                        placeholder = "Contraseña",
+                        leadingIcon = Icons.Default.Lock,
+                        visualTransformation = if (passwordVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done
@@ -229,80 +200,100 @@ fun LoginScreen(
                         keyboardActions = KeyboardActions(
                             onDone = { submitLogin() }
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(passwordFocusRequester)
+                        modifier = Modifier.focusRequester(passwordFocusRequester),
+                        trailingContent = {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable { passwordVisible = !passwordVisible },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                NexoVectorGlyph(
+                                    glyph = if (passwordVisible) NexoGlyph.EYE_OPEN else NexoGlyph.EYE_CLOSED,
+                                    tint = IosColors.LabelTertiary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     )
-                }
-            }
 
-            Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
-            // Botón Principal Sobrio
-            Button(
-                onClick = { submitLogin() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = IosSystemBlue,
-                    disabledContainerColor = IosSystemBlue.copy(alpha = 0.45f)
-                ),
-                elevation = ButtonDefaults.buttonElevation(
-                    defaultElevation = 0.dp,
-                    pressedElevation = 0.dp
-                ),
-                enabled = state !is LoginUiState.Loading
-            ) {
-                if (state is LoginUiState.Loading) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(22.dp)
+                    NexoPrimaryButton(
+                        text = "Ingresar a NEXO",
+                        onClick = submitLogin,
+                        enabled = state !is LoginUiState.Loading,
+                        isLoading = state is LoginUiState.Loading
                     )
-                } else {
-                    Text(
-                        text = "Iniciar Sesión",
-                        style = TextStyle(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                    )
-                }
-            }
 
-            AnimatedVisibility(
-                visible = state is LoginUiState.Error,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                if (state is LoginUiState.Error) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(IosSystemRedLight)
-                            .border(0.8.dp, IosSystemRed.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    AnimatedVisibility(
+                        visible = state is LoginUiState.Error,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
                     ) {
-                        Text(
-                            text = (state as LoginUiState.Error).message,
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = IosSystemRed
-                            ),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (state is LoginUiState.Error) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xEBFFF0F0))
+                                    .border(
+                                        0.9.dp,
+                                        IosColors.SystemRed.copy(alpha = 0.40f),
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = IosColors.SystemRed,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = (state as LoginUiState.Error).message,
+                                    style = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IosColors.SystemRedDark
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            // Pie discreto con marca y versión
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 28.dp, bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "NEXO by TDB · MARHDIMACEA",
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = IosColors.LabelPrimary.copy(alpha = 0.72f),
+                        letterSpacing = 1.4.sp
+                    )
+                )
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = TextStyle(
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = IosColors.LabelTertiary
+                    ).tabular()
+                )
+            }
         }
     }
 }

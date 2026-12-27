@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,9 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,14 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import com.alvarosega.trackingventas.ui.theme.IosColors
-import com.alvarosega.trackingventas.ui.theme.appGlassBackground
-import com.alvarosega.trackingventas.ui.theme.glassCard
-import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -45,21 +41,69 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.alvarosega.trackingventas.BuildConfig
+import com.alvarosega.trackingventas.R
 import com.alvarosega.trackingventas.data.local.HomeMenuSection
 import com.alvarosega.trackingventas.data.local.ModuleConfigManager
 import com.alvarosega.trackingventas.ui.pizarra.PizarraSemaforoCalculator
 import com.alvarosega.trackingventas.ui.pizarra.SemaforoNivel
+import com.alvarosega.trackingventas.ui.theme.IosColors
+import com.alvarosega.trackingventas.ui.theme.NexoBentoHeroTile
+import com.alvarosega.trackingventas.ui.theme.NexoBentoTile
+import com.alvarosega.trackingventas.ui.theme.NexoBrandMark
+import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlyph
+import com.alvarosega.trackingventas.ui.theme.NexoOfflineOutboxBanner
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.NexoVectorGlyph
+import com.alvarosega.trackingventas.ui.theme.appGlassBackground
+import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.tabular
 import com.alvarosega.trackingventas.ui.tracking.MainMapViewModel
 import com.alvarosega.trackingventas.worker.SyncScheduler
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
-// Tokens Glass Premium
-private val IosSystemBlue = IosColors.SystemBlue
-private val IosSystemRed = IosColors.SystemRed
-private val IosLabelPrimary = IosColors.LabelPrimary
-private val IosLabelSecondary = IosColors.LabelSecondary
+/**
+ * Representación de filas del Bento Grid que conserva estrictamente el orden dinámico
+ * entregado por `GET /api/app/modulos` sin dejar huecos ni celdas huérfanas.
+ */
+private sealed interface BentoGridRow {
+    data class Hero(val section: HomeMenuSection) : BentoGridRow
+    data class Wide(val section: HomeMenuSection) : BentoGridRow
+    data class Pair(val left: HomeMenuSection, val right: HomeMenuSection) : BentoGridRow
+}
 
+private fun buildBentoGridRows(sections: List<HomeMenuSection>): List<BentoGridRow> {
+    val rows = mutableListOf<BentoGridRow>()
+    val pendingPairBuffer = mutableListOf<HomeMenuSection>()
+
+    fun flushBuffer() {
+        var i = 0
+        while (i < pendingPairBuffer.size) {
+            if (i + 1 < pendingPairBuffer.size) {
+                rows.add(BentoGridRow.Pair(pendingPairBuffer[i], pendingPairBuffer[i + 1]))
+                i += 2
+            } else {
+                rows.add(BentoGridRow.Wide(pendingPairBuffer[i]))
+                i += 1
+            }
+        }
+        pendingPairBuffer.clear()
+    }
+
+    sections.forEach { section ->
+        if (section == HomeMenuSection.VISITAS) {
+            flushBuffer()
+            rows.add(BentoGridRow.Hero(section))
+        } else {
+            pendingPairBuffer.add(section)
+        }
+    }
+    flushBuffer()
+    return rows
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onNavigateToMap: () -> Unit,
@@ -76,6 +120,7 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val isOperationActive by viewModel.isOperationActive.collectAsState()
+    val userName by viewModel.userName.collectAsState()
     val activeRoute by viewModel.activeRoute.collectAsState()
     val workdayLimitTime by viewModel.workdayLimitTime.collectAsState()
     val workdayStatus by viewModel.workdayStatus.collectAsState()
@@ -104,6 +149,7 @@ fun HomeScreen(
 
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showPendingSyncDialog by remember { mutableStateOf(false) }
+    var showAltasSheet by remember { mutableStateOf(false) }
     var isLoggingOut by remember { mutableStateOf(false) }
     var pendingLocationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -129,15 +175,12 @@ fun HomeScreen(
         }
     }
 
-    // Al habilitarse automáticamente dentro del horario laboral, actualiza el semáforo de Pizarra
     LaunchedEffect(isOperationActive) {
         if (isOperationActive) {
             pizarraViewModel.fetchPizarraResumen()
         }
     }
 
-    // Consumo mínimo de datos y batería: evalúa localmente [start_time, end_time] cada 60s (0 red).
-    // Solo consulta GET /api/workday/status si cambia la fecha del día (sin polling repetitivo).
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -166,7 +209,11 @@ fun HomeScreen(
         if (fine || coarse) {
             action?.invoke()
         } else {
-            Toast.makeText(context, "Los permisos de ubicación son necesarios para esta función", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                "Los permisos de ubicación son necesarios para esta función",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -187,6 +234,49 @@ fun HomeScreen(
         }
     }
 
+    // Semáforo ponderado de Pizarra Unilever
+    val pizarraKpis = pizarraState?.miRuta?.kpis
+    val pizarraSemaforo = remember(
+        isOperationActive,
+        pizarraKpis,
+        workdayLimitTime,
+        pizarraState?.fecha,
+        pizarraCurrentTimeMillis
+    ) {
+        if (isOperationActive && pizarraKpis != null) {
+            PizarraSemaforoCalculator.calcular(
+                kpis = pizarraKpis,
+                workdayLimitTime = workdayLimitTime,
+                pizarraFecha = pizarraState?.fecha,
+                currentTimeMillis = pizarraCurrentTimeMillis
+            )
+        } else {
+            null
+        }
+    }
+    val semaforoBorderColor = when (pizarraSemaforo?.nivel) {
+        SemaforoNivel.ROJO -> IosColors.SystemRed
+        SemaforoNivel.AMARILLO -> IosColors.SystemAmber
+        SemaforoNivel.VERDE -> IosColors.SystemGreen
+        else -> null
+    }
+
+    val isAltasActive = remember(activeModules) {
+        viewModel.isModuleActive(ModuleConfigManager.CODE_ALTAS)
+    }
+    val isEdicionesActive = remember(activeModules) {
+        viewModel.isModuleActive(ModuleConfigManager.CODE_EDICIONES)
+    }
+    val bentoRows = remember(homeMenuSections) { buildBentoGridRows(homeMenuSections) }
+
+    val displaySeller = remember(userName, activeRoute) {
+        when {
+            userName.isNotBlank() -> userName
+            activeRoute.isNotBlank() -> activeRoute
+            else -> "VENDEDOR"
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -198,687 +288,339 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 18.dp)
         ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Título de Marca "NEXO" centrado arriba
-            val userName by viewModel.userName.collectAsState()
-
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "NEXO",
-                    style = TextStyle(
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Black,
-                        color = IosLabelPrimary,
-                        letterSpacing = 6.sp
-                    ),
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 1.5. Barra de Vendedor + Botones de Sincronizar y Salir una línea abajo
+            // 1. Cabecera NEXO by TDB + acciones rápidas de sincronización y cierre de sesión
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .glassCard(shape = RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(IosColors.SystemGreen, CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (userName.isNotBlank()) userName else if (activeRoute.isNotBlank()) activeRoute else "VENDEDOR",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = IosLabelPrimary,
-                                letterSpacing = 0.5.sp
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Botón Actualizar Día (Sincronización matutina ligera + cola pendiente)
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
-                            .glassCard(shape = CircleShape)
-                            .clickable(enabled = !isMorningSyncRunning) {
-                                viewModel.runMorningSync(forceRefresh = true)
-                                pizarraViewModel.fetchPizarraResumen()
-                                Toast.makeText(context, "Actualizando día y verificando pendientes...", Toast.LENGTH_SHORT).show()
-                            },
+                            .size(40.dp)
+                            .glassCard(shape = RoundedCornerShape(13.dp), elevation = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (isMorningSyncRunning) {
-                            CircularProgressIndicator(
-                                color = IosSystemBlue,
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Actualizar día",
-                                tint = IosSystemBlue,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    // Botón Salir / Logout
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .glassCard(shape = CircleShape)
-                            .clickable { showLogoutDialog = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Cerrar Sesión",
-                            tint = IosSystemRed,
-                            modifier = Modifier.size(20.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_tdb_logo),
+                            contentDescription = "Logo NEXO by TDB",
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(7.dp))
                         )
                     }
-                }
-            }
-
-            // 1.7. Indicador visual de cola offline ("X pendientes por subir" + botón "Sincronizar ahora")
-            if (pendingOutboxCount > 0 || failedValidationCount > 0) {
-                Spacer(modifier = Modifier.height(12.dp))
-                val hasValidationErrors = failedValidationCount > 0
-                val accentColor = if (hasValidationErrors) IosSystemRed else IosColors.SystemAmber
-                val bgColor = if (hasValidationErrors) {
-                    IosSystemRed.copy(alpha = 0.10f)
-                } else {
-                    IosColors.SystemAmberLight
-                }
-                val labelText = when {
-                    pendingOutboxCount > 0 && failedValidationCount > 0 ->
-                        "$pendingOutboxCount pendientes por subir · $failedValidationCount error"
-                    pendingOutboxCount == 1 -> "1 pendiente por subir"
-                    pendingOutboxCount > 1 -> "$pendingOutboxCount pendientes por subir"
-                    failedValidationCount == 1 -> "1 registro con error de validación"
-                    else -> "$failedValidationCount registros con error de validación"
+                    NexoBrandMark(compact = true)
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(bgColor)
-                        .border(0.9.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                        .clickable { showPendingSyncDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = labelText,
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accentColor
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Toca para ver detalles · Envío seguro 1 por 1",
-                            style = TextStyle(
-                                fontSize = 11.sp,
-                                color = IosLabelSecondary
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    NexoGlassCircleButton(
+                        onClick = {
+                            viewModel.runMorningSync(forceRefresh = true)
+                            pizarraViewModel.fetchPizarraResumen()
+                            Toast.makeText(
+                                context,
+                                "Actualizando día y verificando pendientes...",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        contentDescription = "Actualizar día",
+                        icon = Icons.Default.Refresh,
+                        tint = IosColors.SystemBlue,
+                        enabled = !isMorningSyncRunning,
+                        isLoading = isMorningSyncRunning
+                    )
 
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(IosSystemBlue)
-                            .clickable {
-                                if (pendingOutboxCount > 0) {
-                                    viewModel.triggerManualOutboxSync()
-                                } else {
-                                    showPendingSyncDialog = true
-                                }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = if (pendingOutboxCount > 0) "Sincronizar ahora" else "Ver detalle",
-                            style = TextStyle(
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        )
-                    }
+                    NexoGlassCircleButton(
+                        onClick = { showLogoutDialog = true },
+                        contentDescription = "Cerrar Sesión",
+                        icon = Icons.AutoMirrored.Filled.ExitToApp,
+                        tint = IosColors.SystemRed
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 2. Indicador informativo automático del horario laboral del día
-            Row(
+            // 2. Tarjeta resumen de vendedor, ruta y jornada laboral del día
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassSubtleCard(shape = RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .glassCard(shape = RoundedCornerShape(22.dp), elevation = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .background(
-                                when {
-                                    isOperationActive -> IosColors.SystemGreen
-                                    workdayStatus != null -> IosColors.SystemAmber
-                                    else -> IosLabelSecondary.copy(alpha = 0.45f)
-                                },
-                                CircleShape
-                            )
-                            .border(0.6.dp, Color(0x99FFFFFF), CircleShape)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = when {
-                            isOperationActive && !scheduleRange.isNullOrBlank() -> "En horario: $scheduleRange"
-                            isOperationActive -> "En horario laboral"
-                            else -> "Fuera de horario laboral"
-                        },
-                        style = TextStyle(
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isOperationActive) IosColors.SystemGreen else IosLabelSecondary
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .background(
+                                    if (isOperationActive) IosColors.SystemGreen else IosColors.SystemAmber,
+                                    CircleShape
+                                )
+                        )
+                        Text(
+                            text = displaySeller,
+                            style = TextStyle(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IosColors.LabelPrimary,
+                                letterSpacing = (-0.15).sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (activeRoute.isNotBlank() && activeRoute != displaySeller) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        NexoStatusPill(
+                            text = activeRoute,
+                            accentColor = IosColors.SystemBlue,
+                            showDot = false
+                        )
+                    }
                 }
 
-                if (!isOperationActive) {
-                    val secondaryScheduleText = when {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.8.dp)
+                        .background(IosColors.BorderSubtle.copy(alpha = 0.45f))
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val workdayText = when {
+                        isOperationActive && !scheduleRange.isNullOrBlank() -> "En horario · $scheduleRange"
+                        isOperationActive -> "En horario laboral"
                         workdayStatus?.isWorkingDay == false -> "Día no laboral"
-                        !scheduleRange.isNullOrBlank() -> scheduleRange
-                        else -> null
+                        else -> "Fuera de horario laboral"
                     }
-                    if (secondaryScheduleText != null) {
+                    val workdayColor = when {
+                        isOperationActive -> IosColors.SystemGreen
+                        workdayStatus != null -> IosColors.SystemAmber
+                        else -> IosColors.LabelSecondary
+                    }
+
+                    NexoStatusPill(
+                        text = workdayText,
+                        accentColor = workdayColor,
+                        showDot = true
+                    )
+
+                    if (!isOperationActive && workdayStatus?.isWorkingDay != false && !scheduleRange.isNullOrBlank()) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = secondaryScheduleText,
+                            text = scheduleRange,
                             style = TextStyle(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = IosLabelSecondary.copy(alpha = 0.85f)
-                            )
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IosColors.LabelTertiary
+                            ).tabular(),
+                            maxLines = 1
                         )
                     }
                 }
             }
 
+            // 3. Banner de cola segura offline (si existen registros pendientes o con error 422)
+            if (pendingOutboxCount > 0 || failedValidationCount > 0) {
+                Spacer(modifier = Modifier.height(12.dp))
+                NexoOfflineOutboxBanner(
+                    pendingOutboxCount = pendingOutboxCount,
+                    failedValidationCount = failedValidationCount,
+                    onOpenDetails = { showPendingSyncDialog = true },
+                    onSyncNow = { viewModel.triggerManualOutboxSync() }
+                )
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Semáforo de desempeño ponderado según horario laboral -> solo colorea el borde de Pizarra
-            val pizarraKpis = pizarraState?.miRuta?.kpis
-            val pizarraSemaforo = remember(
-                isOperationActive,
-                pizarraKpis,
-                workdayLimitTime,
-                pizarraState?.fecha,
-                pizarraCurrentTimeMillis
-            ) {
-                if (isOperationActive && pizarraKpis != null) {
-                    PizarraSemaforoCalculator.calcular(
-                        kpis = pizarraKpis,
-                        workdayLimitTime = workdayLimitTime,
-                        pizarraFecha = pizarraState?.fecha,
-                        currentTimeMillis = pizarraCurrentTimeMillis
-                    )
-                } else {
-                    null
-                }
-            }
-            val semaforoBorderColor = when (pizarraSemaforo?.nivel) {
-                SemaforoNivel.ROJO -> IosColors.SystemRed
-                SemaforoNivel.AMARILLO -> IosColors.SystemAmber
-                SemaforoNivel.VERDE -> IosColors.SystemGreen
-                else -> null
-            }
-
-            var isAltaExpanded by remember { mutableStateOf(false) }
-
-            val isAltasActive = remember(activeModules) {
-                viewModel.isModuleActive(ModuleConfigManager.CODE_ALTAS)
-            }
-            val isEdicionesActive = remember(activeModules) {
-                viewModel.isModuleActive(ModuleConfigManager.CODE_EDICIONES)
-            }
-
-            // Menú principal dinámico: muestra/oculta cada módulo según `is_active` y ordena por `order`
-            // (los códigos retirados `tracking`, `oportunidades` y `saneamiento` son ignorados siempre).
+            // 4. Bento Grid Dinámico (respeta estrictamente `is_active` y `order` del backend)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                homeMenuSections.forEach { section ->
-                    when (section) {
-                        HomeMenuSection.VISITAS -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 58.dp)
-                                    .then(
-                                        if (isOperationActive) {
-                                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
-                                        } else {
-                                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
-                                        }
-                                    )
-                                    .clickable {
-                                        if (!isOperationActive) {
-                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                            return@clickable
-                                        }
-                                        runWithLocationPermission {
-                                            if (!viewModel.isGpsEnabled()) {
-                                                Toast.makeText(context, "El GPS está desactivado. Actívalo para acceder al Plan de Rutas.", Toast.LENGTH_LONG).show()
-                                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                                return@runWithLocationPermission
-                                            }
-                                            onNavigateToMap()
-                                        }
+                bentoRows.forEach { row ->
+                    when (row) {
+                        is BentoGridRow.Hero -> {
+                            RenderHomeBentoTile(
+                                section = row.section,
+                                isHero = true,
+                                isWide = true,
+                                isOperationActive = isOperationActive,
+                                activeRoute = activeRoute,
+                                outOfScheduleMessage = outOfScheduleMessage,
+                                semaforoBorderColor = semaforoBorderColor,
+                                pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
+                                edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
+                                pendingRechazosCount = pendingRechazosCount,
+                                onVisitasClick = {
+                                    if (!isOperationActive) {
+                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                        return@RenderHomeBentoTile
                                     }
-                                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Visitas",
-                                    modifier = Modifier.weight(1f),
-                                    style = TextStyle(
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary,
-                                        letterSpacing = (-0.2).sp
-                                    )
-                                )
-
-                                if (!isOperationActive) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = null,
-                                        tint = IosLabelSecondary.copy(alpha = 0.75f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        HomeMenuSection.PIZARRA_AVANCE -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 58.dp)
-                                    .then(
-                                        if (isOperationActive) {
-                                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
-                                        } else {
-                                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
+                                    runWithLocationPermission {
+                                        if (!viewModel.isGpsEnabled()) {
+                                            Toast.makeText(
+                                                context,
+                                                "El GPS está desactivado. Actívalo para acceder al Plan de Rutas.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                            return@runWithLocationPermission
                                         }
-                                    )
-                                    .then(
-                                        if (semaforoBorderColor != null) {
-                                            Modifier.border(
-                                                width = 2.dp,
-                                                color = semaforoBorderColor,
-                                                shape = RoundedCornerShape(18.dp)
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .clickable {
-                                        if (!isOperationActive) {
-                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                            return@clickable
-                                        }
+                                        onNavigateToMap()
+                                    }
+                                },
+                                onPizarraClick = {
+                                    if (!isOperationActive) {
+                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                    } else {
                                         onNavigateToPizarra()
                                     }
-                                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Pizarra Unilever",
-                                    modifier = Modifier.weight(1f),
-                                    style = TextStyle(
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary,
-                                        letterSpacing = (-0.2).sp
-                                    )
-                                )
-
-                                val scoreTotal = pizarraState?.miRuta?.scoreTotal
-                                if (!isOperationActive) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = null,
-                                        tint = IosLabelSecondary.copy(alpha = 0.75f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                } else if (scoreTotal != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(IosColors.SystemBlue.copy(alpha = 0.14f))
-                                            .border(0.5.dp, IosColors.SystemBlue.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = "$scoreTotal / 80 pts",
-                                            style = TextStyle(
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = IosSystemBlue
-                                            )
-                                        )
+                                },
+                                onAltasClick = {
+                                    if (!isOperationActive) {
+                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        showAltasSheet = true
                                     }
-                                }
-                            }
+                                },
+                                onRechazosClick = onNavigateToRechazos,
+                                onPreciosClick = onNavigateToPrecioProductos,
+                                onInnovacionesClick = onNavigateToInnovaciones
+                            )
                         }
 
-                        HomeMenuSection.ALTAS_EDICIONES -> {
-                            Column(
+                        is BentoGridRow.Wide -> {
+                            RenderHomeBentoTile(
+                                section = row.section,
+                                isHero = false,
+                                isWide = true,
+                                isOperationActive = isOperationActive,
+                                activeRoute = activeRoute,
+                                outOfScheduleMessage = outOfScheduleMessage,
+                                semaforoBorderColor = semaforoBorderColor,
+                                pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
+                                edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
+                                pendingRechazosCount = pendingRechazosCount,
+                                onVisitasClick = {},
+                                onPizarraClick = {
+                                    if (!isOperationActive) {
+                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onNavigateToPizarra()
+                                    }
+                                },
+                                onAltasClick = {
+                                    if (!isOperationActive) {
+                                        Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        showAltasSheet = true
+                                    }
+                                },
+                                onRechazosClick = onNavigateToRechazos,
+                                onPreciosClick = onNavigateToPrecioProductos,
+                                onInnovacionesClick = onNavigateToInnovaciones
+                            )
+                        }
+
+                        is BentoGridRow.Pair -> {
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (isOperationActive) {
-                                            Modifier.glassCard(shape = RoundedCornerShape(18.dp))
-                                        } else {
-                                            Modifier.glassSubtleCard(shape = RoundedCornerShape(18.dp))
-                                        }
-                                    )
+                                    .height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
+                                RenderHomeBentoTile(
+                                    section = row.left,
+                                    isHero = false,
+                                    isWide = false,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 58.dp)
-                                        .clickable {
-                                            if (!isOperationActive) {
-                                                Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
-                                                return@clickable
-                                            }
-                                            isAltaExpanded = !isAltaExpanded
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    isOperationActive = isOperationActive,
+                                    activeRoute = activeRoute,
+                                    outOfScheduleMessage = outOfScheduleMessage,
+                                    semaforoBorderColor = semaforoBorderColor,
+                                    pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
+                                    edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
+                                    pendingRechazosCount = pendingRechazosCount,
+                                    onVisitasClick = {},
+                                    onPizarraClick = {
+                                        if (!isOperationActive) {
+                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            onNavigateToPizarra()
                                         }
-                                        .padding(horizontal = 20.dp, vertical = 17.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    val totalConAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0
-
-                                    Text(
-                                        text = "Alta Cliente",
-                                        modifier = Modifier.weight(1f),
-                                        style = TextStyle(
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isOperationActive) IosLabelPrimary else IosLabelSecondary,
-                                            letterSpacing = (-0.2).sp
-                                        )
-                                    )
-
-                                    if (totalConAlertas > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .padding(end = 8.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(IosColors.SystemAmberLight)
-                                                .border(0.8.dp, IosColors.SystemAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                        ) {
-                                            Text(
-                                                text = "$totalConAlertas alertas",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = IosColors.SystemAmber
-                                            )
+                                    },
+                                    onAltasClick = {
+                                        if (!isOperationActive) {
+                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            showAltasSheet = true
                                         }
-                                    }
-
-                                    Icon(
-                                        imageVector = if (!isOperationActive) Icons.Default.Lock else if (isAltaExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = IosLabelSecondary.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(if (!isOperationActive) 18.dp else 22.dp)
-                                    )
-                                }
-
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = isAltaExpanded && isOperationActive,
-                                    enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-                                    exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        if (isAltasActive) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .glassSubtleCard(shape = RoundedCornerShape(13.dp))
-                                                    .clickable {
-                                                        runWithLocationPermission {
-                                                            if (!viewModel.isGpsEnabled()) {
-                                                                Toast.makeText(context, "El GPS está desactivado. Actívalo para registrar Altas.", Toast.LENGTH_LONG).show()
-                                                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                                                return@runWithLocationPermission
-                                                            }
-                                                            onNavigateToAltaCliente()
-                                                        }
-                                                    }
-                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "Registrar Alta",
-                                                    fontSize = 14.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = IosLabelPrimary
-                                                )
-                                            }
-                                        }
-
-                                        if (isEdicionesActive) {
-                                            val alertasEdicion = edicionesResumen?.totalConAlertas ?: 0
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .glassSubtleCard(shape = RoundedCornerShape(13.dp))
-                                                    .clickable {
-                                                        runWithLocationPermission {
-                                                            if (!viewModel.isGpsEnabled()) {
-                                                                Toast.makeText(context, "El GPS está desactivado. Actívalo para editar Clientes.", Toast.LENGTH_LONG).show()
-                                                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                                                                return@runWithLocationPermission
-                                                            }
-                                                            onNavigateToEdicionCliente()
-                                                        }
-                                                    }
-                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text(
-                                                    text = "Edición Cliente",
-                                                    fontSize = 14.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = IosLabelPrimary
-                                                )
-
-                                                if (alertasEdicion > 0) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(10.dp))
-                                                            .background(IosColors.SystemAmber)
-                                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = "$alertasEdicion",
-                                                            fontSize = 11.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color.White
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .glassSubtleCard(shape = RoundedCornerShape(13.dp))
-                                                .clickable { onNavigateToHistorialAltas() }
-                                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Histórico Altas / Ediciones",
-                                                fontSize = 14.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = IosLabelPrimary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        HomeMenuSection.PEDIDOS_RECHAZADOS -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 58.dp)
-                                    .glassCard(shape = RoundedCornerShape(18.dp))
-                                    .clickable { onNavigateToRechazos() }
-                                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Pedidos Rechazados",
-                                    modifier = Modifier.weight(1f),
-                                    style = TextStyle(
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = IosLabelPrimary,
-                                        letterSpacing = (-0.2).sp
-                                    )
+                                    },
+                                    onRechazosClick = onNavigateToRechazos,
+                                    onPreciosClick = onNavigateToPrecioProductos,
+                                    onInnovacionesClick = onNavigateToInnovaciones
                                 )
 
-                                if (pendingRechazosCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(IosSystemRed.copy(alpha = 0.85f))
-                                            .border(0.5.dp, Color(0x80FFFFFF), CircleShape)
-                                            .padding(horizontal = 9.dp, vertical = 3.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "$pendingRechazosCount",
-                                            color = Color.White,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        HomeMenuSection.PRECIOS -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 58.dp)
-                                    .glassCard(shape = RoundedCornerShape(18.dp))
-                                    .clickable { onNavigateToPrecioProductos() }
-                                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Precio Productos",
-                                    modifier = Modifier.weight(1f),
-                                    style = TextStyle(
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = IosLabelPrimary,
-                                        letterSpacing = (-0.2).sp
-                                    )
-                                )
-                            }
-                        }
-
-                        HomeMenuSection.INNOVACIONES -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 58.dp)
-                                    .glassCard(shape = RoundedCornerShape(18.dp))
-                                    .clickable { onNavigateToInnovaciones() }
-                                    .padding(horizontal = 20.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Innovaciones",
-                                    modifier = Modifier.weight(1f),
-                                    style = TextStyle(
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = IosLabelPrimary,
-                                        letterSpacing = (-0.2).sp
-                                    )
+                                RenderHomeBentoTile(
+                                    section = row.right,
+                                    isHero = false,
+                                    isWide = false,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    isOperationActive = isOperationActive,
+                                    activeRoute = activeRoute,
+                                    outOfScheduleMessage = outOfScheduleMessage,
+                                    semaforoBorderColor = semaforoBorderColor,
+                                    pizarraScoreTotal = pizarraState?.miRuta?.scoreTotal,
+                                    edicionesAlertas = if (isEdicionesActive) (edicionesResumen?.totalConAlertas ?: 0) else 0,
+                                    pendingRechazosCount = pendingRechazosCount,
+                                    onVisitasClick = {},
+                                    onPizarraClick = {
+                                        if (!isOperationActive) {
+                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            onNavigateToPizarra()
+                                        }
+                                    },
+                                    onAltasClick = {
+                                        if (!isOperationActive) {
+                                            Toast.makeText(context, outOfScheduleMessage, Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            showAltasSheet = true
+                                        }
+                                    },
+                                    onRechazosClick = onNavigateToRechazos,
+                                    onPreciosClick = onNavigateToPrecioProductos,
+                                    onInnovacionesClick = onNavigateToInnovaciones
                                 )
                             }
                         }
@@ -888,21 +630,21 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // Pie de Copyright
+            // 5. Pie de marca NEXO by TDB
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 18.dp),
+                    .padding(bottom = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = "MARHDIMACEA",
+                    text = "NEXO by TDB · MARHDIMACEA",
                     style = TextStyle(
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = IosLabelPrimary.copy(alpha = 0.80f),
-                        letterSpacing = 2.2.sp
+                        color = IosColors.LabelPrimary.copy(alpha = 0.78f),
+                        letterSpacing = 1.6.sp
                     ),
                     textAlign = TextAlign.Center
                 )
@@ -910,9 +652,9 @@ fun HomeScreen(
                     text = "© Álvaro Sega · @alvarosega",
                     style = TextStyle(
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = IosLabelPrimary.copy(alpha = 0.68f),
-                        letterSpacing = 0.3.sp
+                        fontWeight = FontWeight.SemiBold,
+                        color = IosColors.LabelPrimary.copy(alpha = 0.62f),
+                        letterSpacing = 0.2.sp
                     ),
                     textAlign = TextAlign.Center
                 )
@@ -921,11 +663,126 @@ fun HomeScreen(
                     style = TextStyle(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = IosLabelSecondary.copy(alpha = 0.78f),
-                        letterSpacing = 0.4.sp
-                    ),
+                        color = IosColors.LabelTertiary
+                    ).tabular(),
                     textAlign = TextAlign.Center
                 )
+            }
+        }
+
+        // Bottom Sheet Liquid Glass para sub-acciones de Alta / Edición de Clientes
+        if (showAltasSheet) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val alertasEdicion = edicionesResumen?.totalConAlertas ?: 0
+
+            ModalBottomSheet(
+                onDismissRequest = { showAltasSheet = false },
+                sheetState = sheetState,
+                containerColor = IosColors.DialogGlassSurface,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 12.dp, bottom = 6.dp)
+                            .width(42.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(IosColors.LabelTertiary.copy(alpha = 0.35f))
+                    )
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Alta y Edición de Clientes",
+                        style = TextStyle(
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IosColors.LabelPrimary,
+                            letterSpacing = (-0.3).sp
+                        )
+                    )
+                    Text(
+                        text = "Selecciona la gestión que deseas realizar en campo",
+                        style = TextStyle(
+                            fontSize = 13.sp,
+                            color = IosColors.LabelSecondary
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    if (isAltasActive) {
+                        AltasSheetActionCard(
+                            title = "Registrar Alta",
+                            subtitle = "Crear cliente nuevo con geolocalización y fachada",
+                            glyph = NexoGlyph.ADD_CLIENT,
+                            accentColor = IosColors.SystemPurple,
+                            onClick = {
+                                showAltasSheet = false
+                                runWithLocationPermission {
+                                    if (!viewModel.isGpsEnabled()) {
+                                        Toast.makeText(
+                                            context,
+                                            "El GPS está desactivado. Actívalo para registrar Altas.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                        return@runWithLocationPermission
+                                    }
+                                    onNavigateToAltaCliente()
+                                }
+                            }
+                        )
+                    }
+
+                    if (isEdicionesActive) {
+                        AltasSheetActionCard(
+                            title = "Edición Cliente",
+                            subtitle = if (alertasEdicion > 0) {
+                                "$alertasEdicion cliente(s) con datos por actualizar"
+                            } else {
+                                "Actualizar ubicación, teléfono o fotografía"
+                            },
+                            glyph = NexoGlyph.EDIT_CLIENT,
+                            accentColor = IosColors.SystemAmber,
+                            badgeText = if (alertasEdicion > 0) "$alertasEdicion" else null,
+                            onClick = {
+                                showAltasSheet = false
+                                runWithLocationPermission {
+                                    if (!viewModel.isGpsEnabled()) {
+                                        Toast.makeText(
+                                            context,
+                                            "El GPS está desactivado. Actívalo para editar Clientes.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                        return@runWithLocationPermission
+                                    }
+                                    onNavigateToEdicionCliente()
+                                }
+                            }
+                        )
+                    }
+
+                    AltasSheetActionCard(
+                        title = "Histórico Altas / Ediciones",
+                        subtitle = "Consultar solicitudes enviadas y su estado",
+                        glyph = NexoGlyph.HISTORY,
+                        accentColor = IosColors.SystemBlue,
+                        onClick = {
+                            showAltasSheet = false
+                            onNavigateToHistorialAltas()
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
             }
         }
 
@@ -941,14 +798,18 @@ fun HomeScreen(
             )
         }
 
-        // Modal de Cierre de Sesión Estilo iOS
+        // Modal de Cierre de Sesión Liquid Glass
         if (showLogoutDialog) {
             AlertDialog(
-                onDismissRequest = { showLogoutDialog = false },
+                onDismissRequest = { if (!isLoggingOut) showLogoutDialog = false },
                 title = {
                     Text(
                         text = "Cerrar Sesión",
-                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = IosLabelPrimary)
+                        style = TextStyle(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IosColors.LabelPrimary
+                        )
                     )
                 },
                 text = {
@@ -956,9 +817,9 @@ fun HomeScreen(
                         text = if (pendingOutboxCount > 0 || failedValidationCount > 0) {
                             "Tienes registros pendientes guardados de forma segura en el dispositivo. Se pausará el envío hasta tu próximo inicio de sesión y no se borrarán."
                         } else {
-                            "¿Deseas cerrar sesión en este dispositivo?"
+                            "¿Deseas cerrar sesión en NEXO by TDB?"
                         },
-                        style = TextStyle(fontSize = 14.sp, color = IosLabelSecondary)
+                        style = TextStyle(fontSize = 14.sp, color = IosColors.LabelSecondary)
                     )
                 },
                 confirmButton = {
@@ -977,7 +838,7 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = if (isLoggingOut) "Cerrando..." else "Cerrar Sesión",
-                            color = IosSystemRed,
+                            color = IosColors.SystemRed,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -987,11 +848,220 @@ fun HomeScreen(
                         enabled = !isLoggingOut,
                         onClick = { showLogoutDialog = false }
                     ) {
-                        Text("Cancelar", color = IosSystemBlue)
+                        Text(
+                            text = "Cancelar",
+                            color = IosColors.SystemBlue,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 },
                 containerColor = IosColors.DialogGlassSurface,
-                shape = RoundedCornerShape(18.dp)
+                shape = RoundedCornerShape(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenderHomeBentoTile(
+    section: HomeMenuSection,
+    isHero: Boolean,
+    isWide: Boolean,
+    isOperationActive: Boolean,
+    activeRoute: String,
+    outOfScheduleMessage: String,
+    semaforoBorderColor: Color?,
+    pizarraScoreTotal: Int?,
+    edicionesAlertas: Int,
+    pendingRechazosCount: Int,
+    onVisitasClick: () -> Unit,
+    onPizarraClick: () -> Unit,
+    onAltasClick: () -> Unit,
+    onRechazosClick: () -> Unit,
+    onPreciosClick: () -> Unit,
+    onInnovacionesClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when (section) {
+        HomeMenuSection.VISITAS -> {
+            if (isHero) {
+                NexoBentoHeroTile(
+                    title = "Visitas",
+                    subtitle = if (isOperationActive) {
+                        "Plan de rutas, mapa GPS y registro en punto de venta"
+                    } else {
+                        outOfScheduleMessage
+                    },
+                    glyph = NexoGlyph.VISITAS,
+                    badgeText = if (isOperationActive && activeRoute.isNotBlank()) activeRoute else null,
+                    isLocked = !isOperationActive,
+                    onClick = onVisitasClick,
+                    modifier = modifier
+                )
+            } else {
+                NexoBentoTile(
+                    title = "Visitas",
+                    subtitle = if (isOperationActive) "Mapa y ruta diaria" else "Fuera de horario",
+                    glyph = NexoGlyph.VISITAS,
+                    accentColor = IosColors.SystemBlue,
+                    isLocked = !isOperationActive,
+                    isWide = isWide,
+                    onClick = onVisitasClick,
+                    modifier = modifier
+                )
+            }
+        }
+
+        HomeMenuSection.PIZARRA_AVANCE -> {
+            val scoreColor = semaforoBorderColor ?: IosColors.SystemBlue
+            NexoBentoTile(
+                title = "Pizarra Unilever",
+                subtitle = if (isOperationActive) "Avance y KPIs del día" else "Fuera de horario",
+                glyph = NexoGlyph.PIZARRA,
+                accentColor = scoreColor,
+                badgeText = if (isOperationActive && pizarraScoreTotal != null) "$pizarraScoreTotal / 80" else null,
+                badgeColor = scoreColor,
+                badgeFilled = false,
+                highlightBorderColor = semaforoBorderColor,
+                isLocked = !isOperationActive,
+                isWide = isWide,
+                onClick = onPizarraClick,
+                modifier = modifier
+            )
+        }
+
+        HomeMenuSection.ALTAS_EDICIONES -> {
+            NexoBentoTile(
+                title = "Alta Cliente",
+                subtitle = if (isOperationActive) "Altas, edición e histórico" else "Fuera de horario",
+                glyph = NexoGlyph.ALTAS,
+                accentColor = IosColors.SystemPurple,
+                badgeText = if (edicionesAlertas > 0) "$edicionesAlertas alertas" else null,
+                badgeColor = IosColors.SystemAmber,
+                badgeFilled = false,
+                isLocked = !isOperationActive,
+                isWide = isWide,
+                onClick = onAltasClick,
+                modifier = modifier
+            )
+        }
+
+        HomeMenuSection.PEDIDOS_RECHAZADOS -> {
+            NexoBentoTile(
+                title = "Pedidos Rechazados",
+                subtitle = if (pendingRechazosCount > 0) "Pendientes por gestionar" else "Sin pendientes hoy",
+                glyph = NexoGlyph.RECHAZOS,
+                accentColor = IosColors.SystemRed,
+                badgeText = if (pendingRechazosCount > 0) "$pendingRechazosCount" else null,
+                badgeColor = IosColors.SystemRed,
+                badgeFilled = true,
+                isLocked = false,
+                isWide = isWide,
+                onClick = onRechazosClick,
+                modifier = modifier
+            )
+        }
+
+        HomeMenuSection.PRECIOS -> {
+            NexoBentoTile(
+                title = "Precio Productos",
+                subtitle = "Lista y marcaje vigente",
+                glyph = NexoGlyph.PRECIOS,
+                accentColor = IosColors.SystemTeal,
+                isLocked = false,
+                isWide = isWide,
+                onClick = onPreciosClick,
+                modifier = modifier
+            )
+        }
+
+        HomeMenuSection.INNOVACIONES -> {
+            NexoBentoTile(
+                title = "Innovaciones",
+                subtitle = "Lanzamientos del mes y visor 3D",
+                glyph = NexoGlyph.INNOVACIONES,
+                accentColor = IosColors.SystemIndigo,
+                badgeText = if (isWide) "3D · Foto" else null,
+                badgeColor = IosColors.SystemIndigo,
+                badgeFilled = false,
+                isLocked = false,
+                isWide = isWide,
+                onClick = onInnovacionesClick,
+                modifier = modifier
+            )
+        }
+    }
+}
+
+@Composable
+private fun AltasSheetActionCard(
+    title: String,
+    subtitle: String,
+    glyph: NexoGlyph,
+    accentColor: Color,
+    onClick: () -> Unit,
+    badgeText: String? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassCard(shape = RoundedCornerShape(18.dp), elevation = 3.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(accentColor.copy(alpha = 0.14f))
+                .border(0.8.dp, accentColor.copy(alpha = 0.28f), RoundedCornerShape(13.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            NexoVectorGlyph(
+                glyph = glyph,
+                tint = accentColor,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = TextStyle(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = IosColors.LabelPrimary
+                )
+            )
+            Text(
+                text = subtitle,
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    color = IosColors.LabelSecondary
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (!badgeText.isNullOrBlank()) {
+            NexoStatusPill(
+                text = badgeText,
+                accentColor = accentColor,
+                showDot = false,
+                filled = true
+            )
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = IosColors.LabelTertiary,
+                modifier = Modifier.size(20.dp)
             )
         }
     }

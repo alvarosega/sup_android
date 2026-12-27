@@ -40,7 +40,7 @@ android {
 }
 
 base {
-    archivesName.set("NEXO-v${android.defaultConfig.versionName}-c${android.defaultConfig.versionCode}")
+    archivesName.set("NEXO-by-TDB-v${android.defaultConfig.versionName}-c${android.defaultConfig.versionCode}")
 }
 
 kotlin {

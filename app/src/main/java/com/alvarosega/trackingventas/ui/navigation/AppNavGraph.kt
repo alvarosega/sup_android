@@ -1,5 +1,11 @@
 package com.alvarosega.trackingventas.ui.navigation
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -40,6 +46,8 @@ object Screen {
     const val INNOVACIONES = "innovaciones"
 }
 
+private const val NAV_ANIM_DURATION_MS = 260
+
 @Composable
 fun AppNavGraph(
     sessionManager: SessionManager
@@ -66,7 +74,31 @@ fun AppNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = startDest
+        startDestination = startDest,
+        enterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { fullWidth -> (fullWidth * 0.16f).toInt() },
+                animationSpec = tween(NAV_ANIM_DURATION_MS, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(NAV_ANIM_DURATION_MS))
+        },
+        exitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { fullWidth -> -(fullWidth * 0.08f).toInt() },
+                animationSpec = tween(NAV_ANIM_DURATION_MS, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(NAV_ANIM_DURATION_MS - 40))
+        },
+        popEnterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { fullWidth -> -(fullWidth * 0.10f).toInt() },
+                animationSpec = tween(NAV_ANIM_DURATION_MS, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(NAV_ANIM_DURATION_MS))
+        },
+        popExitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { fullWidth -> (fullWidth * 0.16f).toInt() },
+                animationSpec = tween(NAV_ANIM_DURATION_MS, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(NAV_ANIM_DURATION_MS - 40))
+        }
     ) {
         composable(Screen.LOGIN) {
             LoginScreen(

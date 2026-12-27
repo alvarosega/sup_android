@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -28,7 +29,10 @@ import com.alvarosega.trackingventas.data.local.entity.SyncOutboxEntity
 import com.alvarosega.trackingventas.data.local.entity.SyncOutboxStatus
 import com.alvarosega.trackingventas.data.local.entity.SyncOutboxType
 import com.alvarosega.trackingventas.ui.theme.IosColors
-import com.alvarosega.trackingventas.ui.theme.glassSubtleCard
+import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
+import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
+import com.alvarosega.trackingventas.ui.theme.glassCard
+import com.alvarosega.trackingventas.ui.theme.tabular
 
 /**
  * Modal "Pendientes de sincronizar":
@@ -51,12 +55,12 @@ fun PendingSyncDialog(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .heightIn(max = 620.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .fillMaxWidth(0.93f)
+                .heightIn(max = 640.dp)
+                .clip(RoundedCornerShape(26.dp))
                 .background(IosColors.DialogGlassSurface)
-                .border(0.8.dp, Color(0x99FFFFFF), RoundedCornerShape(22.dp))
-                .padding(16.dp),
+                .border(1.dp, IosColors.GlassStrongBorderGradient, RoundedCornerShape(26.dp))
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Cabecera
@@ -65,13 +69,14 @@ fun PendingSyncDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Pendientes de sincronizar",
                         style = TextStyle(
-                            fontSize = 17.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = IosColors.LabelPrimary
+                            color = IosColors.LabelPrimary,
+                            letterSpacing = (-0.25).sp
                         )
                     )
                     val subtitle = buildString {
@@ -82,18 +87,24 @@ fun PendingSyncDialog(
                     }
                     Text(
                         text = subtitle,
-                        style = TextStyle(fontSize = 12.sp, color = IosColors.LabelSecondary)
+                        style = TextStyle(fontSize = 12.sp, color = IosColors.LabelSecondary).tabular()
                     )
                 }
 
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(34.dp)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x99FFFFFF))
+                        .border(0.8.dp, IosColors.BorderSeparator, CircleShape)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Cerrar",
-                        tint = IosColors.LabelSecondary
+                        tint = IosColors.LabelSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -102,13 +113,18 @@ fun PendingSyncDialog(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(IosColors.SystemBlueLight)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .border(0.75.dp, IosColors.SystemBlue.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
             ) {
                 Text(
                     text = "Cola segura 1 por 1: tus registros y fotos están guardados en el dispositivo y no se pierden si cae la señal o el servidor.",
-                    style = TextStyle(fontSize = 11.5.sp, color = IosColors.SystemBlue)
+                    style = TextStyle(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = IosColors.SystemBlueDark
+                    )
                 )
             }
 
@@ -120,13 +136,10 @@ fun PendingSyncDialog(
                         .padding(vertical = 26.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Todo está sincronizado al día.",
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = IosColors.SystemGreen
-                        )
+                    NexoStatusPill(
+                        text = "Todo está sincronizado al día",
+                        accentColor = IosColors.SystemGreen,
+                        showDot = true
                     )
                 }
             } else {
@@ -134,7 +147,7 @@ fun PendingSyncDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(items = items, key = { "outbox_${it.id}" }) { entry ->
                         OutboxItemCard(
@@ -151,34 +164,33 @@ fun PendingSyncDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = onDismiss,
+                Box(
                     modifier = Modifier
-                        .weight(0.4f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp)
+                        .weight(0.38f)
+                        .height(48.dp)
+                        .glassCard(shape = RoundedCornerShape(14.dp))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("Cerrar", color = IosColors.LabelPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Cerrar",
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = IosColors.LabelPrimary
+                        )
+                    )
                 }
 
-                Button(
+                NexoPrimaryButton(
+                    text = "Sincronizar ahora",
                     onClick = onSyncNow,
                     enabled = pendingCount > 0,
+                    leadingIcon = Icons.Default.Refresh,
                     modifier = Modifier
-                        .weight(0.6f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IosColors.SystemBlue)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Sincronizar ahora", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
+                        .weight(0.62f)
+                        .height(48.dp)
+                )
             }
         }
     }
@@ -205,15 +217,15 @@ private fun OutboxItemCard(
             .then(
                 if (isValidationError) {
                     Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(IosColors.SystemRed.copy(alpha = 0.08f))
-                        .border(1.dp, IosColors.SystemRed.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xEBFFF0F0))
+                        .border(1.dp, IosColors.SystemRed.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
                 } else {
-                    Modifier.glassSubtleCard(shape = RoundedCornerShape(14.dp))
+                    Modifier.glassCard(shape = RoundedCornerShape(16.dp))
                 }
             )
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -224,51 +236,30 @@ private fun OutboxItemCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(IosColors.SystemBlue.copy(alpha = 0.14f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = typeLabel,
-                        style = TextStyle(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = IosColors.SystemBlue
-                        )
-                    )
-                }
+                NexoStatusPill(
+                    text = typeLabel,
+                    accentColor = IosColors.SystemBlue,
+                    showDot = false
+                )
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            if (isValidationError) IosColors.SystemRed else IosColors.SystemAmber
-                        )
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = if (isValidationError) "Error validación (422)" else "Pendiente",
-                        style = TextStyle(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    )
-                }
+                NexoStatusPill(
+                    text = if (isValidationError) "Error 422" else "Pendiente",
+                    accentColor = if (isValidationError) IosColors.SystemRed else IosColors.SystemAmber,
+                    showDot = false,
+                    filled = true
+                )
             }
 
             Text(
                 text = entry.createdAt,
-                style = TextStyle(fontSize = 10.5.sp, color = IosColors.LabelSecondary)
+                style = TextStyle(fontSize = 10.5.sp, color = IosColors.LabelTertiary).tabular()
             )
         }
 
         Text(
             text = entry.title.ifBlank { "$typeLabel #${entry.localEntityId}" },
             style = TextStyle(
-                fontSize = 13.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = IosColors.LabelPrimary
             ),
@@ -295,7 +286,7 @@ private fun OutboxItemCard(
                     text = entry.lastErrorMessage,
                     style = TextStyle(
                         fontSize = 11.5.sp,
-                        color = if (isValidationError) IosColors.SystemRed else IosColors.LabelSecondary
+                        color = if (isValidationError) IosColors.SystemRedDark else IosColors.LabelSecondary
                     )
                 )
             }
@@ -308,16 +299,16 @@ private fun OutboxItemCard(
         ) {
             Text(
                 text = if (entry.retryCount > 0) "Reintentos: ${entry.retryCount}" else "En cola segura",
-                style = TextStyle(fontSize = 11.sp, color = IosColors.LabelSecondary)
+                style = TextStyle(fontSize = 11.sp, color = IosColors.LabelTertiary).tabular()
             )
 
             if (isValidationError) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .background(IosColors.SystemBlue)
                         .clickable { onRetry() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = "Reintentar",

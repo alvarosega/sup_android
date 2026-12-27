@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">TDB</string>
+    <string name="app_name">NEXO by TDB</string>
 
     <!-- Títulos locales de KPIs de Avance Diario / Pizarra -->
     <string name="kpi1_horario_title">1. Horario</string>
