@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
@@ -63,9 +64,9 @@ import com.alvarosega.trackingventas.ui.camera.VisitaCameraPreview
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.IosDimensions
 import com.alvarosega.trackingventas.ui.theme.NexoGlassButton
+import com.alvarosega.trackingventas.ui.theme.NexoGlassCircleButton
 import com.alvarosega.trackingventas.ui.theme.NexoPrimaryButton
 import com.alvarosega.trackingventas.ui.theme.NexoStatusPill
-import com.alvarosega.trackingventas.ui.theme.NexoTopBar
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
 import com.alvarosega.trackingventas.ui.theme.glassBar
 import com.alvarosega.trackingventas.ui.theme.glassCard
@@ -303,131 +304,30 @@ fun VisitaRegistrationScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // Barra superior minimalista Liquid Glass
+            // Barra superior minimalista: nombre del cliente + código, tipo de negocio y teléfono WhatsApp sin bordes
             val topBarTitle = effectiveClient?.clientName?.ifBlank { "Cliente #${effectiveClient.clientId}" }
                 ?: if (isInventarioOnlyMode) "Toma de Stock" else "Registrar Visita"
 
-            NexoTopBar(
+            VisitaClientTopBar(
                 title = topBarTitle,
+                client = effectiveClient,
                 onNavigateBack = {
                     if (!isSaving) {
                         sugeridoViewModel.clear()
                         viewModel.resetForm()
                         onNavigateBack()
                     }
+                },
+                onWhatsAppClick = { waPhone ->
+                    runCatching {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://api.whatsapp.com/send?phone=$waPhone")
+                        )
+                        context.startActivity(intent)
+                    }
                 }
             )
-
-            // Franja destacada superior: Código de cliente · Cluster (tipoNegocio) · WhatsApp directo
-            effectiveClient?.let { client ->
-                val rawPhone = client.celular?.ifBlank { null } ?: client.telefono?.ifBlank { null }
-                val cleanPhone = rawPhone?.filter { it.isDigit() }.orEmpty()
-                val hasWhatsApp = cleanPhone.length >= 7
-                val cluster = client.tipoNegocio?.trim()?.takeIf { it.isNotEmpty() }
-
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Código de cliente destacado
-                    item(key = "chip_code") {
-                        Row(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .glassPillButton(tintColor = IosSystemBlue, shape = RoundedCornerShape(50))
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "#${client.clientId}",
-                                style = TextStyle(
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IosSystemBlue
-                                ).tabular()
-                            )
-                        }
-                    }
-
-                    // Cluster (tipo_negocio) destacado
-                    if (cluster != null) {
-                        item(key = "chip_cluster") {
-                            Row(
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .glassPillButton(tintColor = IosSystemRed, shape = RoundedCornerShape(50))
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = cluster,
-                                    style = TextStyle(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = IosSystemRed
-                                    ),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    // Teléfono con acceso directo a WhatsApp
-                    if (!rawPhone.isNullOrBlank()) {
-                        item(key = "chip_whatsapp") {
-                            Row(
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .glassPillButton(
-                                        tintColor = if (hasWhatsApp) IosSystemGreen else null,
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .then(
-                                        if (hasWhatsApp) {
-                                            Modifier.clickable {
-                                                val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
-                                                val intent = Intent(
-                                                    Intent.ACTION_VIEW,
-                                                    Uri.parse("https://api.whatsapp.com/send?phone=$waPhone")
-                                                )
-                                                context.startActivity(intent)
-                                            }
-                                        } else Modifier
-                                    )
-                                    .padding(horizontal = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(if (hasWhatsApp) IosSystemGreen else IosSystemBlue),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Call,
-                                        contentDescription = "WhatsApp",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(10.dp)
-                                    )
-                                }
-                                Text(
-                                    text = rawPhone,
-                                    style = TextStyle(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (hasWhatsApp) IosSystemGreen else IosLabelPrimary
-                                    ).tabular()
-                                )
-                            }
-                        }
-                    }
-                }
-            }
 
             // CONTENIDO PRINCIPAL
             Column(
@@ -2016,6 +1916,117 @@ private fun UltimaVisitaDetailDialog(
                             color = IosSystemBlue
                         )
                     )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VisitaClientTopBar(
+    title: String,
+    client: PlanRuteoEntity?,
+    onNavigateBack: () -> Unit,
+    onWhatsAppClick: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        NexoGlassCircleButton(
+            onClick = onNavigateBack,
+            contentDescription = "Volver",
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            tint = IosColors.LabelPrimary,
+            size = 38.dp
+        )
+
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = TextStyle(
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = IosColors.LabelPrimary,
+                    letterSpacing = (-0.3).sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+
+            client?.let { c ->
+                Text(
+                    text = "#${c.clientId}",
+                    style = TextStyle(
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = IosColors.SystemBlue
+                    ).tabular(),
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+
+                val cluster = c.tipoNegocio?.trim()?.takeIf { it.isNotEmpty() }
+                if (cluster != null) {
+                    Text(
+                        text = cluster,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = IosColors.SystemRed
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+
+                val rawPhone = c.celular?.ifBlank { null } ?: c.telefono?.ifBlank { null }
+                val cleanPhone = rawPhone?.filter { it.isDigit() }.orEmpty()
+                val hasWhatsApp = cleanPhone.length >= 7
+
+                if (!rawPhone.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .clip(RoundedCornerShape(6.dp))
+                            .then(
+                                if (hasWhatsApp) {
+                                    Modifier.clickable {
+                                        val waPhone = if (cleanPhone.startsWith("591")) cleanPhone else "591$cleanPhone"
+                                        onWhatsAppClick(waPhone)
+                                    }
+                                } else Modifier
+                            )
+                            .padding(horizontal = 2.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Call,
+                            contentDescription = "WhatsApp",
+                            tint = if (hasWhatsApp) IosColors.SystemGreen else IosColors.LabelSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = rawPhone,
+                            style = TextStyle(
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (hasWhatsApp) IosColors.SystemGreen else IosColors.LabelSecondary
+                            ).tabular(),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
