@@ -59,17 +59,14 @@ class EdicionesClientesViewModel @Inject constructor(
     fun fetchClientes() {
         val state = _uiState.value
         val diaParam = state.selectedDia?.takeIf { it.isNotBlank() }
-        val alertasParam = if (state.soloConAlertas) 1 else null
 
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch(Dispatchers.IO) {
             _uiState.value = _uiState.value.copy(isLoading = true)
             try {
-                val response = apiService.getEdicionesClientes(
-                    dia = diaParam,
-                    soloConAlertas = alertasParam
-                )
-                Log.d(TAG, "GET api/ediciones/clientes (dia=$diaParam, solo_con_alertas=$alertasParam) HTTP ${response.code()}")
+                // Nivel 2: GET /api/ediciones/clientes (opcional ?dia=Lunes), protegido con ETag / 304
+                val response = apiService.getEdicionesClientes(dia = diaParam)
+                Log.d(TAG, "GET api/ediciones/clientes (dia=$diaParam) HTTP ${response.code()}")
                 if (response.isSuccessful && response.body() != null) {
                     val list = response.body()!!
                     val currentSelectedId = _uiState.value.selectedClientOnMap?.clienteId
@@ -117,7 +114,6 @@ class EdicionesClientesViewModel @Inject constructor(
     fun toggleSoloConAlertas() {
         val next = !_uiState.value.soloConAlertas
         _uiState.value = _uiState.value.copy(soloConAlertas = next, selectedClientOnMap = null)
-        fetchClientes()
     }
 
     fun setViewMode(mode: EdicionesViewMode) {

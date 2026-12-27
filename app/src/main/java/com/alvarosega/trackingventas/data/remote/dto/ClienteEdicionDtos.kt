@@ -123,7 +123,18 @@ data class UbicacionVisitaDto(
 )
 
 /**
- * Elemento de GET /api/ediciones/clientes (protegido con ETag / 304 Not Modified).
+ * Nivel 1 — Respuesta de GET /api/ediciones/resumen (protegido con ETag / 304 Not Modified).
+ * Provee contadores para el badge/alerta en la pantalla principal.
+ */
+data class EdicionesResumenResponseDto(
+    @SerializedName("total_con_alertas") val totalConAlertas: Int = 0,
+    @SerializedName("total_pendientes") val totalPendientes: Int = 0,
+    @SerializedName("total_aprobados") val totalAprobados: Int = 0,
+    @SerializedName("total_rechazados") val totalRechazados: Int = 0
+)
+
+/**
+ * Nivel 2 — Elemento de GET /api/ediciones/clientes (protegido con ETag / 304 Not Modified).
  * Las alertas y estado_edicion provienen exclusivamente del backend.
  */
 data class ClienteEdicionItemDto(

@@ -4,10 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.location.Location
 import android.widget.Toast
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toDrawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,7 +37,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionItemDto
 import com.alvarosega.trackingventas.ui.theme.IosColors
 import com.alvarosega.trackingventas.ui.theme.appGlassBackground
@@ -119,12 +120,17 @@ fun EdicionesClientesScreen(
         }
     }
 
-    val filteredClientes = remember(uiState.clientes, uiState.searchQuery) {
+    val filteredClientes = remember(uiState.clientes, uiState.soloConAlertas, uiState.searchQuery) {
+        val base = if (uiState.soloConAlertas) {
+            uiState.clientes.filter { it.tieneAlertas }
+        } else {
+            uiState.clientes
+        }
         val q = uiState.searchQuery.trim().lowercase(Locale.US)
         if (q.isBlank()) {
-            uiState.clientes
+            base
         } else {
-            uiState.clientes.filter { c ->
+            base.filter { c ->
                 c.nombre.lowercase(Locale.US).contains(q) ||
                     c.clienteId.toString().contains(q) ||
                     c.estadoNormalizado.lowercase(Locale.US).contains(q) ||
@@ -754,7 +760,9 @@ private fun EdicionesClientesMapView(
                     LegendRow(EdSystemPurple, "Pendiente ($pendientes)")
                     LegendRow(EdSystemGreen, "Aprobado ($aprobados)")
                     LegendRow(EdSystemRed, "Rechazado ($rechazados)")
-                    LegendRow(EdSystemBlue, "Sin edición ($sinAlertas)")
+                    if (sinAlertas > 0) {
+                        LegendRow(EdSystemBlue, "Sin edición ($sinAlertas)")
+                    }
                 }
             } else {
                 Box(
@@ -941,7 +949,7 @@ private object EdicionPinDrawableCache {
             val pad = 4f
             val width = 56
             val height = 68
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(width, height)
             val canvas = Canvas(bitmap)
             val cx = width / 2f
             val cy = 22f + pad
@@ -978,6 +986,6 @@ private object EdicionPinDrawableCache {
             canvas.drawCircle(cx, cy, 8f, centerPaint)
             bitmap
         }
-        return BitmapDrawable(context.resources, bmp)
+        return bmp.toDrawable(context.resources)
     }
 }

@@ -174,10 +174,13 @@ interface VisitaApiService {
     ): Response<com.alvarosega.trackingventas.data.remote.dto.HistorialAltasResponseDto>
 
     @Headers("Accept: application/json")
+    @GET("api/ediciones/resumen")
+    suspend fun getEdicionesResumen(): Response<com.alvarosega.trackingventas.data.remote.dto.EdicionesResumenResponseDto>
+
+    @Headers("Accept: application/json")
     @GET("api/ediciones/clientes")
     suspend fun getEdicionesClientes(
-        @Query("dia") dia: String? = null,
-        @Query("solo_con_alertas") soloConAlertas: Int? = null
+        @Query("dia") dia: String? = null
     ): Response<List<com.alvarosega.trackingventas.data.remote.dto.ClienteEdicionItemDto>>
 
     @Headers("Accept: application/json")

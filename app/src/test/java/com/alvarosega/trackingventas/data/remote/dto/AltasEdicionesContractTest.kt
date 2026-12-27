@@ -36,10 +36,11 @@ class AltasEdicionesContractTest {
             allPaths.none { it.startsWith("api/clientes/") }
         )
 
-        // Endpoints exactos activos
+        // Endpoints exactos activos (incluyendo carga en 3 niveles de Ediciones)
         assertTrue(allPaths.contains("api/altas/catalogos"))
         assertTrue(allPaths.contains("api/altas/historial"))
         assertTrue(allPaths.contains("api/altas"))
+        assertTrue(allPaths.contains("api/ediciones/resumen"))
         assertTrue(allPaths.contains("api/ediciones/clientes"))
         assertTrue(allPaths.contains("api/ediciones/cliente/{clienteId}"))
         assertTrue(allPaths.contains("api/ediciones"))
@@ -50,6 +51,7 @@ class AltasEdicionesContractTest {
             "getAltasCatalogos",
             "getHistorialAltas",
             "postAlta",
+            "getEdicionesResumen",
             "getEdicionesClientes",
             "getClienteEdicion",
             "postEdicion",
@@ -64,6 +66,24 @@ class AltasEdicionesContractTest {
                 headers.any { it.equals("Accept: application/json", ignoreCase = true) }
             )
         }
+    }
+
+    @Test
+    fun parsesNivel1EdicionesResumenForMainScreenBadge() {
+        val json = """
+            {
+              "total_con_alertas": 14,
+              "total_pendientes": 3,
+              "total_aprobados": 5,
+              "total_rechazados": 1
+            }
+        """.trimIndent()
+
+        val dto = gson.fromJson(json, EdicionesResumenResponseDto::class.java)
+        assertEquals(14, dto.totalConAlertas)
+        assertEquals(3, dto.totalPendientes)
+        assertEquals(5, dto.totalAprobados)
+        assertEquals(1, dto.totalRechazados)
     }
 
     @Test
@@ -281,6 +301,7 @@ class AltasEdicionesContractTest {
             ItemAltaHistorialDto::class.java,
             ClienteEdicionResponseDto::class.java,
             ClienteEdicionDataDto::class.java,
+            EdicionesResumenResponseDto::class.java,
             ClienteEdicionItemDto::class.java,
             HistorialEdicionesResponseDto::class.java,
             ItemEdicionHistorialDto::class.java

@@ -80,6 +80,7 @@ fun HomeScreen(
     val statusMsg by viewModel.statusMessage.collectAsState()
     val pendingRechazosCount by rechazosViewModel.pendingRechazosCount.collectAsState()
     val activeModules by viewModel.activeModules.collectAsState()
+    val edicionesResumen by viewModel.edicionesResumen.collectAsState()
     val pizarraState by pizarraViewModel.pizarraState.collectAsState()
     val pizarraCurrentTimeMillis by pizarraViewModel.currentTimeMillis.collectAsState()
 
@@ -108,6 +109,7 @@ fun HomeScreen(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 viewModel.checkWorkdayStatus(forceRefresh = false)
+                viewModel.fetchEdicionesResumen()
                 rechazosViewModel.fetchPreventasPendientes()
                 pizarraViewModel.fetchPizarraResumen()
                 SyncScheduler.enqueueAllPendingSyncs(context)
@@ -558,6 +560,8 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val totalConAlertas = edicionesResumen?.totalConAlertas ?: 0
+
                     Text(
                         text = "Alta Cliente",
                         modifier = Modifier.weight(1f),
@@ -568,6 +572,24 @@ fun HomeScreen(
                             letterSpacing = (-0.2).sp
                         )
                     )
+
+                    if (isSaneamientoModuleActive && totalConAlertas > 0) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(IosColors.SystemAmberLight)
+                                .border(0.8.dp, IosColors.SystemAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "$totalConAlertas alertas",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IosColors.SystemAmber
+                            )
+                        }
+                    }
 
                     Icon(
                         imageVector = if (!isSaneamientoModuleActive || !isOperationActive) Icons.Default.Lock else if (isAltaExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -617,6 +639,7 @@ fun HomeScreen(
                         }
 
                         // Opción 2: Edición Cliente
+                        val alertasEdicion = edicionesResumen?.totalConAlertas ?: 0
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -632,7 +655,8 @@ fun HomeScreen(
                                     }
                                 }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
                                 text = "Edición Cliente",
@@ -640,6 +664,22 @@ fun HomeScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = IosLabelPrimary
                             )
+
+                            if (alertasEdicion > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(IosColors.SystemAmber)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "$alertasEdicion",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
                         }
 
                         // Opción 3: Histórico de Altas

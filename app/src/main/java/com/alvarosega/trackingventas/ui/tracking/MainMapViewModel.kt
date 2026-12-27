@@ -12,6 +12,7 @@ import com.alvarosega.trackingventas.data.location.LocationClient
 import com.alvarosega.trackingventas.data.remote.AuthApiService
 import com.alvarosega.trackingventas.data.remote.VisitaApiService
 import com.alvarosega.trackingventas.data.remote.WorkdayStatusResponseDto
+import com.alvarosega.trackingventas.data.remote.dto.EdicionesResumenResponseDto
 import com.alvarosega.trackingventas.data.remote.dto.FronteraRutaDto
 import com.alvarosega.trackingventas.data.remote.dto.PlanRuteoDto
 import com.alvarosega.trackingventas.data.remote.dto.PuntoDto
@@ -137,6 +138,24 @@ class MainMapViewModel @Inject constructor(
     val clientDetailErrorId: StateFlow<Long?> = _clientDetailErrorId.asStateFlow()
 
     val doubleVisitClientIds: StateFlow<Set<Long>> = sessionPreferences.doubleVisitClientIds
+
+    // Nivel 1 — Resumen de alertas/estados de Ediciones para badge en pantalla principal (ETag / 304)
+    private val _edicionesResumen = MutableStateFlow<EdicionesResumenResponseDto?>(null)
+    val edicionesResumen: StateFlow<EdicionesResumenResponseDto?> = _edicionesResumen.asStateFlow()
+
+    fun fetchEdicionesResumen() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val response = visitaApiService.getEdicionesResumen()
+                if (response.isSuccessful && response.body() != null) {
+                    _edicionesResumen.value = response.body()
+                    Log.d("EDICIONES_RESUMEN", "Resumen ediciones actualizado: ${response.body()}")
+                }
+            } catch (e: Exception) {
+                Log.w("EDICIONES_RESUMEN", "No se pudo consultar GET /api/ediciones/resumen", e)
+            }
+        }
+    }
 
     private var syncPlanJob: Job? = null
     private var detailLoadJob: Job? = null
@@ -328,6 +347,7 @@ class MainMapViewModel @Inject constructor(
         checkWorkdayStatus(forceRefresh = false)
         syncPlanRuteo(forceRefresh = false)
         fetchFronteraRuta(forceRefresh = false)
+        fetchEdicionesResumen()
         forceRefreshGps(silent = true)
     }
 
@@ -610,6 +630,7 @@ class MainMapViewModel @Inject constructor(
                 authRepository.logout()
             } finally {
                 try {
+                    _edicionesResumen.value = null
                     planRuteoDao.clearPlanRuteo()
                 } catch (_: Exception) {
                 }
